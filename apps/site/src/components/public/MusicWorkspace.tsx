@@ -2,7 +2,6 @@
 
 import { useState, type CSSProperties, type KeyboardEvent } from 'react';
 import {
-  AudioLines,
   Disc3,
   ExternalLink,
   ListMusic,
@@ -81,6 +80,7 @@ function TrackControls() {
         </div>
       </div>
       <div className="music-controls">
+        <div className="music-tools">
         <button
           type="button"
           disabled={disabled}
@@ -99,6 +99,8 @@ function TrackControls() {
         >
           <RefreshCw size={18} />
         </button>
+        </div>
+        <div className="music-primary-controls">
         <button
           type="button"
           disabled={disabled}
@@ -111,6 +113,7 @@ function TrackControls() {
         <button type="button" disabled={disabled} aria-label="下一首" onClick={() => model.next()}>
           <SkipForward size={20} />
         </button>
+        </div>
         <div className="music-volume">
           <button
             type="button"
@@ -229,19 +232,10 @@ export function MusicWorkspace() {
   return (
     <main id="music-room" className="music-room radio-page">
       <header className="radio-masthead">
-        <div className="radio-signal">
-          <Disc3 size={25} />
-          <span>YUNYUE RADIO / ON YOUR FREQUENCY</span>
-        </div>
-        <div className="radio-title-row">
-          <h1>
-            云端旋律<span>给此刻，一段配乐。</span>
-          </h1>
-          <AudioLines size={76} strokeWidth={0.8} aria-hidden="true" />
-        </div>
-        <p>让喜欢的声音，陪你穿过文字与日常。</p>
+        <h1>云端旋律</h1>
+        <p>给此刻，一段配乐。</p>
       </header>
-      <section className="music-page-stage" aria-label="音乐工作台">
+      <section className="music-page-stage radio-deck" aria-label="播放器">
         {cover && (
           <img
             className="music-page-blur"
@@ -254,7 +248,7 @@ export function MusicWorkspace() {
         )}
         <div className="music-page-wash" aria-hidden="true" />
         <div className="music-page-grid">
-          <section className="music-page-console radio-deck" aria-label="播放器">
+          <div className="music-page-console">
             <div className="music-disc" data-playing={phase === 'playing'}>
               {cover ? <Cover track={track} /> : <Disc3 aria-hidden="true" />}
             </div>
@@ -272,8 +266,7 @@ export function MusicWorkspace() {
                 {[track?.artist, track?.album].filter(Boolean).join(' · ') || '选择一首歌开始聆听'}
               </p>
             </div>
-            <TrackControls />
-          </section>
+          </div>
           <section className="music-page-reading" aria-label="音乐详情">
             <div
               className="music-tabs"
@@ -289,7 +282,7 @@ export function MusicWorkspace() {
                   role="tab"
                   aria-selected={tab === key}
                   tabIndex={tab === key ? 0 : -1}
-                  aria-controls="music-detail-panel"
+                  aria-controls={'music-' + key + '-panel'}
                   onClick={() => setTab(key)}
                 >
                   {key === 'lyrics' ? '歌词' : '歌单'}
@@ -298,14 +291,25 @@ export function MusicWorkspace() {
             </div>
             <div
               className="music-detail-panel"
-              id="music-detail-panel"
+              id="music-lyrics-panel"
               role="tabpanel"
-              aria-labelledby={'music-' + tab + '-tab'}
+              aria-labelledby="music-lyrics-tab"
+              hidden={tab !== 'lyrics'}
             >
-              {tab === 'lyrics' ? <RadioLyrics /> : <Playlist />}
+              <RadioLyrics shown={tab === 'lyrics'} />
+            </div>
+            <div
+              className="music-detail-panel"
+              id="music-playlist-panel"
+              role="tabpanel"
+              aria-labelledby="music-playlist-tab"
+              hidden={tab !== 'playlist'}
+            >
+              {tab === 'playlist' && <Playlist />}
             </div>
           </section>
         </div>
+        <div className="music-transport"><TrackControls /></div>
       </section>
       <MusicComments />
     </main>

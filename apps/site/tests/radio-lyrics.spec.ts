@@ -1,5 +1,43 @@
 import { expect, test } from './browser';
 
+test('合并面板共享全宽进度区，手机首屏保留歌词和播放控制，切换歌单不打断播放', async ({ page }) => {
+  let lyricRequests = 0;
+  await page.route('**/api/music/*', route => {
+    if (new URL(route.request().url()).searchParams.get('part') === 'lyrics') {
+      lyricRequests++;
+      return route.fulfill({json:{original:'[0,3000]<0,1500,0>微光<1500,1500,0>漫过窗台\n[3000,3000]<0,3000,0>下一句缓缓响起\n[00:06.00]夜色渐深',translation:'[00:00.00]Light through the window'}});
+    }
+    return route.fulfill({json:{url:'/studio-audio/study-1.wav'}});
+  });
+  await page.goto('/music');
+  const player = page.getByRole('region',{name:'播放器'});
+  const lyrics = player.getByRole('region',{name:'同步歌词'});
+  await expect(lyrics).toContainText('微光漫过窗台');
+  for (const size of [{width:1440,height:900},{width:768,height:900},{width:390,height:844}]) {
+    await page.setViewportSize(size);
+    const panel = (await player.boundingBox())!;
+    const progress = (await player.getByLabel('播放进度').boundingBox())!;
+    const play = (await player.getByRole('button',{name:'播放',exact:true}).boundingBox())!;
+    const text = (await lyrics.boundingBox())!;
+    expect(progress.width).toBeGreaterThan(panel.width * .8);
+    expect(progress.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+    expect(play.y + play.height).toBeLessThan(size.height);
+    expect(text.height).toBeGreaterThan(230);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await player.getByRole('button',{name:'播放',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector<HTMLAudioElement>('audio')!.currentTime>.1);
+  const before = await page.evaluate(()=>document.querySelector<HTMLAudioElement>('audio')!.currentTime);
+  await player.getByRole('tab',{name:'歌单',exact:true}).click();
+  await expect(player.getByRole('searchbox',{name:'查找歌单'})).toBeVisible();
+  await player.getByRole('tab',{name:'歌词',exact:true}).click();
+  await expect(lyrics).toBeVisible();
+  expect(lyricRequests).toBe(1);
+  expect(await page.locator('audio').count()).toBe(1);
+  await expect.poll(()=>page.evaluate(()=>document.querySelector<HTMLAudioElement>('audio')!.currentTime)).toBeGreaterThan(before);
+  await player.getByRole('button',{name:'暂停播放'}).click();
+});
+
 test('旧版歌词居中并突出当前句，首末句可定位，保留译文与逐字扫色', async ({ page }) => {
   await page.route('**/api/music/*', async route => {
     const url = new URL(route.request().url());

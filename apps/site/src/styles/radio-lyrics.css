@@ -17,7 +17,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin-top: 18px;
+  margin-top: 12px;
   padding: var(--lyric-center-padding, 190px) 8px;
   scrollbar-width: thin;
   scrollbar-color: var(--music-muted) transparent;
@@ -27,26 +27,28 @@
 .radio-page .synced-verse-list button {
   display: block;
   width: 100%;
-  min-height: 58px;
-  padding: 15px 16px;
+  min-height: 88px;
+  padding: 16px 8px;
   text-align: center;
   border: 0;
   background: transparent;
   color: var(--music-faint);
   font-family: inherit;
-  font-size: 17px;
+  font-size: clamp(26px, 2.4vw, 34px);
+  font-weight:500;
   line-height: 1.55;
   cursor: pointer;
-  transition: color .22s ease, opacity .22s ease, font-size .22s ease, transform .22s ease;
+  transform: scale(.82);
+  opacity: .68;
+  transform-origin: center;
+  transition: color .3s ease, opacity .3s ease, transform .42s var(--ease-out);
 }
 .radio-page .synced-verse-list button:hover { color: var(--music-ink); }
-.radio-page .synced-verse-list button[data-past='true'] { color: var(--music-muted); opacity: .82; }
+.radio-page .synced-verse-list button[data-past='true'] { color: var(--music-muted); opacity: .56; }
 .radio-page .synced-verse-list button[aria-current='true'] {
-  min-height: 92px;
   color: var(--music-ink);
-  font-size: clamp(24px, 2vw, 32px);
-  font-weight:800;
-  text-shadow: 0 10px 30px rgb(8 16 22 / 18%);
+  transform: scale(1);
+  opacity: 1;
 }
 .radio-page .synced-verse-list button:focus-visible, .lyric-follow:focus-visible {
   outline: 2px solid var(--accent);
@@ -65,7 +67,7 @@
 .synced-copy small {
   color: var(--music-muted);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 400;
   line-height: 1.55;
 }
@@ -76,7 +78,6 @@
   background:linear-gradient(90deg,var(--accent) 0 var(--character-progress),var(--music-ink) var(--character-progress) 100%);
   background-clip:text;
   -webkit-background-clip:text;
-  filter:drop-shadow(0 5px 18px rgb(8 16 22 / 10%));
 }
 .lyric-empty {
   flex: 1;
@@ -110,12 +111,12 @@
   cursor: pointer;
 }
 @media (max-width: 760px) {
-  .radio-page .synced-verse-list button[aria-current='true'] { min-height: 82px; font-size: 23px; }
+  .radio-page .synced-verse-list button { min-height: 76px; font-size: 24px; padding: 12px 4px; }
+  .synced-copy small { font-size: 14px; }
+  .lyric-empty { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .radio-page .synced-verse-list button { transition: none; }
   .sung-word { color: inherit; background: none; }
 }
 @media (forced-colors: active) { .synced-verse-list { mask-image: none; } }
-
-@media(min-width:981px) { .music-page-grid { height:clamp(580px,63dvh,660px); } }

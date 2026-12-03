@@ -42,7 +42,7 @@ const SungLine = memo(function SungLine({ line, end, moving, position, getPositi
   </span>;
 });
 
-export function RadioLyrics() {
+export function RadioLyrics({ shown = true }: { shown?: boolean }) {
   const { lyrics, time, getPlaybackPosition, phase, duration, lyricState, seek, refreshLyrics, setLyricsVisible, track } = usePlayer();
   const [follow, setFollow] = useState(true);
   const [motion, setMotion] = useState(false);
@@ -81,9 +81,9 @@ export function RadioLyrics() {
   const exact = lines.some((line) => line.words?.length);
 
   useEffect(() => {
-    setLyricsVisible(true);
+    setLyricsVisible(shown);
     return () => setLyricsVisible(false);
-  }, [setLyricsVisible]);
+  }, [setLyricsVisible, shown]);
   useEffect(() => {
     const box = list.current;
     if (!box) return;
@@ -120,26 +120,33 @@ export function RadioLyrics() {
     if (!box || !visible || !follow || instrumental) return;
     const el = box.querySelector<HTMLElement>('[aria-current="true"], [data-upcoming="true"]');
     if (!el) return;
-    const target = () => Math.max(0, box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - el.clientHeight) / 2);
+    const target = () => {
+      const row = el.getBoundingClientRect();
+      // Use the visual center on both sides: mixing a scaled top with layout height
+      // shifts the destination while the current line grows into emphasis.
+      return Math.max(0, box.scrollTop + row.top + row.height / 2 - box.getBoundingClientRect().top - box.clientHeight / 2);
+    };
     box.style.setProperty('--lyric-center-padding', `${Math.max(0, box.clientHeight / 2 - 38)}px`);
     const previous = positioned.current;
     positioned.current = {lines, active};
     let frame = 0;
     let animating = motion && !!previous && previous.lines === lines && previous.active >= 0 && previous.active !== active;
     const from = box.scrollTop, began = performance.now();
-    // Follow the changing line box during its original 220ms font transition.
-    // A ResizeObserver must not cancel smooth scrolling with instant writes every frame.
+    let destination = target();
+    // Line emphasis uses transform, so its layout stays still during the transition.
+    // Read the destination once; font loading or a viewport resize can update it below.
     const animate = (now: number) => {
-      const progress = Math.min(1, (now - began) / 320);
-      box.scrollTop = from + (target() - from) * (1 - Math.pow(1 - progress, 3));
+      const progress = Math.min(1, (now - began) / 420);
+      box.scrollTop = from + (destination - from) * (1 - Math.pow(1 - progress, 3));
       if (progress < 1) frame = requestAnimationFrame(animate);
       else animating = false;
     };
     if (animating) frame = requestAnimationFrame(animate);
-    else box.scrollTop = target();
+    else box.scrollTop = destination;
     const observer = new ResizeObserver(() => {
       box.style.setProperty('--lyric-center-padding', `${Math.max(0, box.clientHeight / 2 - 38)}px`);
-      if (!animating) box.scrollTop = target();
+      destination = target();
+      if (!animating) box.scrollTop = destination;
     });
     observer.observe(box); observer.observe(el);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };

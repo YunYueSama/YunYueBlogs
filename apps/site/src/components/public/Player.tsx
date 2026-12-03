@@ -1,0 +1,100 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from '@/components/SiteLink';
+import { ArrowUpRight, LoaderCircle, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { usePlayer } from './PlayerProvider';
+import { lineAt, parseLyrics } from './lyrics';
+import type { PublicTrack } from './music-types';
+import { coverImage } from './track-art';
+
+export function Cover({ track, small = false, thumbnail = false }: { track?: PublicTrack; small?: boolean; thumbnail?: boolean }) {
+  const [failed, setFailed] = useState('');
+  // Home and floating controls keep their network-free record. The open playlist uses real thumbnails.
+  const src = small && !thumbnail ? '' : coverImage(track, thumbnail ? 96 : 480);
+  const tone = [...(track?.title || '')].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
+  return (
+    <span className={'radio-cover' + (small ? ' small' : '')} data-tone={tone}>
+      {src && failed !== src ? (
+        <img
+          src={src}
+          alt={thumbnail ? '' : (track?.title || '') + ' 封面'}
+          width={thumbnail ? 96 : 480}
+          height={thumbnail ? 96 : 480}
+          loading={thumbnail ? 'lazy' : 'eager'}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(src)}
+        />
+      ) : (
+        <span className="radio-record-art" aria-hidden="true">
+          <i />
+        </span>
+      )}
+    </span>
+  );
+}
+export function PlayToggle({ className = 'radio-play' }: { className?: string }) {
+  const { phase, toggle, track } = usePlayer();
+  const preparing = phase === 'loading-playlist';
+  const active = phase === 'playing' || phase === 'resolving-track';
+  const label = active ? '暂停播放' : phase === 'error' ? '重新播放' : '播放';
+  return (
+    <button
+      type="button"
+      disabled={!track || preparing}
+      onClick={toggle}
+      aria-label={preparing ? '播放器准备中' : label}
+      className={className}
+    >
+      {preparing || phase === 'resolving-track' ? (
+        <LoaderCircle className="radio-loading-icon" />
+      ) : active ? (
+        <Pause />
+      ) : (
+        <Play />
+      )}
+    </button>
+  );
+}
+export function useCurrentLyric() {
+  const { lyrics, time } = usePlayer();
+  const lines = useMemo(() => parseLyrics(lyrics.original, -(lyrics.offsetMs || 0)), [lyrics]);
+  return lines[lineAt(lines, time)]?.text || '';
+}
+
+export function HomeRadio() {
+  const { track, phase, message, time, duration, next } = usePlayer();
+  const lyric = useCurrentLyric();
+  return (
+    <div className="home-radio" data-playing={phase === 'playing'}>
+      <Cover track={track} small />
+      <div className="home-radio-copy">
+        <small>云端旋律</small>
+        <strong>{track?.title || '歌单待更新'}</strong>
+        {track && <span title={lyric || track.artist}>{lyric || track.artist}</span>}
+      </div>
+      <div className="home-radio-controls">
+        <button type="button" className="shell-icon" aria-label="上一首" disabled={!track} onClick={() => next(-1)}><SkipBack size={15} /></button>
+        <PlayToggle />
+        <button type="button" className="shell-icon" aria-label="下一首" disabled={!track} onClick={() => next()}><SkipForward size={15} /></button>
+      </div>
+      <Link href="/music" className="home-radio-link" aria-label="进入音乐页">
+        <ArrowUpRight />
+      </Link>
+      {duration > 0 && (
+        <progress
+          className="home-radio-progress"
+          value={time}
+          max={duration}
+          aria-label="当前歌曲进度"
+        />
+      )}
+      {phase === 'error' && (
+        <span role="status" className="home-radio-error">
+          {message}
+        </span>
+      )}
+    </div>
+  );
+}

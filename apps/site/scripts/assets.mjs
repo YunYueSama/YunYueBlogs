@@ -1,0 +1,59 @@
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+
+export const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const legacyRoot = resolve(
+  process.env.YUNYUE_LEGACY_ROOT || resolve(appRoot, '../../YunYueBlog'),
+);
+
+export async function prepareThemePortraits() {
+  const files = {
+    aoko: 'aoko-mini-5e70c72d.webp',
+    alice: 'alice-mini-a0ad67b3.webp',
+    soujuurou: 'souju-mini-eef9767c.webp',
+  };
+  const portraits = {};
+  for (const [theme, file] of Object.entries(files)) {
+    const bytes = await sharp(resolve(legacyRoot, 'public/images/robin', file))
+      .resize(80, 88, { fit: 'cover', position: 'north' })
+      .webp({ quality: 76, effort: 6 })
+      .toBuffer();
+    portraits[theme] = 'data:image/webp;base64,' + bytes.toString('base64');
+  }
+  await mkdir(resolve(appRoot, 'src/lib'), { recursive: true });
+  await writeFile(resolve(appRoot, 'src/lib/generated-theme-portraits.json'), JSON.stringify(portraits));
+}
+
+export async function prepareAssets() {
+  await prepareThemePortraits();
+  const dest = resolve(appRoot, 'public');
+  await mkdir(dest, { recursive: true });
+  await Promise.all(
+    ['fonts', 'images'].map((name) =>
+      cp(resolve(legacyRoot, 'public', name), resolve(dest, name), { recursive: true }),
+    ),
+  );
+  await mkdir(resolve(dest, 'brand'), { recursive: true });
+  await sharp(resolve(dest, 'images/yunyue-avatar.webp'))
+    .resize(48, 48)
+    .png()
+    .toFile(resolve(dest, 'brand/favicon.png'));
+  await cp(
+    resolve(appRoot, '../console/public/brand/studio-cover.webp'),
+    resolve(dest, 'brand/studio-cover.webp'),
+  );
+  const fonts = await Promise.all(
+    ['font-core.css', 'fonts.css'].map((name) =>
+      readFile(resolve(legacyRoot, 'src/styles', name), 'utf8'),
+    ),
+  );
+  await mkdir(resolve(appRoot, 'src/styles'), { recursive: true });
+  await writeFile(resolve(appRoot, 'src/styles/generated-fonts.css'), fonts.join('\n'));
+  await mkdir(resolve(appRoot, 'src/lib'), { recursive: true });
+  await cp(
+    resolve(legacyRoot, 'src/data/image-manifest.json'),
+    resolve(appRoot, 'src/lib/generated-image-manifest.json'),
+  );
+}

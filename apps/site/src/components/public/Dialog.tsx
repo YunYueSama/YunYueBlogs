@@ -1,0 +1,58 @@
+'use client';
+
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useFloatingDrag } from './useFloatingDrag';
+import { X } from 'lucide-react';
+
+export function Dialog({
+  open,
+  close,
+  title,
+  children,
+  className = '',
+  dragKey,
+}: {
+  open: boolean;
+  close: () => void;
+  title: string;
+  children: ReactNode;
+  className?: string;
+  dragKey?: string;
+}) {
+  const element = useRef<HTMLDialogElement>(null);
+  useFloatingDrag(element, dragKey || '', '.shell-dialog-head', Boolean(dragKey && open));
+  useEffect(() => {
+    const dialog = element.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+    if (open) {
+      const previous = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = previous;
+      };
+    }
+  }, [open]);
+  return (
+    <dialog
+      ref={element}
+      className={'shell-dialog ' + className}
+      aria-label={title}
+      onCancel={close}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <div className="shell-dialog-inner">
+        <div className="shell-dialog-head" tabIndex={dragKey?0:undefined} title={dragKey?'拖动移动；Alt 加方向键移动，Alt 加 Home 复位':undefined}>
+          <h2>{title}</h2>
+          <button type="button" className="shell-icon" onClick={close} aria-label="关闭">
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}

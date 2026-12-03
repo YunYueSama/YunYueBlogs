@@ -1,8 +1,14 @@
 # YunYueBlogs · A personal writing studio
 
-A browser-based studio for a personal Astro blog: write, collect music, manage images, and publish a reviewed public snapshot.
+A personal blog and writing studio. The public site and its editor have shared one Next.js application since December 3, 2026.
 
-[中文](README.md) · [Live blog](https://yunyuesama.cn) · [Public blog source](https://github.com/YunYueSama/YunYueBlog)
+[中文](README.md) · [Live blog](https://yunyuesama.cn) · [Owner studio](https://yunyuesama.cn/admin)
+
+The editor at `/admin` publishes to Neon PostgreSQL. Owner uploads use Vercel Blob, and the player uses the concept-account source at 320 kbps by default, delivering HTTP sources through the separate Cloudflare service and valid HTTPS sources directly. [Setup, migration, and production measurements](apps/site/README.md)
+
+## Original Astro site and studio
+
+The sections below document the original deployment. Its studio retains historical revisions and music settings. Its public APIs still provide music, comments, and Robin chat for the current site.
 
 ![Online studio sign-in](.github/readme/cloud-console-login.webp)
 

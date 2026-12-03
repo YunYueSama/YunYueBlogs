@@ -1,6 +1,8 @@
 # YunYueBlogs 技术文档
 
-当前架构：Astro 公开站、React / Vite 在线创作间、Cloudflare Worker / D1、独立 Node 密码与音乐解析服务，以及 GitHub → Vercel 静态发布。
+当前正式站由 Vercel 上的 Next.js 同时提供读者页面与 `/admin` 创作间，内容保存到 Neon PostgreSQL，上传图片存入 Vercel Blob。部署、迁移、回退与流量实测见[一体化站点与创作间](../apps/site/README.md)。
+
+原 Astro 项目与 Cloudflare Worker 继续提供音乐取址等兼容服务。以下资料记录这些服务及旧控制台的运维方式。
 
 - [部署与运维指南](部署与运维指南.md)：自建、初始化、环境配置、发布与恢复。
 - [控制台说明](../apps/console/README.md)：在线写作、音乐与集成、数据边界。

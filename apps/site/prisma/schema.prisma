@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String @id @default(cuid())
+  username       String @unique
+  passwordHash   String
+  nickname       String
+  avatar         String @default("")
+  bio            String @default("")
+  sessionVersion Int    @default(1)
+}
+
+model LoginAttempt {
+  scope       String   @id
+  windowStart DateTime
+  attempts    Int      @default(0)
+}
+
+model Post {
+  id                String    @id @default(cuid())
+  title             String
+  slug              String    @unique
+  excerpt           String    @default("")
+  content           String
+  coverImage        String    @default("")
+  hideCoverInDetail Boolean   @default(false)
+  seriesName        String?
+  seriesOrder       Int?
+  published         Boolean   @default(false)
+  featured          Boolean   @default(false)
+  pinned            Boolean   @default(false)
+  views             Int       @default(0)
+  readingTime       Int       @default(1)
+  categoryId        String?
+  category          Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tags              Tag[]
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  publishedAt       DateTime?
+
+  @@index([published, publishedAt, id])
+}
+
+model Category {
+  id    String @id @default(cuid())
+  name  String @unique
+  slug  String @unique
+  posts Post[]
+}
+
+model Tag {
+  id    String @id @default(cuid())
+  name  String @unique
+  slug  String @unique
+  posts Post[]
+}
+
+model JournalEntry {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  type      String
+  title     String?
+  excerpt   String   @default("")
+  content   String
+  images    String   @default("[]")
+  mood      String?
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([published, createdAt, id])
+}
+
+model Project {
+  id          String  @id @default(cuid())
+  name        String
+  description String
+  techStack   String  @default("[]")
+  repoUrl     String  @default("")
+  demoUrl     String  @default("")
+  featured    Boolean @default(false)
+  order       Int     @default(0)
+}
+
+model Track {
+  id              String  @id @default(cuid())
+  title           String
+  artist          String  @default("")
+  album           String  @default("")
+  coverUrl        String  @default("")
+  audioUrl        String  @default("")
+  sourcePlatform  String?
+  sourceId        String?
+  quality         String  @default("high")
+  lrcText         String  @default("")
+  translationText String  @default("")
+  romajiText      String  @default("")
+  order           Int     @default(0)
+  active          Boolean @default(true)
+}
+
+model Album {
+  id          String  @id @default(cuid())
+  title       String
+  slug        String  @unique
+  description String  @default("")
+  coverUrl    String  @default("")
+  featured    Boolean @default(false)
+  order       Int     @default(0)
+  photos      Photo[]
+}
+
+model Photo {
+  id       String @id @default(cuid())
+  albumId  String
+  album    Album  @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  title    String @default("")
+  imageUrl String
+  caption  String @default("")
+  order    Int    @default(0)
+
+  @@index([albumId, order])
+}
+
+model BangumiItem {
+  id              String   @id @default(cuid())
+  subjectId       Int      @unique
+  title           String
+  originalTitle   String   @default("")
+  coverUrl        String   @default("")
+  status          String
+  score           Float    @default(0)
+  comment         String   @default("")
+  totalEpisodes   Int      @default(0)
+  watchedEpisodes Int      @default(0)
+  manualReview    Boolean  @default(false)
+  updatedAt       DateTime @updatedAt
+}
+
+model FriendLink {
+  id          String  @id @default(cuid())
+  name        String
+  url         String
+  avatar      String  @default("")
+  description String  @default("")
+  active      Boolean @default(true)
+  order       Int     @default(0)
+}
+
+model Media {
+  id        String   @id @default(cuid())
+  filename  String
+  url       String   @unique
+  mimeType  String
+  size      Int
+  createdAt DateTime @default(now())
+}
+
+model SiteSetting {
+  id                  String    @id @default("default")
+  siteName            String
+  subtitle            String    @default("")
+  desktopHeroImg      String    @default("/images/home-hero.webp")
+  mobileHeroImg       String    @default("/images/home-hero-mobile.webp")
+  quotesJson          String    @default("[]")
+  defaultTheme        String    @default("aoko")
+  robinKnowledgeJson  String    @default("[]")
+  bangumiUsername     String    @default("")
+  bangumiLastSyncedAt DateTime?
+  bangumiSyncStatus   String    @default("")
+  icpBeian            String    @default("")
+  aboutContent        String    @default("")
+  musicQuality        String    @default("high")
+  musicSourceUrl      String    @default("")
+}

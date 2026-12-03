@@ -1,0 +1,118 @@
+.synced-lyrics {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--music-ink);
+  font-family: var(--font-music);
+}
+/* Match the original MusicPagePanel: centered verses, a larger current line,
+   and a masked viewport with enough space to center the first and final lines. */
+.synced-verse-list {
+  height: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 18px;
+  padding: var(--lyric-center-padding, 190px) 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--music-muted) transparent;
+  mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+}
+.synced-verse-list[hidden] { display: none; }
+.synced-verse-list button {
+  display: block;
+  width: 100%;
+  min-height: 58px;
+  padding: 15px 16px;
+  text-align: center;
+  border: 0;
+  background: transparent;
+  color: var(--music-faint);
+  font-family: inherit;
+  font-size: 17px;
+  line-height: 1.55;
+  cursor: pointer;
+  transition: color .22s ease, opacity .22s ease, font-size .22s ease;
+}
+.synced-verse-list button:hover { color: var(--music-ink); }
+.synced-verse-list button[data-past='true'] { color: var(--music-muted); opacity: .82; }
+.synced-verse-list button[aria-current='true'] {
+  min-height: 92px;
+  color: var(--music-ink);
+  font-size: clamp(24px, 2vw, 32px);
+  text-shadow: 0 10px 30px rgb(8 16 22 / 18%);
+}
+.synced-verse-list button:focus-visible, .lyric-follow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.synced-copy {
+  display: flex;
+  flex-direction: column;
+  gap: .18em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.synced-copy strong { font: inherit; }
+.synced-verse-list button[aria-current='true'] strong { font-weight: 800; }
+.synced-copy small {
+  color: var(--music-muted);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.sung-word {
+  --sung: 0%;
+  background: linear-gradient(to right, var(--accent) var(--sung), var(--music-ink) var(--sung));
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.lyric-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 240px;
+  text-align: center;
+  color: var(--music-muted);
+  font-size: 15px;
+}
+.lyric-empty strong { color: var(--music-ink); font-size: 18px; }
+.lyric-follow {
+  position: absolute;
+  right: 12px;
+  bottom: 3px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 4px 11px;
+  background: var(--glass-panel);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .synced-verse-list button[aria-current='true'] { min-height: 82px; font-size: 23px; }
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .synced-verse-list button { transition: none; }
+  .sung-word { color: inherit; background: none; }
+}
+@media (forced-colors: active) { .synced-verse-list { mask-image: none; } }

@@ -6,6 +6,8 @@ export default defineConfig(({ mode }) => ({
     name: mode === 'production' ? 'yunyue-music-delivery' : 'yunyue-music-delivery-staging',
     domains: mode === 'production' ? ['audio.yunyuesama.cn'] : [],
     compatibilityDate: '2026-11-03',
+    // The quota database is in APAC; Kugou media also originates in China.
+    placement: { region: 'aws:ap-east-1' },
     entrypoint,
     env: {
       DB: bindings.d1({ name: mode === 'production' ? 'yunyue-console' : 'yunyue-console-staging', ...(process.env.D1_DATABASE_ID ? { id: process.env.D1_DATABASE_ID } : {}) }),

@@ -1,0 +1,466 @@
+'use client';
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { usePathname } from 'next/navigation';
+import { emptyLyrics, type PublicTrack, type Quality, type LyricSet } from './music-types';
+import { addressPath, playbackAddress, prepareOnEntry, preparePlayback } from './prepare-playback';
+import { coverImage } from './track-art';
+
+type PlayMode = 'loop' | 'single' | 'shuffle';
+type Phase = 'loading-playlist' | 'idle' | 'resolving-track' | 'playing' | 'error';
+const storageKey = 'yunyue:music-state:v2';
+type Model = {
+  volume: number;
+  muted: boolean;
+  mode: PlayMode;
+  setVolume: (level: number) => void;
+  toggleMute: () => void;
+  changeMode: (mode: PlayMode) => void;
+  tracks: PublicTrack[];
+  track?: PublicTrack;
+  phase: Phase;
+  message: string;
+  time: number;
+  getPlaybackPosition: () => number;
+  duration: number;
+  lyrics: LyricSet;
+  lyricState: 'loading' | 'ready' | 'error';
+  play: (id?: string) => void;
+  toggle: () => void;
+  next: (direction?: number) => void;
+  seek: (seconds: number) => void;
+  refreshLyrics: () => void;
+  refreshSource: () => void;
+  prepareTrack: (id: string) => void;
+  setLyricsVisible: (visible: boolean) => void;
+};
+const PlayerContext = createContext<Model | undefined>(undefined);
+export function usePlayer() {
+  const context = useContext(PlayerContext);
+  if (!context) throw new Error('PlayerProvider is required.');
+  return context;
+}
+export function PlayerProvider({
+  children,
+  tracks,
+  defaultQuality,
+}: {
+  children: ReactNode;
+  tracks: PublicTrack[];
+  defaultQuality: Quality;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const selected = useRef(tracks[0]?.id || '');
+  const [id, setId] = useState(selected.current);
+  const [phase, setPhase] = useState<Phase>('loading-playlist');
+  const [message, setMessage] = useState('');
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, writeVolume] = useState(1);
+  const [muted, writeMuted] = useState(false);
+  const [mode, selectMode] = useState<PlayMode>('loop');
+  const modeRef = useRef<PlayMode>('loop');
+  const [lyrics, setLyrics] = useState<LyricSet>(emptyLyrics);
+  const [lyricState, setLyricState] = useState<Model['lyricState']>('ready');
+  const [lyricVersion, refresh] = useState(0);
+  const [lyricsVisible, setLyricsVisible] = useState(false);
+  const lyricCache = useRef(new Map<string, LyricSet>());
+  const lyricRequest = useRef<AbortController | null>(null);
+  const mediaTrackId = useRef<string | undefined>(undefined);
+  const request = useRef<AbortController | null>(null);
+  const loaded = useRef('');
+  const resumeAt = useRef(0);
+  const getPlaybackPosition = useCallback(() => {
+    const audio = audioRef.current;
+    return audio && audio.readyState >= 1 ? audio.currentTime : resumeAt.current;
+  }, []);
+  const wantsPlayback = useRef(false);
+  const sourceRecovery = useRef<'renew' | 'fallback' | null>(null);
+  const compatibleTrack = useRef('');
+  const preparedRefresh = useRef<{signature:string;address:string} | null>(null);
+  const recoverMedia = useRef<() => boolean>(()=>false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const index = tracks.findIndex((t) => t.id === id);
+  const track = tracks[index];
+  const musicPage = usePathname() === '/music';
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
+      const prior =
+        typeof saved.songId === 'string' && saved.songId
+          ? tracks.find((row) => row.id === saved.songId || row.legacyKey === saved.songId)
+          : undefined;
+      if (prior) {
+        selected.current = prior.id;
+        setId(prior.id);
+        if (Number.isFinite(saved.currentTime) && saved.currentTime >= 0) {
+          resumeAt.current = saved.currentTime;
+          setTime(saved.currentTime);
+        }
+      }
+      if (typeof saved.volume === 'number' && saved.volume >= 0 && saved.volume <= 1)
+        audio.volume = saved.volume;
+      audio.muted = saved.muted === true;
+      if (['loop', 'single', 'shuffle'].includes(saved.mode)) {
+        modeRef.current = saved.mode;
+        selectMode(saved.mode);
+      }
+      writeVolume(audio.volume);
+      writeMuted(audio.muted);
+    } catch {
+      /* Storage can be unavailable in private browsing. */
+    }
+    setPhase('idle');
+    function save() {
+      const current = tracks.find((t) => t.id === selected.current);
+      if (!current) return;
+      try {
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            songId: current.legacyKey || current.id,
+            currentTime: audio!.currentTime || resumeAt.current,
+            volume: audio!.volume,
+            muted: audio!.muted,
+            mode: modeRef.current,
+          }),
+        );
+      } catch {
+        /* Playback works without persistence. */
+      }
+    }
+    window.addEventListener('pagehide', save);
+    audio.addEventListener('pause', save);
+    let savedWindow = -1;
+    const saveProgress = () => {
+      const bucket = Math.floor(audio.currentTime / 5);
+      if (bucket !== savedWindow && audio.readyState > 0 && !audio.paused) {
+        savedWindow = bucket;
+        save();
+      }
+    };
+    audio.addEventListener('timeupdate',saveProgress);
+    return () => {
+      request.current?.abort();
+      window.removeEventListener('pagehide', save);
+      audio.removeEventListener('pause', save);
+      audio.removeEventListener('timeupdate',saveProgress);
+    };
+  }, [tracks]);
+
+  useEffect(() => {
+    if (!musicPage || wantsPlayback.current || !track?.adjustable || selected.current !== track.id ||
+        loaded.current === track.id + '@' + defaultQuality) return;
+    preparePlayback(addressPath(track.id, defaultQuality));
+  }, [musicPage, track, tracks, defaultQuality]);
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    if (phase === 'playing' && track && track.id !== mediaTrackId.current) {
+      const cover = coverImage(track);
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title, artist: track.artist, album: track.album,
+        artwork: cover ? [{ src: cover }] : [],
+      });
+      mediaTrackId.current = track.id;
+    }
+    navigator.mediaSession.playbackState = phase === 'playing' ? 'playing' : 'paused';
+  }, [track,phase]);
+
+  useEffect(() => () => {
+    lyricRequest.current?.abort();
+    lyricRequest.current = null;
+  }, [id]);
+  useEffect(() => {
+    if (!id || (!lyricsVisible && phase !== 'playing')) return;
+    const cached = lyricCache.current.get(id);
+    if (cached) {
+      setLyrics(cached);
+      setLyricState('ready');
+      return;
+    }
+    // Pausing or briefly closing the lyrics keeps this song's lookup. Selecting a
+    // different recording (or unmounting the player) cancels it in the effect above.
+    if (lyricRequest.current) return;
+    const abort = new AbortController();
+    lyricRequest.current = abort;
+    setLyrics(emptyLyrics);
+    setLyricState('loading');
+    async function getLyrics() {
+      try {
+        const response = await fetch('/api/music/' + encodeURIComponent(id) + '?part=lyrics', {
+          signal: abort.signal,
+        });
+        if (!response.ok) throw new Error();
+        const value = (await response.json()) as LyricSet;
+        if (!abort.signal.aborted && selected.current === id) {
+          if (lyricCache.current.size >= 8)
+            lyricCache.current.delete(lyricCache.current.keys().next().value!);
+          lyricCache.current.set(id, value);
+          setLyrics(value);
+          setLyricState('ready');
+        }
+      } catch {
+        if (!abort.signal.aborted && selected.current === id) setLyricState('error');
+      } finally {
+        if (lyricRequest.current === abort) lyricRequest.current = null;
+      }
+    }
+    void getLyrics();
+  }, [id, lyricsVisible || phase === 'playing', lyricVersion]);
+
+  const start = useCallback(
+    async (target?: string, force = false, recovery?: 'renew' | 'fallback', autoplay = true) => {
+      const audio = audioRef.current;
+      const item = tracks.find((t) => t.id === (target || selected.current));
+      if (!audio || !item) return;
+      clearTimeout(hoverTimer.current);
+      const changed = selected.current !== item.id;
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      wantsPlayback.current = autoplay;
+      if (changed) {
+        preparedRefresh.current = null;
+        compatibleTrack.current = '';
+        selected.current = item.id;
+        setId(item.id);
+        resumeAt.current = 0;
+        setTime(0);
+        setDuration(0);
+        setLyrics(emptyLyrics);
+      }
+      const preferred = item.adjustable ? defaultQuality : item.quality;
+      const compatible = item.adjustable && preferred === 'lossless' &&
+        (compatibleTrack.current === item.id || !audio.canPlayType('audio/flac'));
+      const intended = compatible ? 'high' : preferred;
+      const signature = item.id + '@' + preferred;
+      if (changed || force || loaded.current !== signature || audio.error) {
+        sourceRecovery.current = null;
+        loaded.current = '';
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+        setPhase('resolving-track');
+        setMessage('');
+        try {
+          const api = addressPath(item.id, intended);
+          let path = api;
+          if (recovery === 'renew' || force) path = api + '&renewal=' + Date.now();
+          else if (preparedRefresh.current?.signature === signature) path = preparedRefresh.current.address;
+          if (controller.signal.aborted) return;
+          if (!autoplay) {
+            // A paused refresh prepares the new address now but never gives the audio element
+            // a source until the reader presses play.
+            preparedRefresh.current = {signature,address:path};
+            const preparation = preparePlayback(path, true);
+            const response = await preparation?.result;
+            if (controller.signal.aborted) return;
+            if (!response?.ok) throw new Error('当前音源未能刷新，请重试或换一首。');
+            setPhase('idle');
+            return;
+          }
+          preparedRefresh.current = null;
+          const data = await playbackAddress(path, controller.signal, api);
+          if (controller.signal.aborted || !wantsPlayback.current) return;
+          sourceRecovery.current = data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
+          audio.src = data.url;
+          loaded.current = signature;
+        } catch (err) {
+          if (!controller.signal.aborted) {
+            wantsPlayback.current = false;
+            setPhase('error');
+            setMessage(err instanceof Error ? err.message : '取址失败，请重试或切歌。');
+          }
+          return;
+        }
+      }
+      try {
+        setPhase('resolving-track');
+        await audio.play();
+      } catch (err) {
+        if (controller.signal.aborted || !wantsPlayback.current) return;
+        if (audio.error && recoverMedia.current()) return;
+        wantsPlayback.current = false;
+        setPhase('error');
+        setMessage(
+          err instanceof DOMException && err.name === 'NotAllowedError'
+            ? '浏览器暂停了自动播放，请再次按播放键。'
+            : '当前音频无法播放，请重试或换一首。',
+        );
+      }
+    },
+    [tracks, defaultQuality],
+  );
+  recoverMedia.current = () => {
+    const audio = audioRef.current;
+    if (!wantsPlayback.current) return false;
+    if (track?.adjustable && defaultQuality === 'lossless' && compatibleTrack.current !== track.id &&
+        [3,4].includes(audio?.error?.code || 0)) {
+      compatibleTrack.current = track.id;
+      if (audio?.currentTime) resumeAt.current = audio.currentTime;
+      void start(track.id, true);
+      return true;
+    }
+    const recovery = sourceRecovery.current;
+    if (!recovery) return false;
+    sourceRecovery.current = null;
+    if (audio?.currentTime) resumeAt.current = audio.currentTime;
+    void start(selected.current, true, recovery);
+    return true;
+  };
+  function refreshSource() {
+    const audio = audioRef.current;
+    if (!audio || !track) return;
+    compatibleTrack.current = '';
+    if (audio.currentTime) resumeAt.current = audio.currentTime;
+    void start(track.id, true, undefined, wantsPlayback.current || !audio.paused);
+  }
+  function prepareTrack(target: string) {
+    clearTimeout(hoverTimer.current);
+    const item = tracks.find(t=>t.id===target);
+    if (!item?.adjustable || item.id === selected.current) return;
+    hoverTimer.current = setTimeout(()=>{
+      if (item.id !== selected.current)
+        preparePlayback(addressPath(item.id, defaultQuality));
+    },180);
+  }
+  function toggle() {
+    const audio = audioRef.current;
+    if (wantsPlayback.current || (audio && !audio.paused)) {
+      wantsPlayback.current = false;
+      request.current?.abort();
+      audio?.pause();
+      setPhase('idle');
+      return;
+    }
+    void start();
+  }
+  function setVolume(level: number) {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = Math.min(1, Math.max(0, level));
+    audio.muted = false;
+    writeVolume(audio.volume);
+    writeMuted(false);
+  }
+  function toggleMute() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.muted = !audio.muted;
+    writeMuted(audio.muted);
+  }
+  function changeMode(nextMode: PlayMode) {
+    modeRef.current = nextMode;
+    selectMode(nextMode);
+  }
+  function next(direction = 1) {
+    if (!tracks.length) return;
+    const at = tracks.findIndex((t) => t.id === selected.current);
+    const offset =
+      modeRef.current === 'shuffle' && tracks.length > 1
+        ? 1 + Math.floor(Math.random() * (tracks.length - 1))
+        : direction;
+    void start(tracks[(at + offset + tracks.length) % tracks.length].id);
+  }
+  function seek(seconds: number) {
+    const audio = audioRef.current;
+    if (!audio || !Number.isFinite(seconds) || seconds < 0) return;
+    resumeAt.current = seconds;
+    setTime(seconds);
+    if (audio.readyState >= 1 && Number.isFinite(audio.duration))
+      audio.currentTime = Math.min(seconds, audio.duration);
+  }
+  const value: Model = {
+    volume,
+    muted,
+    mode,
+    setVolume,
+    toggleMute,
+    changeMode,
+    tracks,
+    track,
+    phase,
+    message,
+    time,
+    getPlaybackPosition,
+    duration,
+    lyrics,
+    lyricState,
+    play: start,
+    toggle,
+    next,
+    refreshSource,
+    prepareTrack,
+    seek,
+    setLyricsVisible,
+    refreshLyrics: () => refresh((v) => v + 1),
+  };
+  return (
+    <PlayerContext.Provider value={value}>
+      {musicPage && (
+        <script
+          data-tracks={JSON.stringify(tracks.map((row) => [row.id, row.legacyKey, row.adjustable,row.originalPlayback,row.originalQuality]))}
+          data-quality={defaultQuality}
+          dangerouslySetInnerHTML={{ __html: prepareOnEntry }}
+        />
+      )}
+      <audio
+        ref={audioRef}
+        data-yunyue-audio
+        preload="none"
+        loop={mode === 'single'}
+        onLoadedMetadata={(e) => {
+          const a = e.currentTarget;
+          if (Number.isFinite(a.duration)) {
+            setDuration(a.duration);
+            if (resumeAt.current > 0)
+              a.currentTime = Math.min(resumeAt.current, Math.max(0, a.duration - 0.05));
+          }
+        }}
+        onTimeUpdate={(e) => {
+          if (e.currentTarget.readyState > 0) {
+            resumeAt.current = e.currentTarget.currentTime;
+            setTime(resumeAt.current);
+          }
+        }}
+        onPlaying={() => {
+          if (wantsPlayback.current) {
+            setPhase('playing');
+            setMessage('');
+          }
+        }}
+        onWaiting={() => {
+          if (wantsPlayback.current) setPhase('resolving-track');
+        }}
+        onPause={() => {
+          if (!wantsPlayback.current) setPhase('idle');
+        }}
+        onEnded={() => {
+          resumeAt.current = 0;
+          next();
+        }}
+        onError={() => {
+          if (loaded.current && wantsPlayback.current) {
+            if (recoverMedia.current()) return;
+            wantsPlayback.current = false;
+            setPhase('error');
+            setMessage('音频暂时不可播放，请重试或切换到下一首。');
+          }
+        }}
+      />
+      {children}
+    </PlayerContext.Provider>
+  );
+}

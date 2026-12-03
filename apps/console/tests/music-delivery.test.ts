@@ -7,7 +7,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { mockMusicOperation,decodeMusicInput } from './mock-integrations.mjs';
 
 let mf: Miniflare; let db: D1Database;
-let resolutions=0;let manifestRequests=0;let lastResolve:Record<string,unknown>={};
+let mediaRequests=0;let resolutions=0;let manifestRequests=0;let lastResolve:Record<string,unknown>={};
 const resolutionBehaviors=new Map<string,{delay?:number;fail?:boolean;result?:Record<string,unknown>}>();
 const base='https://studio.example.test',secret='c'.repeat(64),csrf='acceptance-csrf',session='a'.repeat(64);
 const audio=new Uint8Array(400000).map((_,i)=>i%251);
@@ -41,7 +41,10 @@ beforeAll(async()=>{
     if(url.hostname==='site.example.test'&&url.pathname==='/music-catalog.json'){manifestRequests++;return WorkerResponse.json(publication);}
     if(url.hostname==='tu.yunyuesama.cn')return WorkerResponse.json([{src:'/file/test.webp'}]);
     if(url.hostname==='fs.youthandroid2.kugou.com'){
-      const range=request.headers.get('range')?.match(/^bytes=(\d+)-(\d+)$/);const start=range?Number(range[1]):0,end=range?Number(range[2]):audio.length-1;
+      mediaRequests++;
+      const raw=request.headers.get('range'),range=raw?.match(/^bytes=(\d*)-(\d*)$/);
+      const start=range?(range[1]?Number(range[1]):Math.max(0,audio.length-Number(range[2]))):0;
+      const end=range?(range[1]&&range[2]?Math.min(Number(range[2]),audio.length-1):audio.length-1):audio.length-1;
       const bytes=audio.slice(start,end+1);return new WorkerResponse(request.method==='HEAD'?null:bytes,{status:range?206:200,headers:{'Content-Length':String(bytes.length),'Content-Type':'application/octet-stream','Accept-Ranges':'bytes',...(range?{'Content-Range':`bytes ${start}-${end}/${audio.length}`}:{})}});
     }
     return new WorkerResponse(null,{status:503});
@@ -52,6 +55,23 @@ beforeAll(async()=>{
 });
 afterAll(async()=>mf?.dispose());
 describe.sequential('音乐连接、加密设置与边缘传输',()=>{
+  it('移除已签名文件头后首播和拖动读取相同音频字节，HEAD与尾部范围保持一致',async()=>{
+    const offset=30000,size=audio.length-offset;
+    for(const range of [undefined,'bytes=0-127','bytes=1200-1300','bytes=-128']){
+      const response=await call(stream({offset}),'GET',undefined,range?{Range:range}:{});
+      expect(response.status).toBe(range?206:200);
+      const start=!range?0:range==='bytes=-128'?size-128:range==='bytes=0-127'?0:1200;
+      const end=!range||range==='bytes=-128'?size-1:range==='bytes=0-127'?127:1300;
+      expect(response.headers.get('content-range')).toBe(range?`bytes ${start}-${end}/${size}`:null);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(audio.slice(offset+start,offset+end+1));
+    }
+    const head=await call(stream({offset}),'HEAD');expect(head.status).toBe(200);expect(head.headers.get('content-length')).toBe(String(size));
+    expect((await call(stream({offset}),'GET',undefined,{Range:`bytes=${size}-`})).status).toBe(416);
+    expect((await call(stream({offset:audio.length}))).status).toBe(403);
+    expect((await call(stream({offset,size:audio.length+1}))).status).toBe(502);
+    await db.prepare("DELETE FROM rate_limits WHERE key LIKE 'delivery-%'").run();
+  });
+
   it('未登录不可检索，音源未启用时不可检索，旧账号入口已移除',async()=>{
     expect((await call('/api/integrations/music/search','POST',{channel:'qq',query:'半段歌名'},{Cookie:''})).status).toBe(401);
     expect((await call('/api/integrations/music/search','POST',{channel:'qq',query:'半段歌名'})).status).toBe(400);
@@ -185,6 +205,24 @@ describe.sequential('音乐连接、加密设置与边缘传输',()=>{
     for(const quality of ['320 kbps','FLAC 无损']){
       const response=await call(stream({quality}),'GET',undefined,{Range:'bytes=1024-4095'});expect(response.status).toBe(206);expect(response.headers.get('content-range')).toBe('bytes 1024-4095/400000');expect(response.headers.get('content-type')).toBe(quality==='320 kbps'?'audio/mpeg':'audio/flac');expect(new Uint8Array(await response.arrayBuffer())).toEqual(audio.slice(1024,4096));
     }
+  });
+  it('带大小的票据覆盖开放范围、后缀与超界；旧票据仍可播放；配额拒绝不取源',async()=>{
+    await db.prepare("DELETE FROM rate_limits WHERE key LIKE 'delivery-bytes:%'").run();
+    for(const [range,expected] of [['bytes=399000-',audio.slice(399000)],['bytes=-512',audio.slice(-512)],['bytes=399000-999999',audio.slice(399000)]] as const){
+      const response=await call(stream({}),'GET',undefined,{Range:range});expect(response.status).toBe(206);expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected);
+    }
+    const legacy=await call(stream({size:undefined}),'GET',undefined,{Range:'bytes=0-127'});
+    expect(legacy.status).toBe(206);expect(new Uint8Array(await legacy.arrayBuffer())).toEqual(audio.slice(0,128));
+    const before=mediaRequests;
+    for(const range of ['bytes=400000-','bytes=4-2','bytes=-0'])expect((await call(stream({}),'GET',undefined,{Range:range})).status).toBe(416);
+    expect(mediaRequests).toBe(before);
+    const day=Math.floor(Date.now()/86400000),key=`delivery-requests:${day}`;
+    const previous=await db.prepare('SELECT count FROM rate_limits WHERE key=?').bind(key).first<{count:number}>();
+    await db.prepare('UPDATE rate_limits SET count=40000 WHERE key=?').bind(key).run();
+    const reserved=await db.prepare("SELECT SUM(count) AS n FROM rate_limits WHERE key LIKE 'delivery-bytes:%'").first<{n:number}>();
+    expect((await call(stream({}))).status).toBe(429);expect(mediaRequests).toBe(before);
+    expect((await db.prepare("SELECT SUM(count) AS n FROM rate_limits WHERE key LIKE 'delivery-bytes:%'").first<{n:number}>())?.n).toBe(reserved?.n);
+    await db.prepare('UPDATE rate_limits SET count=? WHERE key=?').bind(previous!.count,key).run();
   });
   it('预算原子预留并发不能超额；资源变化拒绝播放',async()=>{
     expect((await call(stream({size:audio.length+1}))).status).toBe(502);

@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { lineAt, parseLyrics } from '../src/components/public/lyrics';
+
+test('Repeated LRC stamps and offsets keep translated verses aligned', () => {
+  const lines = parseLyrics('[offset:100]\n[00:01.20][00:04.00]月光\n[00:03:00]雨声', 100);
+  assert.deepEqual(
+    lines.map((l) => [Math.round(l.time * 1000), l.text]),
+    [
+      [1000, '月光'],
+      [2800, '雨声'],
+      [3800, '月光'],
+    ],
+  );
+  assert.equal(lineAt(lines, 0.5), -1);
+  assert.equal(lineAt(lines, 2.8), 1);
+  assert.equal(lineAt(lines, 9), 2);
+});
+test('Absolute YRC and relative KRC keep the original word times and durations', () => {
+  assert.deepEqual(
+    parseLyrics('[800,1200](800,350,0)山(1150,850,0)风\n[2500,600]<0,200,0>星<200,400,0>光'),
+    [
+      { time: 0.8, duration: 1.2, text: '山风', words: [
+        { time: 0.8, duration: 0.35, text: '山' }, { time: 1.15, duration: 0.85, text: '风' },
+      ] },
+      { time: 2.5, duration: 0.6, text: '星光', words: [
+        { time: 2.5, duration: 0.2, text: '星' }, { time: 2.7, duration: 0.4, text: '光' },
+      ] },
+    ],
+  );
+});
+test('Repeated enhanced LRC preserves spaces, offsets and a trailing end stamp', () => {
+  const [first, repeat] = parseLyrics('[offset:100]\n[00:12.0][00:16.0]<00:12.20>soft <00:13.80>rain<00:14.00>');
+  assert.equal(first.text, 'soft rain');
+  assert.deepEqual(first.words?.map((w) => [w.text, Math.round(w.time * 1000), Math.round(w.duration! * 1000)]),
+    [['soft ', 12100, 1600], ['rain', 13700, 200]]);
+  assert.equal(Math.round(repeat.words![0].time * 1000), 16100);
+});

@@ -1,0 +1,70 @@
+import type { Page, Locator } from '@playwright/test';
+import { expect, test } from './browser';
+
+async function drag(page:Page,handle:Locator,dx:number,dy:number){const r=(await handle.boundingBox())!;await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.mouse.move(r.x+r.width/2+dx,r.y+r.height/2+dy,{steps:12});await page.mouse.up();}
+
+test('悬浮播放器与 Robin 可拖动、复位并保留窗口状态，按钮不被拖动吞掉',async({page})=>{
+ await page.route('https://v1.hitokoto.cn/**',r=>r.fulfill({json:{hitokoto:'测试一句话',from:'测试来源'}}));
+ await page.goto('/about');
+ const player=page.getByRole('complementary',{name:'悬浮音乐播放器'});
+ const disc=player.getByRole('button',{name:'展开迷你播放器'});
+ await expect(disc).toBeVisible();const old=(await player.boundingBox())!;
+ await drag(page,disc,120,-120);await expect(player).toHaveAttribute('data-expanded','false');
+ await expect.poll(async()=>((await player.boundingBox())!.x-old.x)).toBeGreaterThan(100);
+ await disc.click();await expect(player).toHaveAttribute('data-expanded','true');
+ const handle=player.getByLabel('移动音乐播放器');await drag(page,handle,110,-80);
+ await handle.focus();await page.keyboard.press('Alt+Home');await expect.poll(async()=>(await player.boundingBox())!.x).toBeLessThan(30);
+ const launch=page.locator('.shell-desktop-dock').getByRole('button',{name:'打开罗宾'});
+ const prior=(await launch.boundingBox())!;await drag(page,launch,-120,-90);
+ await expect.poll(async()=>(await launch.boundingBox())!.x).toBeLessThan(prior.x-100);
+ await launch.click();const dialog=page.getByRole('dialog',{name:'知更鸟罗宾'});await expect(dialog).toBeVisible();
+ const before=(await dialog.boundingBox())!;await drag(page,dialog.locator('.shell-dialog-head h2'),-80,30);
+ await expect.poll(async()=>(await dialog.boundingBox())!.x).toBeLessThan(before.x-50);
+ await dialog.getByLabel('给罗宾的消息').fill('保留这段未发送的文字');
+ const art=dialog.locator('.robin-character-art img');await art.evaluate(el=>el.setAttribute('data-test-retained','yes'));
+ await dialog.getByRole('button',{name:'关闭',exact:true}).click();await launch.click();
+ await expect(dialog.getByLabel('给罗宾的消息')).toHaveValue('保留这段未发送的文字');await expect(art).toHaveAttribute('data-test-retained','yes');
+ await page.setViewportSize({width:390,height:844});const box=(await dialog.boundingBox())!;expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(391);
+});
+
+test('一言一小时内切页与刷新复用，过期重新获取，角色语录随主题切换并保留出处',async({page})=>{
+ let hits=0;await page.route('https://v1.hitokoto.cn/**',route=>{hits++;return route.fulfill({json:{hitokoto:'一言缓存样本'+hits,from:'来源',uuid:'test-quote'}});});
+ await page.goto('/');await expect(page.getByRole('complementary',{name:'一言'})).toContainText('一言缓存样本1');
+ await page.getByRole('navigation',{name:'主导航',exact:true}).getByRole('link',{name:'关于',exact:true}).click();
+ await expect(page).toHaveURL(/\/about$/);expect(hits).toBe(1);
+ await page.reload();await expect(page.getByRole('complementary',{name:'一言'})).toContainText('一言缓存样本1');expect(hits).toBe(1);
+ await page.evaluate(()=>{const k='yunyue:hitokoto:restored:v1';const q=JSON.parse(sessionStorage.getItem(k)!);q.cachedAt=Date.now()-3600001;sessionStorage.setItem(k,JSON.stringify(q));});
+ await page.reload();await expect(page.getByRole('complementary',{name:'一言'})).toContainText('一言缓存样本2');expect(hits).toBe(2);
+ const quote=page.getByRole('complementary',{name:'魔夜角色语录'});await quote.scrollIntoViewIfNeeded();const first=await quote.locator('blockquote').innerText();
+ await quote.getByRole('button',{name:'换一句角色语录'}).click();await expect(quote.locator('blockquote')).not.toHaveText(first);await expect(quote.getByRole('link')).toHaveAttribute('href',/^https:\/\/github.com\/kurikomoe\//);
+ await page.evaluate(()=>{document.documentElement.dataset.theme='alice';window.dispatchEvent(new Event('yunyue:theme'));});await expect(quote).toContainText('久远寺有珠');
+});
+
+test('带指纹的图片缓存一年，普通可替换图片保留短缓存',async({request})=>{
+ const hashed=await request.get('/images/robin/avatar-43191644.webp');expect(hashed.status()).toBe(200);expect(hashed.headers()['cache-control']).toContain('max-age=31536000');expect(hashed.headers()['cache-control']).toContain('immutable');
+ const regular=await request.get('/images/yunyue-avatar.webp');expect(regular.status()).toBe(200);expect(regular.headers()['cache-control']).toContain('max-age=3600');expect(regular.headers()['cache-control']).not.toContain('immutable');
+});
+
+
+test('Robin 恢复聊天风格与剧透偏好，发送后保留对话并可清空',async({page})=>{
+ let body:Record<string,unknown>|undefined;
+ await page.route('**/api/chat',async r=>{body=r.request().postDataJSON();return r.fulfill({json:{reply:'你好，我是 Robin。',mode:'chat'}});});
+ await page.goto('/about');await page.locator('.shell-desktop-dock').getByRole('button',{name:'打开罗宾'}).click();
+ const dialog=page.getByRole('dialog',{name:'知更鸟罗宾'});
+ await dialog.getByText('聊天偏好',{exact:true}).click();
+ await dialog.getByRole('combobox',{name:'说话风格'}).click();await page.getByRole('option',{name:'简洁讲解'}).click();
+ await dialog.getByLabel('允许剧透').check();await dialog.getByLabel('给罗宾的消息').fill('介绍一下自己');await dialog.getByRole('button',{name:'发送消息'}).click();
+ await expect(dialog.getByText('你好，我是 Robin。',{exact:true})).toBeVisible();expect(body?.tone).toBe('clear');expect(body?.spoilers).toBe(true);
+ await dialog.getByRole('button',{name:'清空对话'}).click();await expect(dialog.getByText('你好，我是 Robin。',{exact:true})).toHaveCount(0);
+});
+
+test('手机 Robin 连续触摸拖动后仍可点击打开',async({browser,baseURL})=>{
+ const context=await browser.newContext({baseURL,viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const page=await context.newPage();await page.goto('/about');
+ const handle=page.locator('.shell-mobile-dock .dock-robin');await expect(handle).toBeVisible();await handle.tap();await page.getByRole('dialog',{name:'知更鸟罗宾'}).getByRole('button',{name:'关闭',exact:true}).click();
+ const r=(await handle.boundingBox())!,x=r.x+r.width/2,y=r.y+r.height/2;const cdp=await context.newCDPSession(page);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+ for(let i=1;i<=10;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-i*10,y:y-i*15}]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ const end=(await handle.boundingBox())!;expect(end.x).toBeLessThan(r.x-80);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:end.x+end.width/2,y:end.y+end.height/2}]});await new Promise(resolve=>setTimeout(resolve,80));await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await expect(page.getByRole('dialog',{name:'知更鸟罗宾'})).toBeVisible();await context.close();
+});

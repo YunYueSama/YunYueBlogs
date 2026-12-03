@@ -4,13 +4,15 @@
 
 **把日常写成文字，把喜欢留在自己的站点。**
 
-[逛逛博客](https://yunyuesama.cn) · [公开博客源码](https://github.com/YunYueSama/YunYueBlog) · [English](README_en.md)
+[逛逛博客](https://yunyuesama.cn) · [站长创作间](https://yunyuesama.cn/admin) · [English](README_en.md)
 
 </div>
 
-这是我的个人博客配套创作系统，也分享给喜欢折腾个人网站的朋友。浏览器里写作、管理歌单和图片，发布后交给静态博客展示；换一台电脑或拿起手机，也能继续编辑。
+正式域名自 2026-12-03 起运行 `apps/site`。读者站和站长创作间共用 Next.js 应用。文章在 `/admin` 发布到 Neon PostgreSQL，上传的图片存放在 Vercel Blob，概念版账号音源默认极高音质，HTTP 音源经独立 Cloudflare 服务传输，有效 HTTPS 地址可直连。[部署、迁移与线上验收](apps/site/README.md)
 
-公开站与创作间有各自的界面：博客强调阅读、音乐和角色场景，控制台围绕文稿与配置组织工作。两边通过公开快照连接，私密草稿和集成密钥留在服务端。
+## 原 Astro 站与独立控制台
+
+以下说明和截图记录原系统。原控制台保存历史修订与音源配置，原 Astro 项目的公开接口继续为新版提供音乐、评论和 Robin 聊天服务。
 
 ![云月创作间登录页](.github/readme/cloud-console-login.webp)
 

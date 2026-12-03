@@ -1,0 +1,109 @@
+import { test, expect } from './browser';
+
+const title = '项目实战-智能文档助手';
+const article = '/posts/post_1783409121';
+const views = [
+  { width: 1440, height: 900, header: 60, hero: 450 },
+  { width: 390, height: 844, header: 56, hero: 220 },
+];
+for (const { width, height, header, hero } of views) {
+  test(`首页 ${width} 像素能看见同系列标题`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    const start = await page.locator('a').filter({ hasText: title }).first().boundingBox();
+    expect(start!.y + start!.height).toBeLessThan(height);
+    expect(
+      await page.locator('header.shell-header').evaluate((el) => el.getBoundingClientRect().height),
+    ).toBe(header);
+    expect(await page.locator('.study-hero').evaluate((el) => el.getBoundingClientRect().height)).toBe(
+      hero,
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expect(page.locator('.series-cluster img[src*="LOGO"]')).toHaveCount(0);
+    if (width === 390) {
+      await page.getByRole('button', { name: '打开导航菜单' }).click();
+      await expect(page.getByRole('navigation', { name: '移动端导航' }).getByRole('link')).toHaveCount(
+        11,
+      );
+      await page.keyboard.press('Escape');
+    }
+    await page.screenshot({ path: info.outputPath('homepage.png') });
+  });
+}
+
+test('旧角色、旧收藏和原文地址在换版后仍可用', async ({ page }) => {
+  await page.addInitScript(
+    ({ article, title }) => {
+      if (!localStorage.getItem('yunyue:reading:v1')) {
+        localStorage.setItem('yunyue-character-theme-v1', 'souju');
+        localStorage.setItem(
+          'yunyue:reading:v1',
+          JSON.stringify([{ url: article, title, updatedAt: 1, bookmarked: true }]),
+        );
+      }
+    },
+    { article, title },
+  );
+  await page.goto('/library');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'soujuurou');
+  await page.getByRole('link', { name: title }).click();
+  await expect(page.locator('h1')).toHaveText(title);
+  await expect(page.getByRole('button', { name: '已收藏', exact: true })).toBeVisible();
+  await expect(page.locator('.article-cover')).toHaveCount(0);
+  await expect(page.locator('pre code').first()).toBeVisible();
+  await page.getByRole('button', { name: '切换角色主题' }).click();
+  await page.getByRole('button', { name: /久远寺有珠/ }).click();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'alice');
+});
+
+test('本地器乐在翻页时继续播放，窄屏共用一个停靠位置', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/music');
+  await page.getByRole('tab', { name: '歌单', exact: true }).click();
+  await page.getByRole('button', { name: /雨后的纸页/ }).click();
+  await expect
+    .poll(() => page.locator('audio').evaluate((a) => (a as HTMLAudioElement).currentTime))
+    .toBeGreaterThan(0.05);
+  await page.locator('audio').evaluate((el) => (el.dataset.continuity = 'playing'));
+  await page.getByRole('tab', { name: '歌词', exact: true }).click();
+  await expect(page.getByText('朝の雨', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '打开导航菜单' }).click();
+  await page
+    .getByRole('navigation', { name: '移动端导航' })
+    .getByRole('link', { name: '文章', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/archive$/);
+  await expect(page.locator('audio')).toHaveCount(1);
+  await expect(page.locator('audio')).toHaveAttribute('data-continuity', 'playing');
+  await expect
+    .poll(() => page.locator('audio').evaluate((el) => !(el as HTMLAudioElement).paused))
+    .toBe(true);
+});
+
+test('读者路由、正文搜索和公开数据保留原有内容', async ({ request }) => {
+  for (const url of [
+    '/',
+    '/archive',
+    article,
+    '/explore',
+    '/tags/' + encodeURIComponent('Agent应用开发'),
+    '/library',
+    '/journal',
+    '/projects',
+    '/music',
+    '/bangumi',
+    '/photowall',
+    '/friends',
+    '/about',
+    '/rss.xml',
+  ]) {
+    expect((await request.get(url)).status(), url).toBe(200);
+  }
+  const result = await (await request.get('/api/search?q=' + encodeURIComponent('智能文档助手'))).json();
+  expect(result.results.some((row: { url: string }) => row.url === article)).toBe(true);
+  const publicValue = await (await request.get('/api/public-data')).json();
+  expect(publicValue.counts.articles).toBeGreaterThanOrEqual(19);
+  expect(JSON.stringify(publicValue)).not.toMatch(/passwordHash|musicSourceUrl|robinKnowledgeJson/);
+});

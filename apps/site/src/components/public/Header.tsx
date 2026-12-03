@@ -1,0 +1,147 @@
+'use client';
+
+import Link from '@/components/SiteLink';
+import { usePathname, useRouter } from 'next/navigation';
+import { motion } from 'framer-motion';
+import { Bookmark, Menu } from 'lucide-react';
+import { useEffect, useState, useRef, useTransition } from 'react';
+import { readBookmarks } from '@/components/content/bookmarks';
+import { ThemeSwitcher } from './ThemeSwitcher';
+import { CommandPalette } from './CommandPalette';
+import { Dialog } from './Dialog';
+
+const navigation = [
+  ['/', '首页'],
+  ['/archive', '文章'],
+  ['/journal', '生活'],
+  ['/music', '音乐'],
+  ['/projects', '项目'],
+  ['/bangumi', 'ACG 书架'],
+  ['/photowall', '相册'],
+  ['/explore', '探索'],
+  ['/friends', '友链'],
+  ['/about', '关于'],
+] as const;
+function current(path: string, href: string) {
+  if (href === '/') return path === '/';
+  if (href === '/archive' && (path.startsWith('/posts/') || path.startsWith('/tags/'))) return true;
+  if (href === '/journal' && (path.startsWith('/chatter') || path.startsWith('/moments'))) return true;
+  return path === href || path.startsWith(href + '/');
+}
+function Brand() {
+  return (
+    <Link className="shell-brand" href="/" aria-label="YunYueSama 首页">
+      <span>YY</span>
+      <strong>YunYueSama</strong>
+    </Link>
+  );
+}
+function NavPill() {
+  return (
+    <motion.span
+      aria-hidden="true"
+      className="shell-nav-pill"
+      layoutId="nav-pill"
+      transition={{ type: 'spring', stiffness: 520, damping: 42 }}
+    />
+  );
+}
+
+export function Header({ quote }: { quote: string }) {
+  const path = usePathname();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [destination, setDestination] = useState(path);
+  const prefetched = useRef(new Map<string, number>());
+  const intent = (href: string) => {
+    if (href === path || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    if ((prefetched.current.get(href) || 0) > Date.now()) return;
+    prefetched.current.set(href, Date.now() + 30000);
+    router.prefetch(href);
+  };
+  const navigate = (event: { preventDefault(): void }, href: string) => {
+    event.preventDefault();
+    setDestination(href);
+    showDrawer(false);
+    startTransition(() => router.push(href));
+  };
+  const indicated = pending ? destination : path;
+  const [drawer, showDrawer] = useState(false);
+  const [hidden, hide] = useState(false);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const sync = () => setCount(readBookmarks().items.length);
+    sync();
+    window.addEventListener('storage', sync);
+    window.addEventListener('yunyue:bookmarks', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('yunyue:bookmarks', sync);
+    };
+  }, []);
+  useEffect(() => {
+    showDrawer(false);
+    hide(false);
+    if (!path.startsWith('/posts/')) return;
+    let previous = window.scrollY;
+    const scroll = () => {
+      if (window.scrollY !== previous) hide(window.scrollY > 120 && window.scrollY > previous);
+      previous = window.scrollY;
+    };
+    window.addEventListener('scroll', scroll, { passive: true });
+    return () => window.removeEventListener('scroll', scroll);
+  }, [path]);
+  return (
+    <header className={'shell-header' + (hidden && !drawer ? ' hide-on-read' : '')}>
+      <div className="shell-header-inner">
+        <Brand />
+        <nav className="shell-desktop-nav" aria-label="主导航" aria-busy={pending}>
+          {navigation.map(([href, title]) => (
+            <Link key={href} href={href} onMouseEnter={() => intent(href)} onFocus={() => intent(href)} onTouchStart={() => intent(href)} onNavigate={event => navigate(event, href)} aria-current={current(path, href) ? 'page' : undefined}>
+              {current(indicated, href) && <NavPill />}
+              {title}
+            </Link>
+          ))}
+        </nav>
+        <div className="shell-header-actions">
+          <Link
+            className="shell-icon shell-bookmarks"
+            aria-label={'阅读收藏，' + count + '篇'}
+            href="/library"
+          >
+            <Bookmark />
+            {count > 0 && <span>{count}</span>}
+          </Link>
+          <CommandPalette />
+          <ThemeSwitcher />
+          <button
+            type="button"
+            className="shell-icon shell-menu-button"
+            aria-label="打开导航菜单"
+            aria-expanded={drawer}
+            onClick={() => showDrawer(true)}
+          >
+            <Menu />
+          </button>
+        </div>
+      </div>
+      <Dialog title="站内导航" open={drawer} close={() => showDrawer(false)} className="nav-drawer">
+        <nav aria-label="移动端导航">
+          {[...navigation, ['/library', '阅读收藏']].map(([href, title]) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={current(path, href) ? 'page' : undefined}
+              onFocus={() => intent(href)}
+              onTouchStart={() => intent(href)}
+              onNavigate={event => navigate(event, href)}
+            >
+              {title}
+            </Link>
+          ))}
+        </nav>
+        {quote && <blockquote>{quote}</blockquote>}
+      </Dialog>
+    </header>
+  );
+}

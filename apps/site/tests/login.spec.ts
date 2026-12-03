@@ -1,0 +1,41 @@
+import { test, expect } from './browser';
+
+test.describe('创作间原生表单', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('脚本未加载时可纠正密码并进入后台，地址中仅保留固定错误标记', async ({ page, baseURL }) => {
+    await page.goto('/admin/login');
+    const submit = page.getByRole('button', { name: '登录创作间' });
+    await expect(page.locator('form')).toHaveAttribute('method', 'post');
+    await expect(page.locator('form')).toHaveAttribute('action', '/api/auth/login');
+    await page.getByLabel('站长账号').fill('test-editor');
+    await page.getByLabel('密码', { exact: true }).fill('invalid-test-password');
+    await submit.click();
+    await expect(page).toHaveURL(baseURL + '/admin/login?error=credentials');
+    await expect(page.getByRole('alert')).toHaveText('账号或密码有误，请重新填写。');
+
+    await page.getByLabel('站长账号').fill('test-editor');
+    await page.getByLabel('密码', { exact: true }).fill(process.env.YUNYUE_TEST_PASSWORD!);
+    const [result] = await Promise.all([
+      page.waitForResponse((res) => res.url() === baseURL + '/api/auth/login'),
+      submit.click(),
+    ]);
+    expect(result.request().method()).toBe('POST');
+    expect(result.status()).toBe(303);
+    await expect(page).toHaveURL(baseURL + '/admin');
+    await expect(page.getByRole('heading', { name: '概览工作台' })).toBeVisible();
+  });
+});
+
+test('登录客户端仍收到 JSON 错误与成功结果', async ({ request, baseURL }) => {
+  const headers = { Origin: baseURL!, Accept: 'application/json' };
+  const login = (password: string) =>
+    request.post('/api/auth/login', { form: { username: 'test-editor', password }, headers, maxRedirects: 0 });
+  const invalid = await login('invalid-test-password');
+  expect(invalid.status()).toBe(401);
+  expect(await invalid.json()).toEqual({ error: '账号或密码有误，请重新填写。' });
+  const valid = await login(process.env.YUNYUE_TEST_PASSWORD!);
+  expect(valid.status()).toBe(200);
+  expect(await valid.json()).toEqual({ ok: true });
+  expect((await request.get('/admin', { maxRedirects: 0 })).status()).toBe(200);
+});

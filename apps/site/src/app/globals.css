@@ -1,0 +1,231 @@
+@import 'tailwindcss';
+@import '../styles/generated-fonts.css';
+@source not "../../public";
+@font-face {
+  font-family: 'YunYue Study UI';
+  src: url('/type/study-ui.9cd4ce223a25.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'YunYue Shelf UI';
+  src: url('/type/shelf-ui.bb1a5ead2e5d.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root,
+[data-theme='aoko'] {
+  color-scheme: light;
+  --bg-base: #f5f8f6;
+  --bg-surface: #ebf1ed;
+  --bg-elevated: #ffffff;
+  --bg-glass: rgba(245, 248, 246, 0.84);
+  --border-subtle: rgba(24, 53, 55, 0.1);
+  --border-strong: rgba(24, 53, 55, 0.2);
+  --text-primary: #183537;
+  --text-secondary: #466365;
+  --text-muted: #748e90;
+  --accent: #08767c;
+  --accent-soft: rgba(8, 118, 124, 0.1);
+  --on-accent: #fff;
+  --scene-west: #b2d5ca;
+  --scene-east: #c2d5df;
+  --scene-light: rgb(255 255 243 / 64%);
+  --scene-beam: 119deg;
+  --glass-panel: rgb(249 255 253 / 49%);
+  --glass-dialog: rgb(246 252 250 / 79%);
+  --glass-control: rgb(251 255 254 / 78%);
+  --glass-paper: rgb(248 252 250 / 89%);
+  --glass-line: rgb(47 94 93 / 23%);
+  --glass-rim: rgb(255 255 255 / 86%);
+  --glass-depth: rgb(29 67 68 / 8%);
+}
+[data-theme='alice'] {
+  color-scheme: dark;
+  --bg-base: #171522;
+  --bg-surface: #211e30;
+  --bg-elevated: #28243a;
+  --bg-glass: rgba(23, 21, 34, 0.84);
+  --border-subtle: rgba(240, 234, 245, 0.09);
+  --border-strong: rgba(196, 171, 217, 0.28);
+  --text-primary: #f0eaf5;
+  --text-secondary: #bfb4ce;
+  --text-muted: #847996;
+  --accent: #c4abd9;
+  --accent-soft: rgba(196, 171, 217, 0.14);
+  --on-accent: #171522;
+  --scene-west: #34324e;
+  --scene-east: #4c354b;
+  --scene-light: rgb(156 151 205 / 17%);
+  --scene-beam: 128deg;
+  --glass-panel: rgb(43 38 58 / 57%);
+  --glass-dialog: rgb(36 30 51 / 83%);
+  --glass-control: rgb(46 40 60 / 81%);
+  --glass-paper: rgb(30 26 42 / 91%);
+  --glass-line: rgb(200 179 217 / 29%);
+  --glass-rim: rgb(236 217 255 / 20%);
+  --glass-depth: rgb(8 7 16 / 21%);
+}
+[data-theme='soujuurou'] {
+  color-scheme: light;
+  --bg-base: #f3eee3;
+  --bg-surface: #eae3d4;
+  --bg-elevated: #faf7f0;
+  --bg-glass: rgba(243, 238, 227, 0.86);
+  --border-subtle: rgba(61, 59, 45, 0.11);
+  --border-strong: rgba(61, 59, 45, 0.22);
+  --text-primary: #3d3b2d;
+  --text-secondary: #63604e;
+  --text-muted: #8c8875;
+  --accent: #5c7350;
+  --accent-soft: rgba(92, 115, 80, 0.11);
+  --on-accent: #fff;
+  --scene-west: #c8d2b7;
+  --scene-east: #e5cdb3;
+  --scene-light: rgb(255 250 224 / 58%);
+  --scene-beam: 109deg;
+  --glass-panel: rgb(255 251 237 / 52%);
+  --glass-dialog: rgb(252 248 232 / 81%);
+  --glass-control: rgb(255 252 240 / 79%);
+  --glass-paper: rgb(251 248 237 / 90%);
+  --glass-line: rgb(98 101 74 / 25%);
+  --glass-rim: rgb(255 255 240 / 83%);
+  --glass-depth: rgb(72 66 42 / 9%);
+}
+:root {
+  --font-main:
+    'YunYue Reading', 'LXGW WenKai Screen', '霞鹜文楷屏幕阅读版', 'Noto Sans SC', 'PingFang SC',
+    sans-serif;
+  --font-serif: Georgia, 'Newsreader', serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --glass-shadow: inset 0 1px 0 var(--glass-rim), 0 4px 18px var(--glass-depth);
+  /* Text on glass needs more contrast than a solid accent button or its outline. */
+  --accent-ink: color-mix(in srgb, var(--accent) 60%, var(--text-primary));
+  scroll-padding-top: 74px;
+}
+html,
+body {
+  margin: 0;
+  min-width: 0;
+  min-height: 100%;
+  color: var(--text-primary);
+}
+html {
+  background: var(--bg-base);
+}
+body {
+  isolation: isolate;
+  font-family: var(--font-main);
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+/* Stationary window light gives transparent surfaces something to transmit even on text-only pages. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      var(--scene-beam),
+      transparent 9%,
+      var(--scene-light) 15%,
+      transparent 28% 65%,
+      var(--scene-light) 66%,
+      transparent 77%
+    ),
+    radial-gradient(ellipse at 0% 50%, var(--scene-west), transparent 65%),
+    radial-gradient(ellipse at 100% 5%, var(--scene-east), transparent 68%), var(--bg-base);
+}
+body:has(.home-content) {
+  --font-main:
+    'YunYue Reading UI', 'YunYue Study UI', 'LXGW WenKai Screen', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+}
+body:has(.shelf-grid) {
+  --font-main:
+    'YunYue Reading UI', 'YunYue Study UI', 'YunYue Shelf UI', 'LXGW WenKai Screen', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.022;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath d='M0 0h150v150H0z' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E");
+  background-size: 150px;
+}
+a,
+button,
+input,
+textarea,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+time,
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+svg.lucide {
+  stroke-width: 1.75;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme-changing]::view-transition-group(root) {
+    animation-duration: 240ms;
+    animation-timing-function: var(--ease-out);
+  }
+  :root[data-theme-changing]::view-transition-old(root),
+  :root[data-theme-changing]::view-transition-new(root) {
+    animation-duration: 240ms;
+    animation-timing-function: var(--ease-out);
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active), print {
+  :root,
+  [data-theme] {
+    --bg-glass: var(--bg-base);
+    --glass-panel: var(--bg-elevated);
+    --glass-control: var(--bg-elevated);
+    --glass-paper: var(--bg-base);
+    --glass-dialog: var(--bg-elevated);
+    --glass-line: var(--border-strong);
+    --glass-rim: transparent;
+    --glass-shadow: none;
+  }
+  body::before,
+  body::after {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  :root {
+    scroll-padding-top: 64px;
+  }
+}

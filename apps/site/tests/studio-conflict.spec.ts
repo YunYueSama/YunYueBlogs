@@ -1,0 +1,33 @@
+import { test, expect } from './browser';
+
+test('两个页面同时修改同一文稿时保留服务器版本并允许逐字段合并', async ({ page, context }) => {
+  await page.goto('/admin/login');
+  await page.getByLabel('站长账号').fill('test-editor');
+  await page.getByLabel('密码', { exact: true }).fill(process.env.YUNYUE_TEST_PASSWORD!);
+  await page.getByRole('button', { name: '登录创作间' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/admin/posts/new');
+  await page.getByLabel('文章标题').fill('并发编辑 · 初稿');
+  await page.getByLabel('Markdown 正文').fill('最初正文');
+  await page.getByRole('button', { name: '发布设置' }).click();
+  await page.getByLabel('文章地址标识').fill('qa-conflict');
+  await page.getByRole('button', { name: '完成设置' }).click();
+  await page.getByRole('button', { name: '保存草稿' }).click();
+  await expect(page).toHaveURL(/\/admin\/posts\/(?!new)[^/]+$/);
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await page.getByLabel('文章标题').fill('先保存的标题');
+  await page.getByRole('button', { name: '保存草稿' }).click();
+  await expect(page.locator('.studio-editor-status')).toContainText('草稿已保存');
+  await second.getByLabel('Markdown 正文').fill('另一个页面补充了内容');
+  await second.getByRole('button', { name: '保存草稿' }).click();
+  await expect(second.getByText('服务器上已有更新', { exact: true })).toBeVisible();
+  await second.getByText('比对与本机不同的字段').click();
+  await second.getByRole('button', { name: '使用服务器的标题', exact: true }).click();
+  await second.getByRole('button', { name: '已完成比对，以最新版本继续编辑' }).click();
+  await second.getByRole('button', { name: '保存草稿' }).click();
+  await expect(second.locator('.studio-editor-status')).toContainText('草稿已保存');
+  await second.reload();
+  await expect(second.getByLabel('文章标题')).toHaveValue('先保存的标题');
+  await expect(second.getByLabel('Markdown 正文')).toHaveValue('另一个页面补充了内容');
+});

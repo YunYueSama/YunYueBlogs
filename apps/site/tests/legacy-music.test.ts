@@ -7,6 +7,26 @@ import {
 
 const track = { source: 'netease', id: '3100001', name: '测试原曲', artist: '测试', album: '现场' };
 const base = 'https://yunyuesama.cn/api/music';
+test('其余四首已核验人声使用真实 KRC，并采用同时间轴译文', async () => {
+  const recordings = {
+    '501886': '8578305421A1E4BFF2EC3B1EEBDCF9DB',
+    '3346496288': 'B4964716291A62270B97036AD593C6E9',
+    '3437047695': 'CF3056331EDFDF10D39CDA80B949B76B',
+    '3437047696': '2155371FC8FE62B3AA3D3CD20D960ED4',
+  };
+  for (const [id, hash] of Object.entries(recordings)) {
+    const target = compatibilityRequest(base, { ...track, id }, 'high', true);
+    assert.equal(JSON.parse(target.searchParams.get('tracks')!)[1]?.id, hash);
+    const native = { id: 'netease:' + id, lyricSource: 'netease', lrc: '[00:08.37]夜空', translationLrc: '[00:08.37]Night sky' };
+    const precise = { id: 'kugou:' + hash, lyricSource: 'kugou-krc', lrc: '[8820,1000]<0,500,0>夜<500,500,0>空', translationLrc: '[00:08.82]Night sky' };
+    const result = await fetchPublishedMetadata(target, native.id, async () => Response.json([native, precise]));
+    assert.equal(result.row?.lrc, precise.lrc);
+    assert.equal(result.row?.translationLrc, precise.translationLrc);
+    assert.equal(result.row?.lyricSource, 'kugou-krc');
+    const fallback = await fetchPublishedMetadata(target, native.id, async () => Response.json([native]));
+    assert.equal(fallback.row?.lrc, native.lrc);
+  }
+});
 function ticket(id: string, exp: number) {
   const url = new URL('https://resolver.example/public/music/play');
   url.searchParams.set(

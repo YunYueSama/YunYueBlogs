@@ -19,6 +19,10 @@ export const publishedMusicOrigin = 'https://yunyue-blog.vercel.app';
 
 // These recordings have matching verses and timings in both published catalogues.
 const karaokeRecordings: Record<string, string> = {
+  '501886': '8578305421A1E4BFF2EC3B1EEBDCF9DB',
+  '3346496288': 'B4964716291A62270B97036AD593C6E9',
+  '3437047695': 'CF3056331EDFDF10D39CDA80B949B76B',
+  '3437047696': '2155371FC8FE62B3AA3D3CD20D960ED4',
   '1809646618': 'D89573BA09B50EEE2D3C3DA4F8EA1395',
   '3361076230': '427E0623FF93E1E8AD95DE02D6AB0C27',
   '3405072664': 'D994E3BBBF10149D1EDA2A46124E8903',
@@ -155,9 +159,10 @@ export async function fetchPublishedMetadata(
       const precise = hash && rows.find((item: MusicRow) => item.id === 'kugou:' + hash);
       if (precise?.lyricSource === 'kugou-krc' && typeof precise.lrc === 'string' &&
           /^\[\d+,\d+\]<\d+,\d+/m.test(precise.lrc)) {
-        row = { ...row, lrc: withRecordingCredits(precise.lrc, row.lrc),
-          translationLrc: row.translationLrc || precise.translationLrc,
-          romanizedLrc: row.romanizedLrc || precise.romanizedLrc };
+        row = { ...row, lrc: withRecordingCredits(precise.lrc, row.lrc), lyricSource: 'kugou-krc',
+          // Use translations from the same timing grid: the other master can be ~450ms earlier.
+          translationLrc: precise.translationLrc || row.translationLrc,
+          romanizedLrc: precise.romanizedLrc || row.romanizedLrc };
       }
     }
     const result = {

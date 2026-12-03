@@ -1147,7 +1147,7 @@
   .shell-dialog[open]:not(.nav-drawer) {
     backdrop-filter: blur(12px);
   }
-  body:has(.shell-dialog[open]) .shell-header {
+  body:has(.shell-dialog[open]:not(.robin-dialog)) .shell-header {
     backdrop-filter: none;
   }
 }
@@ -1181,7 +1181,9 @@
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .shell-dialog::backdrop {
-    background: var(--bg-surface);
+    /* Keep the current page visible; only the dialog surface becomes opaque. */
+    background: rgb(22 27 39 / 20%);
+    forced-color-adjust: none;
   }
   .shell-header,
   .shell-dialog[open]:not(.nav-drawer) {

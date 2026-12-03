@@ -31,10 +31,16 @@ export function Dialog({
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
     if (open) {
+      const root = document.documentElement;
+      const gutter = root.style.scrollbarGutter;
+      // Reserve only an existing scrollbar: locking it must not shift the page,
+      // while overlay-scrollbar devices must not gain an empty side strip.
+      if (innerWidth > root.clientWidth) root.style.scrollbarGutter = 'stable';
       const previous = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = previous;
+        root.style.scrollbarGutter = gutter;
       };
     }
   }, [open]);

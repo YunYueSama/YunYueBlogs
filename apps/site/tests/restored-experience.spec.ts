@@ -3,6 +3,36 @@ import { expect, test } from './browser';
 
 async function drag(page:Page,handle:Locator,dx:number,dy:number){const r=(await handle.boundingBox())!;await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.mouse.move(r.x+r.width/2+dx,r.y+r.height/2+dy,{steps:12});await page.mouse.up();}
 
+test('Robin 在普通、减少透明度和高对比模式均保留原页面背景及位置', async ({ page }) => {
+ const cdp = await page.context().newCDPSession(page);
+ for (const mode of ['normal', 'reduced', 'contrast']) {
+  await cdp.send('Emulation.setEmulatedMedia', { features: [
+   {name:'prefers-reduced-transparency',value:mode==='reduced'?'reduce':'no-preference'},
+   {name:'forced-colors',value:mode==='contrast'?'active':'none'},
+  ]});
+  for (const width of [1440,390]) {
+   await page.setViewportSize({width,height:900});
+   await page.goto('/about');
+   await page.evaluate(()=>scrollTo(0,200));
+   const before = await page.locator('.author-masthead').boundingBox();
+   const scroll = await page.evaluate(()=>scrollY);
+   const header = await page.locator('.shell-header').evaluate(el=>getComputedStyle(el).backdropFilter);
+   await page.getByRole('button',{name:'打开罗宾'}).filter({visible:true}).click();
+   const dialog = page.getByRole('dialog',{name:'知更鸟罗宾'});
+   await expect(dialog).toBeVisible();
+   expect(await dialog.evaluate(el=>getComputedStyle(el,'::backdrop').backgroundColor)).toBe('rgba(22, 27, 39, 0.2)');
+   expect(await page.locator('.shell-header').evaluate(el=>getComputedStyle(el).backdropFilter)).toBe(header);
+   expect(await page.evaluate(()=>scrollY)).toBe(scroll);
+   expect(await page.locator('.author-masthead').boundingBox()).toEqual(before);
+   await expect(page).toHaveURL(/\/about$/);
+   expect(page.context().pages()).toHaveLength(1);
+   await page.keyboard.press('Escape');
+   await expect(dialog).not.toBeVisible();
+   expect(await page.evaluate(()=>scrollY)).toBe(scroll);
+  }
+ }
+});
+
 test('悬浮播放器与 Robin 可拖动、复位并保留窗口状态，按钮不被拖动吞掉',async({page})=>{
  await page.route('https://v1.hitokoto.cn/**',r=>r.fulfill({json:{hitokoto:'测试一句话',from:'测试来源'}}));
  await page.goto('/about');

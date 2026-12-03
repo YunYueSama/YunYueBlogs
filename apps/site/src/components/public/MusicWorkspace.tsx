@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import {
   Disc3,
   ExternalLink,
   ListMusic,
   LoaderCircle,
+  Maximize,
+  Minimize,
   Music2,
   Pause,
   Play,
@@ -50,7 +52,9 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next].focus();
 }
 
-function TrackControls() {
+function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen }: {
+  fullscreen: boolean; fullscreenAvailable: boolean; toggleFullscreen: () => void;
+}) {
   const model = usePlayer();
   const { track, phase, time, duration } = model;
   const disabled = !track || phase === 'loading-playlist';
@@ -81,57 +85,69 @@ function TrackControls() {
       </div>
       <div className="music-controls">
         <div className="music-tools">
-        <button
-          type="button"
-          disabled={disabled}
-          title={mode.name}
-          aria-label={mode.name}
-          onClick={() => model.changeMode(mode.next)}
-        >
-          <mode.icon size={18} />
-        </button>
-        <button
-          type="button"
-          disabled={disabled || phase === 'resolving-track'}
-          title="刷新音源"
-          aria-label="刷新音源"
-          onClick={model.refreshSource}
-        >
-          <RefreshCw size={18} />
-        </button>
-        </div>
-        <div className="music-primary-controls">
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label="上一首"
-          onClick={() => model.next(-1)}
-        >
-          <SkipBack size={20} />
-        </button>
-        <PlayToggle className="radio-play music-play-button" />
-        <button type="button" disabled={disabled} aria-label="下一首" onClick={() => model.next()}>
-          <SkipForward size={20} />
-        </button>
-        </div>
-        <div className="music-volume">
           <button
             type="button"
-            onClick={model.toggleMute}
-            aria-label={model.muted ? '取消静音' : '静音'}
+            disabled={disabled}
+            title={mode.name}
+            aria-label={mode.name}
+            onClick={() => model.changeMode(mode.next)}
           >
-            {model.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            <mode.icon size={18} />
           </button>
-          <input
-            aria-label="音量"
-            type="range"
-            min="0"
-            max="1"
-            step=".01"
-            value={model.muted ? 0 : model.volume}
-            style={{ '--progress': (model.muted ? 0 : model.volume) * 100 + '%' } as CSSProperties}
-            onChange={(event) => model.setVolume(Number(event.currentTarget.value))}
-          />
+          <button
+            type="button"
+            disabled={disabled || phase === 'resolving-track'}
+            title="刷新音源"
+            aria-label="刷新音源"
+            onClick={model.refreshSource}
+          >
+            <RefreshCw size={18} />
+          </button>
+        </div>
+        <div className="music-primary-controls">
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label="上一首"
+            onClick={() => model.next(-1)}
+          >
+            <SkipBack size={20} />
+          </button>
+          <PlayToggle className="radio-play music-play-button" />
+          <button type="button" disabled={disabled} aria-label="下一首" onClick={() => model.next()}>
+            <SkipForward size={20} />
+          </button>
+        </div>
+        <div className="music-secondary-controls">
+          <div className="music-volume">
+            <button
+              type="button"
+              onClick={model.toggleMute}
+              aria-label={model.muted ? '取消静音' : '静音'}
+            >
+              {model.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+            <input
+              aria-label="音量"
+              type="range"
+              min="0"
+              max="1"
+              step=".01"
+              value={model.muted ? 0 : model.volume}
+              style={{ '--progress': (model.muted ? 0 : model.volume) * 100 + '%' } as CSSProperties}
+              onChange={(event) => model.setVolume(Number(event.currentTarget.value))}
+            />
+          </div>
+          <button
+            type="button"
+            className="music-fullscreen-button"
+            disabled={!fullscreenAvailable}
+            aria-label={fullscreen ? '退出全屏' : '全屏播放'}
+            title={!fullscreenAvailable ? '当前浏览器不支持全屏' : fullscreen ? '退出全屏（Esc）' : '全屏播放'}
+            onClick={toggleFullscreen}
+          >
+            {fullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
+          </button>
         </div>
       </div>
       {phase === 'error' && (
@@ -220,6 +236,30 @@ function Playlist() {
 export function MusicWorkspace() {
   const { track, phase } = usePlayer();
   const [tab, setTab] = useState<'lyrics' | 'playlist'>('lyrics');
+  const stage = useRef<HTMLElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState('');
+  useEffect(() => {
+    setFullscreenAvailable(document.fullscreenEnabled);
+    // Esc and browser controls can exit without clicking our button.
+    const changed = () => {
+      setFullscreen(document.fullscreenElement === stage.current);
+      setFullscreenError('');
+    };
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
+  }, []);
+  const toggleFullscreen = async () => {
+    setFullscreenError('');
+    try {
+      if (document.fullscreenElement === stage.current) await document.exitFullscreen();
+      else await stage.current!.requestFullscreen();
+    } catch {
+      // The browser can refuse fullscreen after a permission or active-tab change.
+      setFullscreenError('暂时无法切换全屏，请重试。');
+    }
+  };
   const cover = coverImage(track);
   const status =
     phase === 'resolving-track'
@@ -235,7 +275,7 @@ export function MusicWorkspace() {
         <h1>云端旋律</h1>
         <p>给此刻，一段配乐。</p>
       </header>
-      <section className="music-page-stage radio-deck" aria-label="播放器">
+      <section ref={stage} className="music-page-stage radio-deck" aria-label="播放器">
         {cover && (
           <img
             className="music-page-blur"
@@ -309,7 +349,10 @@ export function MusicWorkspace() {
             </div>
           </section>
         </div>
-        <div className="music-transport"><TrackControls /></div>
+        <div className="music-transport">
+          <TrackControls fullscreen={fullscreen} fullscreenAvailable={fullscreenAvailable} toggleFullscreen={toggleFullscreen} />
+          {fullscreenError && <p className="music-fullscreen-error" role="status">{fullscreenError}</p>}
+        </div>
       </section>
       <MusicComments />
     </main>

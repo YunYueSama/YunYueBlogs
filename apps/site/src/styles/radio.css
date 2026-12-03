@@ -66,7 +66,7 @@ body:has(#music-room) {
 .music-progress input:disabled { opacity:.5; cursor:not-allowed; }
 .music-progress > div { display:flex; justify-content:space-between; font-size:12px; font-variant-numeric:tabular-nums; color:var(--music-muted); line-height:1.4; }
 .music-controls { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:16px; margin-top:8px; }
-.music-tools,.music-primary-controls,.music-volume { display:flex; align-items:center; gap:10px; min-width:0; }
+.music-tools,.music-primary-controls,.music-secondary-controls,.music-volume { display:flex; align-items:center; gap:10px; min-width:0; }
 .music-controls button { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--music-ink); cursor:pointer; transition:background .18s ease, transform .18s ease; }
 .music-controls button:hover { background:var(--music-active); }
 .music-controls button:active { transform:scale(.94); }
@@ -77,9 +77,12 @@ body:has(#music-room) {
 .music-controls .music-play-button:active { transform:scale(.96); }
 .music-play-button svg { fill:currentColor; }
 .music-play-button .radio-loading-icon { fill:none; }
-.music-volume { justify-self:end; width:140px; gap:6px; }
+.music-secondary-controls { justify-self:end; gap:12px; }
+.music-secondary-controls > button { flex-shrink:0; }
+.music-volume { width:140px; gap:6px; }
 .music-volume button { flex-shrink:0; }
 .music-volume input { min-width:0; flex:1; }
+.music-fullscreen-error { margin:8px 0 0; color:var(--music-muted); font-size:13px; text-align:right; }
 .music-error.radio-state { display:block; font-size:13px; color:var(--music-ink); }
 .music-error p { margin:8px 0; }
 .music-recovery { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; }
@@ -117,12 +120,33 @@ body:has(#music-room) {
   .music-tabs { align-self:center; }
   .music-tabs button { min-height:40px; }
   .music-transport { padding:4px 18px 16px; }
-  .music-controls { grid-template-columns:1fr 1fr; gap:4px 12px; margin-top:4px; }
+  .music-controls { grid-template-columns:auto minmax(0,1fr); gap:4px 12px; margin-top:4px; }
   .music-primary-controls { grid-column:1/-1; grid-row:1; justify-content:center; }
   .music-tools { grid-column:1; grid-row:2; gap:4px; }
-  .music-volume { grid-column:2; grid-row:2; width:min(140px,100%); }
+  .music-secondary-controls { grid-column:2; grid-row:2; width:min(192px,100%); gap:8px; }
+  .music-volume { flex:1; width:auto; }
   #music-room .music-playlist-track { grid-template-columns:20px 36px minmax(0,1fr) 16px; gap:8px; padding-inline:2px; }
   .music-playlist-track .radio-cover { width:36px; height:36px; }
+}
+.music-page-stage:fullscreen {
+  display:flex; flex-direction:column; width:100%; height:100%; border:0; border-radius:0;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background:var(--bg-base);
+}
+.music-page-stage::backdrop { background:var(--bg-base); }
+.music-page-stage:fullscreen .music-page-grid { flex:1; height:auto; min-height:0; width:min(100%,1440px); margin-inline:auto; }
+.music-page-stage:fullscreen .music-transport { flex-shrink:0; width:min(100%,1440px); margin-inline:auto; }
+.music-page-stage:fullscreen .music-disc { width:min(100%,360px,40dvh); }
+@media(max-width:680px) {
+  .music-page-stage:fullscreen .music-page-grid { grid-template-rows:auto minmax(0,1fr); }
+  .music-page-stage:fullscreen .music-page-reading { height:auto; }
+  .music-page-stage:fullscreen .music-disc { width:76px; }
+}
+@media(min-width:681px) and (max-height:600px) {
+  .music-page-stage:fullscreen .music-page-console { gap:12px; }
+  .music-page-stage:fullscreen .music-disc { width:min(100%,24dvh); }
+  .music-page-stage:fullscreen .music-page-track-heading h2 { margin:4px 0; font-size:20px; }
+  .music-page-stage:fullscreen .music-page-track-heading p { display:none; }
 }
 @media(prefers-reduced-motion:no-preference) { .music-detail-panel:not([hidden]) { animation:music-panel-reveal .22s ease-out; } }
 @keyframes music-panel-reveal { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }

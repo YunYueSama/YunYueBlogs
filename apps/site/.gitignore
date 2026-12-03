@@ -21,3 +21,5 @@ test-results/
 playwright-report/
 
 public/qa-cloud-moon-first.mp3
+
+.playwright-cli/

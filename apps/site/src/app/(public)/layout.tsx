@@ -8,7 +8,7 @@ import { getPublicTracks } from '@/components/public/music-server';
 import { isQuality } from '@/components/public/music-types';
 import '@/styles/shell.css';
 import '@/styles/companions.css';
-import { Hitokoto, CharacterQuote } from '@/components/public/Quotes';
+import { CharacterQuote } from '@/components/public/Quotes';
 
 function dailyQuote(raw: string) {
   try {
@@ -33,7 +33,6 @@ export default async function PublicLayout({ children }: { children: ReactNode }
         跳到正文
       </a>
       <Header quote={dailyQuote(settings?.quotesJson || '[]')} />
-      <Hitokoto fallback={dailyQuote(settings?.quotesJson || '[]')}/>
       <div id="public-content" tabIndex={-1}>
         {children}
       </div>

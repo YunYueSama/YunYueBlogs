@@ -1,3 +1,4 @@
+@property --character-progress { syntax:"<percentage>"; inherits:false; initial-value:0%; }
 .synced-lyrics {
   position: relative;
   display: flex;
@@ -23,7 +24,7 @@
   mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
 }
 .synced-verse-list[hidden] { display: none; }
-.synced-verse-list button {
+.radio-page .synced-verse-list button {
   display: block;
   width: 100%;
   min-height: 58px;
@@ -36,17 +37,18 @@
   font-size: 17px;
   line-height: 1.55;
   cursor: pointer;
-  transition: color .22s ease, opacity .22s ease, font-size .22s ease;
+  transition: color .22s ease, opacity .22s ease, font-size .22s ease, transform .22s ease;
 }
-.synced-verse-list button:hover { color: var(--music-ink); }
-.synced-verse-list button[data-past='true'] { color: var(--music-muted); opacity: .82; }
-.synced-verse-list button[aria-current='true'] {
+.radio-page .synced-verse-list button:hover { color: var(--music-ink); }
+.radio-page .synced-verse-list button[data-past='true'] { color: var(--music-muted); opacity: .82; }
+.radio-page .synced-verse-list button[aria-current='true'] {
   min-height: 92px;
   color: var(--music-ink);
   font-size: clamp(24px, 2vw, 32px);
+  font-weight:800;
   text-shadow: 0 10px 30px rgb(8 16 22 / 18%);
 }
-.synced-verse-list button:focus-visible, .lyric-follow:focus-visible {
+.radio-page .synced-verse-list button:focus-visible, .lyric-follow:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 4px;
@@ -59,8 +61,7 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.synced-copy strong { font: inherit; }
-.synced-verse-list button[aria-current='true'] strong { font-weight: 800; }
+.synced-copy > span { font:inherit; }
 .synced-copy small {
   color: var(--music-muted);
   font-family: inherit;
@@ -68,14 +69,14 @@
   font-weight: 400;
   line-height: 1.55;
 }
-.sung-word {
-  --sung: 0%;
-  background: linear-gradient(to right, var(--accent) var(--sung), var(--music-ink) var(--sung));
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+.lyric-karaoke { display:inline; }
+.lyric-karaoke-character {
+  display:inline-block;
+  color:transparent;
+  background:linear-gradient(90deg,var(--accent) 0 var(--character-progress),var(--music-ink) var(--character-progress) 100%);
+  background-clip:text;
+  -webkit-background-clip:text;
+  filter:drop-shadow(0 5px 18px rgb(8 16 22 / 10%));
 }
 .lyric-empty {
   flex: 1;
@@ -109,10 +110,12 @@
   cursor: pointer;
 }
 @media (max-width: 760px) {
-  .synced-verse-list button[aria-current='true'] { min-height: 82px; font-size: 23px; }
+  .radio-page .synced-verse-list button[aria-current='true'] { min-height: 82px; font-size: 23px; }
 }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .synced-verse-list button { transition: none; }
+  .radio-page .synced-verse-list button { transition: none; }
   .sung-word { color: inherit; background: none; }
 }
 @media (forced-colors: active) { .synced-verse-list { mask-image: none; } }
+
+@media(min-width:981px) { .music-page-grid { height:clamp(580px,63dvh,660px); } }

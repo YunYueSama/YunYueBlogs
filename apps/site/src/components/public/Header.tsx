@@ -9,6 +9,7 @@ import { readBookmarks } from '@/components/content/bookmarks';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { CommandPalette } from './CommandPalette';
 import { Dialog } from './Dialog';
+import { Hitokoto } from './Quotes';
 
 const navigation = [
   ['/', '首页'],
@@ -95,6 +96,7 @@ export function Header({ quote }: { quote: string }) {
     <header className={'shell-header' + (hidden && !drawer ? ' hide-on-read' : '')}>
       <div className="shell-header-inner">
         <Brand />
+        <Hitokoto fallback={quote}/>
         <nav className="shell-desktop-nav" aria-label="主导航" aria-busy={pending}>
           {navigation.map(([href, title]) => (
             <Link key={href} href={href} onMouseEnter={() => intent(href)} onFocus={() => intent(href)} onTouchStart={() => intent(href)} onNavigate={event => navigate(event, href)} aria-current={current(path, href) ? 'page' : undefined}>

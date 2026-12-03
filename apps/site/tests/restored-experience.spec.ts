@@ -28,8 +28,9 @@ test('悬浮播放器与 Robin 可拖动、复位并保留窗口状态，按钮�
 });
 
 test('一言一小时内切页与刷新复用，过期重新获取，角色语录随主题切换并保留出处',async({page})=>{
+ await page.setViewportSize({width:1440,height:1000});
  let hits=0;await page.route('https://v1.hitokoto.cn/**',route=>{hits++;return route.fulfill({json:{hitokoto:'一言缓存样本'+hits,from:'来源',uuid:'test-quote'}});});
- await page.goto('/');await expect(page.getByRole('complementary',{name:'一言'})).toContainText('一言缓存样本1');
+ await page.goto('/');await expect(page.locator('.shell-header').getByRole('complementary',{name:'一言'})).toContainText('一言缓存样本1');
  await page.getByRole('navigation',{name:'主导航',exact:true}).getByRole('link',{name:'关于',exact:true}).click();
  await expect(page).toHaveURL(/\/about$/);expect(hits).toBe(1);
  await page.reload();await expect(page.getByRole('complementary',{name:'一言'})).toContainText('一言缓存样本1');expect(hits).toBe(1);
@@ -47,15 +48,18 @@ test('带指纹的图片缓存一年，普通可替换图片保留短缓存',asy
 
 
 test('Robin 恢复聊天风格与剧透偏好，发送后保留对话并可清空',async({page})=>{
+ const reply='你好，我是 Robin。'.repeat(50);
  let body:Record<string,unknown>|undefined;
- await page.route('**/api/chat',async r=>{body=r.request().postDataJSON();return r.fulfill({json:{reply:'你好，我是 Robin。',mode:'chat'}});});
+ await page.route('**/api/chat',async r=>{body=r.request().postDataJSON();return r.fulfill({json:{reply,mode:'chat'}});});
  await page.goto('/about');await page.locator('.shell-desktop-dock').getByRole('button',{name:'打开罗宾'}).click();
  const dialog=page.getByRole('dialog',{name:'知更鸟罗宾'});
  await dialog.getByText('聊天偏好',{exact:true}).click();
  await dialog.getByRole('combobox',{name:'说话风格'}).click();await page.getByRole('option',{name:'简洁讲解'}).click();
  await dialog.getByLabel('允许剧透').check();await dialog.getByLabel('给罗宾的消息').fill('介绍一下自己');await dialog.getByRole('button',{name:'发送消息'}).click();
- await expect(dialog.getByText('你好，我是 Robin。',{exact:true})).toBeVisible();expect(body?.tone).toBe('clear');expect(body?.spoilers).toBe(true);
- await dialog.getByRole('button',{name:'清空对话'}).click();await expect(dialog.getByText('你好，我是 Robin。',{exact:true})).toHaveCount(0);
+ await expect(dialog.getByText(reply,{exact:true})).toBeVisible();expect(body?.tone).toBe('clear');expect(body?.spoilers).toBe(true);
+ await expect(page).toHaveURL(/\/about$/);expect(page.context().pages()).toHaveLength(1);
+ for(const width of [1440,390]){await page.setViewportSize({width,height:844});await expect(dialog.getByRole('button',{name:'发送消息'})).toBeVisible();expect(await dialog.locator('.robin-messages').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);expect(await page.evaluate(()=>scrollY)).toBe(0);}
+ await dialog.getByRole('button',{name:'清空对话'}).click();await expect(dialog.getByText(reply,{exact:true})).toHaveCount(0);
 });
 
 test('手机 Robin 连续触摸拖动后仍可点击打开',async({browser,baseURL})=>{
@@ -67,4 +71,31 @@ test('手机 Robin 连续触摸拖动后仍可点击打开',async({browser,baseU
  for(let i=1;i<=10;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-i*10,y:y-i*15}]});
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  const end=(await handle.boundingBox())!;expect(end.x).toBeLessThan(r.x-80);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:end.x+end.width/2,y:end.y+end.height/2}]});await new Promise(resolve=>setTimeout(resolve,80));await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await expect(page.getByRole('dialog',{name:'知更鸟罗宾'})).toBeVisible();await context.close();
+});
+
+test('一言恢复旧缓存后不延长一小时有效期，短暂故障可在切页后恢复',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});let hits=0,failed=false;
+ await page.route('https://v1.hitokoto.cn/**',r=>{hits++;return failed?r.fulfill({status:503,json:{error:'temporary'}}):r.fulfill({json:{hitokoto:'真实缓存时效'+hits,from:'来源'}});});
+ await page.goto('/about');await expect(page.getByRole('complementary',{name:'一言'})).toContainText('真实缓存时效1');
+ await page.evaluate(()=>{const key='yunyue:hitokoto:restored:v1',q=JSON.parse(sessionStorage.getItem(key)!);q.cachedAt=Date.now()-59*60000;sessionStorage.setItem(key,JSON.stringify(q));});
+ await page.reload();await expect(page.getByRole('complementary',{name:'一言'})).toContainText('真实缓存时效1');expect(hits).toBe(1);
+ await page.clock.setFixedTime(Date.now()+2*60000);
+ await page.getByRole('navigation',{name:'主导航',exact:true}).getByRole('link',{name:'首页',exact:true}).click();
+ await expect(page.getByRole('complementary',{name:'一言'})).toContainText('真实缓存时效2');
+ failed=true;await page.evaluate(()=>sessionStorage.removeItem('yunyue:hitokoto:restored:v1'));await page.reload();await expect.poll(()=>hits).toBe(3);
+ await expect(page.getByRole('complementary',{name:'一言'})).toContainText('站内摘句');failed=false;
+ await page.getByRole('navigation',{name:'主导航',exact:true}).getByRole('link',{name:'关于',exact:true}).click();
+ await expect(page.getByRole('complementary',{name:'一言'})).toContainText('真实缓存时效4');
+});
+
+test('手机键盘压缩视口后 Robin 输入和发送保持在窗口内部',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await page.goto('/about');await page.locator('.shell-mobile-dock .dock-robin').click();
+ const dialog=page.getByRole('dialog',{name:'知更鸟罗宾'});await expect(dialog).toBeVisible();
+ await page.setViewportSize({width:390,height:400});
+ for(const preferences of [false,true]){
+  if(preferences)await dialog.getByText('聊天偏好',{exact:true}).click();
+  const bounds=await dialog.evaluate(el=>{const box=el.getBoundingClientRect(),button=el.querySelector('[aria-label="发送消息"]')!.getBoundingClientRect();return{bottom:button.bottom,limit:Math.min(box.bottom,innerHeight),top:button.top};});
+  expect(bounds.bottom).toBeLessThanOrEqual(bounds.limit);expect(bounds.top).toBeGreaterThan(0);
+  await dialog.getByLabel('给罗宾的消息').fill('键盘展开时仍可输入');
+ }
 });

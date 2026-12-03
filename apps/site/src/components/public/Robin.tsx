@@ -3,7 +3,7 @@
 import Link from '@/components/SiteLink';
 import { useEffect, useRef, useState } from 'react';
 import { ThemeSelect } from '@/components/ThemeSelect';
-import { Send, Trash2 } from 'lucide-react';
+import { Send, Trash2, Feather } from 'lucide-react';
 import { Dialog } from './Dialog';
 import dynamic from 'next/dynamic';
 const Quiz = dynamic(() => import('./RobinQuiz'), { loading: () => <p role="status">正在打开题库…</p> });
@@ -34,7 +34,7 @@ export function Robin({
   const [tone,setTone]=useState('lively');
   const [spoilers, allow] = useState(false);
   const controller = useRef<AbortController | null>(null);
-  const chatEnd = useRef<HTMLDivElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem('robin-chat-v1') || '[]');
@@ -54,7 +54,7 @@ export function Robin({
     return () => controller.current?.abort();
   }, []);
   useEffect(() => {
-    if (open && tab === 'chat') chatEnd.current?.scrollIntoView({ block: 'nearest' });
+    if (open && tab === 'chat' && messages.current) messages.current.scrollTop = messages.current.scrollHeight;
   }, [history, open, tab]);
   function store(turns: ChatTurn[]) {
     const next = turns.slice(-12);
@@ -104,7 +104,9 @@ export function Robin({
     }
   }
   return (
-    <Dialog title="知更鸟罗宾" open={open} close={close} className="robin-dialog" dragKey="robin-window-position-v1">
+    <Dialog title="知更鸟罗宾" open={open} close={close} className="robin-dialog" dragKey="robin-window-position-v1"
+      heading={<span className="robin-title"><span className="robin-title-mark"><Feather size={19}/></span><span><strong>Robin</strong><small>一只爱插嘴的知更鸟 · AI</small></span></span>}
+      actions={<button className="shell-icon robin-clear" type="button" disabled={busy || !history.length} onClick={()=>store([])} aria-label="清空对话"><Trash2 size={16}/></button>}>
       <div className="robin-restored-layout">
         <aside className="robin-character" aria-label="Robin 原作形象">
           <div className="robin-character-art">
@@ -113,7 +115,7 @@ export function Robin({
               <img className="robin-quiz-alice" src="/images/robin/alice-quiz-c0d64ce9.webp" width={240} height={503} alt="小考中的久远寺有珠"/>
             </>}
           </div>
-          <strong>Robin</strong><p>{tab==='chat'?'洋馆的见闻，知更鸟的闲话。':'罗宾出题，有珠坐镇。'}</p>
+          <div className="robin-character-caption"><strong>Robin</strong><p>{tab==='chat'?<>洋馆的见闻，<br/>知更鸟的闲话。</>:<>罗宾出题，<br/>有珠坐镇。</>}</p><small>知更鸟来信</small></div>
         </aside>
         <div className="robin-content">
       <div className="radio-tabs">
@@ -127,8 +129,9 @@ export function Robin({
       {tab === 'quiz' ? (
         <Quiz />
       ) : (
-        <>
-          <div className="robin-messages" aria-live="polite">
+        <section className="robin-chat" aria-label="聊天窗口">
+          <div className="robin-history"><div className="robin-history-heading">对话记录</div>
+          <div ref={messages} className="robin-messages" aria-live="polite">
             {!history.length && (
               <p className="robin-intro">Hello！Robin 到场！文章、技术，还是创作灵感？要聊 My 天使——有珠大人？那我可就精神了！</p>
             )}
@@ -146,8 +149,7 @@ export function Robin({
               </div>
             ))}
             {busy && <p role="status">罗宾正在翻笔记…</p>}
-            <div ref={chatEnd} />
-          </div>
+          </div></div>
           {!history.length && <div className="robin-suggestions">
             {['帮我找一篇文章','聊聊魔法使之夜'].map(text=><button type="button" key={text} disabled={busy} onClick={()=>setInput(text)}>{text}</button>)}
           </div>}
@@ -174,12 +176,6 @@ export function Robin({
               />{' '}
               允许剧透
             </label>
-            {history.length > 0 && (
-              <button type="button" disabled={busy} onClick={() => store([])}>
-                <Trash2 size={14} />
-                清空对话
-              </button>
-            )}
           </div>
           <small>AI 回复 · 消息发送至模型服务；偏好留在本浏览器。</small></details>
           <form
@@ -207,7 +203,7 @@ export function Robin({
               {failure}
             </p>
           )}
-        </>
+        </section>
       )}
         </div>
       </div>

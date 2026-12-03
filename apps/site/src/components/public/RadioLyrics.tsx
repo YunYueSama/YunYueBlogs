@@ -3,7 +3,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LocateFixed, Music2 } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
-import { lineAt, parseLyrics, type LyricLine } from './lyrics';
+import { lineAt, parseLyrics, lyricCharacterProgress, type LyricLine } from './lyrics';
 import '../../styles/radio-lyrics.css';
 
 function alignTranslations(lines: LyricLine[], translated: LyricLine[]) {
@@ -20,54 +20,26 @@ function alignTranslations(lines: LyricLine[], translated: LyricLine[]) {
   return byLine;
 }
 
-function segments(line: LyricLine, lineEnd: number) {
-  if (line.words?.length)
-    return line.words.map((word, index, words) => ({
-      text: word.text,
-      start: word.time,
-      end: word.duration !== undefined ? word.time + word.duration : words[index + 1]?.time ?? lineEnd,
-    }));
-  // Plain LRC supplies only line starts. Reproduce the original visual sweep for this interval.
-  const characters = Array.from(line.text);
-  const weights = characters.map((char) => /\s/u.test(char) ? 0.12 : /[，、；：,;:。！？!?…]/u.test(char) ? 0.18 : 1);
-  const length = Math.max(0.5, lineEnd - line.time);
-  const lead = Math.min(0.1, Math.max(0.03, length * 0.02));
-  const unit = Math.max(0.2, length - lead) / weights.reduce((sum, n) => sum + n, 0);
-  let start = line.time + lead;
-  return characters.map((text, i) => {
-    const end = start + weights[i] * unit;
-    const part = { text, start, end };
-    start = end;
-    return part;
-  });
-}
-
 const SungLine = memo(function SungLine({ line, end, moving, position, getPosition }: {
   line: LyricLine; end: number; moving: boolean; position?: number; getPosition: () => number;
 }) {
   const root = useRef<HTMLElement>(null);
-  const parts = useMemo(() => segments(line, end), [line, end]);
   useLayoutEffect(() => {
     const nodes = root.current?.children;
     if (!nodes) return;
-    const prior: number[] = [];
     let frame = 0;
     const paint = () => {
-      const now = position ?? getPosition();
-      parts.forEach(({ start, end }, i) => {
-        const progress = now < start ? 0 : now >= end ? 100 : Math.round((now - start) / (end - start) * 100);
-        if (progress === prior[i]) return;
-        prior[i] = progress;
-        (nodes[i] as HTMLElement).style.setProperty('--sung', progress + '%');
+      lyricCharacterProgress(line, getPosition(), end).forEach((progress, i) => {
+        (nodes[i] as HTMLElement).style.setProperty('--character-progress', progress * 100 + '%');
       });
       if (moving) frame = requestAnimationFrame(paint);
     };
     paint();
     return () => cancelAnimationFrame(frame);
-  }, [parts, moving, position, getPosition]);
-  return <strong ref={root} className="sung-line" aria-label={line.text}>
-    {parts.map((part, i) => <span className="sung-word" aria-hidden="true" key={i}>{part.text}</span>)}
-  </strong>;
+  }, [line, end, moving, position, getPosition]);
+  return <span ref={root} className="lyric-karaoke sung-line" aria-label={line.text}>
+    {Array.from(line.text).map((character, i) => <span className="lyric-karaoke-character sung-word" aria-hidden="true" key={i}>{character===' '?'\u00a0':character}</span>)}
+  </span>;
 });
 
 export function RadioLyrics() {
@@ -92,7 +64,18 @@ export function RadioLyrics() {
       : lines[next]?.time ?? (duration || (lastWord ? lastWord.time + (lastWord.duration ?? 0) : line.time + Math.max(2, Array.from(line.text).length * 0.24)));
     return { line, end, translation: translations.get(line) };
   }), [lines, duration, translations]);
-  const active = lineAt(lines, time);
+  const [active, setActive] = useState(-1);
+  // Native timeupdate is throttled. Like the old player, switch verses on the media clock.
+  useLayoutEffect(() => {
+    let frame = 0;
+    const sample = () => {
+      const next = lineAt(lines, getPlaybackPosition());
+      setActive(previous => previous === next ? previous : next);
+      if (phase === 'playing' && visible) frame = requestAnimationFrame(sample);
+    };
+    sample();
+    return () => cancelAnimationFrame(frame);
+  }, [lines, phase, visible, time, getPlaybackPosition]);
   const instrumental = lines.some(line => /^纯音乐(?:[，,]\s*请欣赏)?[。！!.]?$/.test(line.text)) &&
     lines.every(line => /^纯音乐(?:[，,]\s*请欣赏)?[。！!.]?$/.test(line.text) || /^(?:作曲|编曲|制作人|演奏)\s*[:：]/.test(line.text));
   const exact = lines.some((line) => line.words?.length);
@@ -131,23 +114,35 @@ export function RadioLyrics() {
     clearTimeout(manualAt.current);
     return () => clearTimeout(manualAt.current);
   }, [track?.id]);
+  const positioned = useRef<{lines: LyricLine[]; active: number} | undefined>(undefined);
   useLayoutEffect(() => {
     const box = list.current;
     if (!box || !visible || !follow || instrumental) return;
     const el = box.querySelector<HTMLElement>('[aria-current="true"], [data-upcoming="true"]');
-    const center = (behavior: ScrollBehavior) => {
-      box.style.setProperty('--lyric-center-padding', `${Math.max(0, box.clientHeight / 2 - 38)}px`);
-      if (el) box.scrollTo({
-        top: Math.max(0, box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - el.clientHeight) / 2),
-        behavior,
-      });
+    if (!el) return;
+    const target = () => Math.max(0, box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - el.clientHeight) / 2);
+    box.style.setProperty('--lyric-center-padding', `${Math.max(0, box.clientHeight / 2 - 38)}px`);
+    const previous = positioned.current;
+    positioned.current = {lines, active};
+    let frame = 0;
+    let animating = motion && !!previous && previous.lines === lines && previous.active >= 0 && previous.active !== active;
+    const from = box.scrollTop, began = performance.now();
+    // Follow the changing line box during its original 220ms font transition.
+    // A ResizeObserver must not cancel smooth scrolling with instant writes every frame.
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - began) / 320);
+      box.scrollTop = from + (target() - from) * (1 - Math.pow(1 - progress, 3));
+      if (progress < 1) frame = requestAnimationFrame(animate);
+      else animating = false;
     };
-    center(motion && active > 0 ? 'smooth' : 'instant');
-    // Font swaps, active-line enlargement and viewport changes alter the center independently.
-    const observer = new ResizeObserver(() => center('instant'));
-    observer.observe(box);
-    if (el) observer.observe(el);
-    return () => observer.disconnect();
+    if (animating) frame = requestAnimationFrame(animate);
+    else box.scrollTop = target();
+    const observer = new ResizeObserver(() => {
+      box.style.setProperty('--lyric-center-padding', `${Math.max(0, box.clientHeight / 2 - 38)}px`);
+      if (!animating) box.scrollTop = target();
+    });
+    observer.observe(box); observer.observe(el);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [active, visible, follow, motion, lines, instrumental]);
   const browse = () => {
     setFollow(false);
@@ -165,19 +160,19 @@ export function RadioLyrics() {
       : !lines.length && lyricState !== 'loading' &&
         <div className="lyric-empty"><Music2 size={28} aria-hidden="true"/><strong>暂时没有同步歌词</strong></div>}
     {instrumental && lyricState === 'ready' && <div className="lyric-empty"><Music2 size={28} aria-hidden="true"/><strong>纯音乐</strong></div>}
-    <div ref={list} hidden={instrumental || !rows.length} className="synced-verse-list" onWheel={browse} onTouchMove={browse} onKeyDown={(event) => {
+    <div ref={list} hidden={instrumental || !rows.length} className="synced-verse-list lyric-list" onWheel={browse} onTouchMove={browse} onKeyDown={(event) => {
       if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(event.key)) browse();
     }}>
       {rows.map(({ line, end, translation }, i) => {
-        const current = i <= active && (line.duration !== undefined ? time < end : line.time === lines[active]?.time);
-        return <button type="button" key={line.time + ':' + line.text} aria-current={current || undefined}
+        const current = i === active;
+        return <button type="button" key={line.time + ':' + i} className={current ? 'is-active' : i < active ? 'is-past' : ''} aria-current={current || undefined}
           aria-label={translation ? line.text + ' ' + translation : line.text}
           data-upcoming={active === -1 && i === 0 || undefined}
           data-past={i < active && !current || undefined}
           onClick={() => { setFollow(true); seek(line.time); }}>
           <span className="synced-copy">{current && motion && visible
             ? <SungLine line={line} end={end} moving={phase === 'playing'} position={phase === 'playing' ? undefined : time} getPosition={getPlaybackPosition}/>
-            : <strong>{line.text}</strong>}
+            : <span>{line.text}</span>}
             {translation && <small>{translation}</small>}
           </span>
         </button>;

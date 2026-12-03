@@ -16,10 +16,15 @@ function loadQuote(){
     try{const q=JSON.parse(sessionStorage.getItem(quoteKey)||'null');
       if(q&&typeof q.text==='string'&&q.text.length<=160&&typeof q.source==='string'&&typeof q.href==='string'&&new URL(q.href).origin==='https://hitokoto.cn'&&Date.now()-q.cachedAt<3600000)return q as HitokotoQuote;
     }catch{}
-    try{const r=await fetch('https://v1.hitokoto.cn/?encode=json&c=a&c=d&c=i&c=k&max_length=64',{credentials:'omit',signal:AbortSignal.timeout(3500)});if(!r.ok)return null;
+    try{const r=await fetch('https://v1.hitokoto.cn/?encode=json&c=a&c=d&c=i&c=k&max_length=24',{credentials:'omit',signal:AbortSignal.timeout(3500)});if(!r.ok)return null;
       const q=parseHitokoto(await r.json());if(q)try{sessionStorage.setItem(quoteKey,JSON.stringify(q));}catch{}return q;
     }catch{return null;}
-  })();return request;
+  })().then(quote=>{
+    // Restoring session storage must not restart its TTL; a transient failure is not a quote.
+    if(quote) requestedAt=quote.cachedAt;
+    else request=undefined;
+    return quote;
+  });return request;
 }
 export function Hitokoto({fallback=''}:{fallback?:string}){
   const path=usePathname();
@@ -33,8 +38,9 @@ export function Hitokoto({fallback=''}:{fallback?:string}){
     return()=>{active=false;observer.disconnect();};
   },[path]);
   return <aside ref={root} className="restored-hitokoto" aria-label="一言">
-    <span>一言</span><p>{quote?.text||fallback||(ready?'暂未取得一言，稍后再来看看。':'正在拾取一句话…')}</p>
-    {quote?<a href={quote.href} target="_blank" rel="noreferrer">— {quote.source}</a>:fallback?<small>站内摘句</small>:null}
+    <span className="hitokoto-mark" aria-hidden="true">“</span>
+    {quote?<a className="header-quote-copy" href={quote.href} target="_blank" rel="noreferrer" title={quote.text+' — '+quote.source}><span>{quote.text}</span><small>— {quote.source}</small></a>
+      :<div className="header-quote-copy"><span>{fallback||(ready?'暂未取得一言，稍后再来看看。':'正在拾取一句话…')}</span>{fallback&&<small>站内摘句</small>}</div>}
   </aside>;
 }
 export function CharacterQuote(){

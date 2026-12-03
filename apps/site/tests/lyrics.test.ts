@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { lineAt, parseLyrics } from '../src/components/public/lyrics';
+import { lineAt, parseLyrics, lyricCharacterProgress } from '../src/components/public/lyrics';
 
 test('Repeated LRC stamps and offsets keep translated verses aligned', () => {
   const lines = parseLyrics('[offset:100]\n[00:01.20][00:04.00]月光\n[00:03:00]雨声', 100);
@@ -35,4 +35,16 @@ test('Repeated enhanced LRC preserves spaces, offsets and a trailing end stamp',
   assert.deepEqual(first.words?.map((w) => [w.text, Math.round(w.time * 1000), Math.round(w.duration! * 1000)]),
     [['soft ', 12100, 1600], ['rain', 13700, 200]]);
   assert.equal(Math.round(repeat.words![0].time * 1000), 16100);
+});
+
+
+test('Legacy karaoke fills characters within each timed word and holds through instrumental gaps', () => {
+  const [line] = parseLyrics('[10000,6000]<0,2000,0>月光<4000,1000,0>风');
+  assert.deepEqual(lyricCharacterProgress(line, 10.5, 16), [0.5, 0, 0]);
+  assert.deepEqual(lyricCharacterProgress(line, 11.5, 16), [1, 0.5, 0]);
+  assert.deepEqual(lyricCharacterProgress(line, 13, 16), [1, 1, 0]);
+  assert.deepEqual(lyricCharacterProgress(line, 14.5, 16), [1, 1, 0.5]);
+  assert.deepEqual(lyricCharacterProgress(line, 9, 16), [0, 0, 0]);
+  const [unicode] = parseLyrics('[0,3000]<0,1000,0>🌙月<1000,1000,0>月');
+  assert.deepEqual(lyricCharacterProgress(unicode, 1.5, 3), [1, 1, 0.5]);
 });

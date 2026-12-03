@@ -130,6 +130,62 @@ export function parseLyrics(value: string, offsetMs = 0): LyricLine[] {
   return lyrics.sort((left, right) => left.time - right.time);
 }
 
+function clampProgress(value: number) {
+  return Math.min(1, Math.max(0, value));
+}
+
+function estimatedCharacterWeight(character: string) {
+  if (/\s/u.test(character)) return 0.12;
+  if (/[，、；：,;:。！？!?…]/u.test(character)) return 0.18;
+  return 1;
+}
+
+function estimatedCharacterProgress(characters: string[], currentTime: number, lineStart: number, lineEnd: number) {
+  const duration = Math.max(0.5, lineEnd - lineStart);
+  const leadIn = Math.min(0.1, Math.max(0.03, duration * 0.02));
+  const normalized = clampProgress((currentTime - lineStart - leadIn) / Math.max(0.2, duration - leadIn));
+  const weights = characters.map(estimatedCharacterWeight);
+  const totalWeight = weights.reduce((total, weight) => total + weight, 0);
+  let consumedWeight = 0;
+
+  return weights.map((weight) => {
+    const progress = clampProgress((normalized * totalWeight - consumedWeight) / weight);
+    consumedWeight += weight;
+    return progress;
+  });
+}
+
+/** Returns a 0..1 fill value for every Unicode character in a lyric line. */
+export function lyricCharacterProgress(line: LyricLine, currentTime: number, lineEnd: number): number[] {
+  const characters = [...line.text];
+  if (!characters.length) return [];
+
+  const safeLineEnd = lineEnd > line.time ? lineEnd : line.time + Math.max(2, characters.length * 0.24);
+  const fallback = estimatedCharacterProgress(characters, currentTime, line.time, safeLineEnd);
+  if (!line.words?.length) return fallback;
+
+  const result = [...fallback];
+  let textCursor = 0;
+  let characterCursor = 0;
+  line.words.forEach((word, wordIndex) => {
+    const wordCharacters = [...word.text];
+    const foundAt = line.text.indexOf(word.text, textCursor);
+    const startAt = foundAt >= 0 ? [...line.text.slice(0, foundAt)].length : characterCursor;
+    const nextWord = line.words?.[wordIndex + 1];
+    const wordEnd = word.duration && word.duration > 0 ? word.time + word.duration : nextWord?.time ?? safeLineEnd;
+    const wordProgress = clampProgress((currentTime - word.time) / Math.max(0.08, wordEnd - word.time));
+
+    wordCharacters.forEach((_, index) => {
+      if (startAt + index < result.length) result[startAt + index] = clampProgress(wordProgress * wordCharacters.length - index);
+    });
+    characterCursor = startAt + wordCharacters.length;
+    if (foundAt >= 0) textCursor = foundAt + word.text.length;
+  });
+
+  return result;
+}
+
+
 export function lineAt(lines: LyricLine[], time: number) {
   let start = 0,
     end = lines.length;

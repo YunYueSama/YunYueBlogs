@@ -11,6 +11,8 @@ export function Dialog({
   children,
   className = '',
   dragKey,
+  heading,
+  actions,
 }: {
   open: boolean;
   close: () => void;
@@ -18,6 +20,8 @@ export function Dialog({
   children: ReactNode;
   className?: string;
   dragKey?: string;
+  heading?: ReactNode;
+  actions?: ReactNode;
 }) {
   const element = useRef<HTMLDialogElement>(null);
   useFloatingDrag(element, dragKey || '', '.shell-dialog-head', Boolean(dragKey && open));
@@ -46,7 +50,8 @@ export function Dialog({
     >
       <div className="shell-dialog-inner">
         <div className="shell-dialog-head" tabIndex={dragKey?0:undefined} title={dragKey?'拖动移动；Alt 加方向键移动，Alt 加 Home 复位':undefined}>
-          <h2>{title}</h2>
+          <h2>{heading || title}</h2>
+          {actions}
           <button type="button" className="shell-icon" onClick={close} aria-label="关闭">
             <X />
           </button>

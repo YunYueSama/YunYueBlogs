@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { LocateFixed, Music2 } from 'lucide-react';
+import { Music2 } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
 import { lineAt, parseLyrics, lyricCharacterProgress, type LyricLine } from './lyrics';
 import '../../styles/radio-lyrics.css';
@@ -130,7 +130,7 @@ export function RadioLyrics({ shown = true }: { shown?: boolean }) {
     const previous = positioned.current;
     positioned.current = {lines, active};
     let frame = 0;
-    let animating = motion && !!previous && previous.lines === lines && previous.active >= 0 && previous.active !== active;
+    let animating = motion && !!previous && previous.lines === lines && previous.active >= 0;
     const from = box.scrollTop, began = performance.now();
     let destination = target();
     // Line emphasis uses transform, so its layout stays still during the transition.
@@ -154,13 +154,10 @@ export function RadioLyrics({ shown = true }: { shown?: boolean }) {
   const browse = () => {
     setFollow(false);
     clearTimeout(manualAt.current);
-    manualAt.current = window.setTimeout(() => setFollow(true), 5500);
+    manualAt.current = window.setTimeout(() => setFollow(true), 3000);
   };
   return <section className="synced-lyrics" aria-label="同步歌词">
     {!!lines.length && !instrumental && <span className="shell-sr">{exact ? '逐词同步' : '按行估时'}</span>}
-    {!instrumental && !follow && active >= 0 && <button type="button" className="lyric-follow" onClick={() => setFollow(true)}>
-      <LocateFixed size={14} aria-hidden="true"/>跟随播放
-    </button>}
     {lyricState === 'loading' && <div role="status" className="lyric-empty"><Music2 size={28} aria-hidden="true"/><span>正在读取歌词…</span></div>}
     {lyricState === 'error'
       ? <div role="status" className="lyric-empty"><Music2 size={28} aria-hidden="true"/><span>歌词暂时无法加载。</span> <button type="button" className="radio-text-action" onClick={refreshLyrics}>重试</button></div>

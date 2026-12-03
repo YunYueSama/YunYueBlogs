@@ -238,8 +238,7 @@
   border: 0;
   font: inherit;
 }
-.shell-search:focus-within,
-.robin-compose:focus-within {
+.shell-search:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

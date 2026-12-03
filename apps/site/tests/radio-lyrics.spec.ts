@@ -1,5 +1,29 @@
 import { expect, test } from './browser';
 
+test('手动浏览歌词不显示跟随按钮，最后一次滚动三秒后自动平滑回到当前句', async ({ page }) => {
+  await page.route('**/api/music/*', route => route.fulfill({json:
+    new URL(route.request().url()).searchParams.get('part') === 'lyrics'
+      ? {original:'[00:00.00]当前这一句\n[00:10.00]往后的第一句\n[00:20.00]往后的第二句\n[00:30.00]往后的第三句\n[00:40.00]最后一句'}
+      : {url:'/studio-audio/study-1.wav'}}));
+  await page.goto('/music');
+  const panel = page.getByRole('region',{name:'同步歌词'});
+  const current = panel.locator('[aria-current="true"]');
+  const distance = () => current.evaluate(el => {
+    const row=el.getBoundingClientRect(), viewport=el.parentElement!.getBoundingClientRect();
+    return Math.abs(row.top+row.height/2-viewport.top-viewport.height/2);
+  });
+  await expect.poll(distance).toBeLessThan(3);
+  await panel.hover();
+  await page.mouse.wheel(0,120);
+  await expect.poll(distance).toBeGreaterThan(80);
+  await expect(panel.getByRole('button',{name:'跟随播放'})).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await page.mouse.wheel(0,100);
+  await page.waitForTimeout(2100);
+  expect(await distance()).toBeGreaterThan(80);
+  await expect.poll(distance,{timeout:1500,intervals:[100]}).toBeLessThan(3);
+});
+
 test('合并面板共享全宽进度区，手机首屏保留歌词和播放控制，切换歌单不打断播放', async ({ page }) => {
   let lyricRequests = 0;
   await page.route('**/api/music/*', route => {

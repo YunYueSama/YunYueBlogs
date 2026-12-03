@@ -50,7 +50,7 @@
   transform: scale(1);
   opacity: 1;
 }
-.radio-page .synced-verse-list button:focus-visible, .lyric-follow:focus-visible {
+.radio-page .synced-verse-list button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 4px;
@@ -92,24 +92,6 @@
   font-size: 15px;
 }
 .lyric-empty strong { color: var(--music-ink); font-size: 18px; }
-.lyric-follow {
-  position: absolute;
-  right: 12px;
-  bottom: 3px;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-  padding: 4px 11px;
-  background: var(--glass-panel);
-  border: 1px solid var(--glass-line);
-  border-radius: 999px;
-  color: var(--accent-ink);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
 @media (max-width: 760px) {
   .radio-page .synced-verse-list button { min-height: 76px; font-size: 24px; padding: 12px 4px; }
   .synced-copy small { font-size: 14px; }

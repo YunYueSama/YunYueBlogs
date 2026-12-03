@@ -53,6 +53,8 @@
 .robin-tools { gap:12px; font-size:12px; }
 .robin-compose { flex-shrink:0; align-items:flex-end; }
 .robin-compose textarea { flex:1; min-width:0; resize:none; max-height:100px; padding:4px; background:transparent; border:0; color:inherit; font:14px/1.6 var(--font-main); }
+.robin-compose textarea:focus-visible { outline:none; }
+.robin-compose:focus-within { border-color:var(--accent); }
 @media(max-width:767px) {
 
  .restored-character-quote { padding:20px; gap:15px; flex-wrap:wrap; }

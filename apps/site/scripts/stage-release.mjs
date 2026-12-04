@@ -41,6 +41,6 @@ for (const file of [
 
 // The legacy repository owns these public assets, including font licenses.
 for (const file of gitFiles(legacyRoot, ['--cached', '--', 'public/fonts', 'public/images'])) {
-  await copy(legacyRoot, file);
+  if (!file.startsWith('public/images/emotes/netease/')) await copy(legacyRoot, file);
 }
 console.log(stage);

@@ -1,5 +1,6 @@
 import { kugouRecordings } from '@/components/public/kugou-recordings';
 import { kugouPlayback } from '@/components/public/kugou-playback';
+import { xinghaiPlayback } from '@/components/public/xinghai-playback';
 import { prisma } from '@/lib/prisma';
 import { originalCatalog, originalPlayUrl, usesOriginalMusic } from '@/components/public/original-catalog';
 import { compatibilityRequest, fetchPublishedMetadata } from '@/components/public/legacy-music';
@@ -55,6 +56,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (lyricsOnly && track.sourcePlatform === 'netease' && kugouRecordings[track.sourceId || '']?.instrumental)
     return lyricResponse({ ...lyrics, original: '[00:00.00]纯音乐' });
   if (!lyricsOnly && track.sourcePlatform === 'netease') {
+    const recording = kugouRecordings[track.sourceId || ''];
+    if (process.env.MUSIC_PLAYBACK_PROVIDER === 'xinghai' && recording) {
+      const started = performance.now();
+      try {
+        const playback = await xinghaiPlayback({ id: track.sourceId!, title: track.title,
+          artist: track.artist, durationMs: recording.durationMs }, Boolean(renewal));
+        return Response.json(playback, { headers: {
+          'Cache-Control': 'public, max-age=30, s-maxage=60', 'X-Music-Source': 'xinghai',
+          'Server-Timing': `resolve;dur=${(performance.now() - started).toFixed(0)}`,
+        } });
+      } catch {
+        // Independent account fallback retains the existing full-quality recording.
+        // Never return provider errors: they can include signed URLs and tokens.
+      }
+    }
     try {
       const playback = await kugouPlayback(track.sourceId || '', Boolean(renewal));
       if (playback) return Response.json(playback, { headers: {

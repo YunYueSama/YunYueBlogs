@@ -167,10 +167,11 @@ test('音乐页准备一次当前地址，切换面板复用歌词，网关 HTML
   await page.getByRole('button', { name: '播放', exact: true }).click();
   await expect(page.locator('.radio-state')).toContainText('音乐服务暂时没有返回播放地址');
   await page.getByRole('button', { name: '重试播放' }).click();
-  await expect.poll(() => lookups.filter((k) => k === 'source').length).toBe(2);
-  await page.getByRole('region', { name: '歌曲评论' }).scrollIntoViewIfNeeded();
-  await expect(page.getByText('暂时没有公开评论。')).toBeVisible();
-  expect(comments).toBe(1);
+  await expect.poll(() => lookups.filter((k) => k === 'source').length).toBe(3);
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(page.getByRole('region', { name: '歌曲评论' })).toHaveCount(0);
+  expect(comments).toBe(0);
+  expect((await page.request.get('/api/music-comments?id=1')).status()).toBe(404);
 });
 test('切换角色、键盘搜索及移动阅读滚动导航', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

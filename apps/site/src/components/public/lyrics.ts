@@ -140,49 +140,37 @@ function estimatedCharacterWeight(character: string) {
   return 1;
 }
 
-function estimatedCharacterProgress(characters: string[], currentTime: number, lineStart: number, lineEnd: number) {
-  const duration = Math.max(0.5, lineEnd - lineStart);
-  const leadIn = Math.min(0.1, Math.max(0.03, duration * 0.02));
-  const normalized = clampProgress((currentTime - lineStart - leadIn) / Math.max(0.2, duration - leadIn));
+/** Compile Unicode positions and timing once per line, outside the animation loop. */
+export function compileLyricCharacters(line: LyricLine, lineEnd: number) {
+  const characters = [...line.text];
+  const end = lineEnd > line.time ? lineEnd : line.time + Math.max(2, characters.length * .24);
+  const duration = Math.max(.5, end - line.time);
+  const lead = Math.min(.1, Math.max(.03, duration * .02));
   const weights = characters.map(estimatedCharacterWeight);
-  const totalWeight = weights.reduce((total, weight) => total + weight, 0);
-  let consumedWeight = 0;
-
-  return weights.map((weight) => {
-    const progress = clampProgress((normalized * totalWeight - consumedWeight) / weight);
-    consumedWeight += weight;
-    return progress;
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let consumed = 0;
+  const spans = weights.map(weight => {
+    const start = line.time + lead + consumed / total * Math.max(.2, duration - lead);
+    consumed += weight;
+    return { start, duration: weight / total * Math.max(.2, duration - lead) };
   });
+  let cursor = 0, characterCursor = 0;
+  line.words?.forEach((word, index) => {
+    const chars = [...word.text];
+    const found = line.text.indexOf(word.text, cursor);
+    const at = found >= 0 ? [...line.text.slice(0, found)].length : characterCursor;
+    const wordEnd = word.duration && word.duration > 0 ? word.time + word.duration : line.words?.[index + 1]?.time ?? end;
+    const length = Math.max(.08, wordEnd - word.time) / chars.length;
+    chars.forEach((_, i) => { if (at + i < spans.length) spans[at + i] = { start: word.time + length * i, duration: length }; });
+    characterCursor = at + chars.length;
+    if (found >= 0) cursor = found + word.text.length;
+  });
+  return spans;
 }
 
-/** Returns a 0..1 fill value for every Unicode character in a lyric line. */
+/** Compatibility helper for callers outside the frame loop. */
 export function lyricCharacterProgress(line: LyricLine, currentTime: number, lineEnd: number): number[] {
-  const characters = [...line.text];
-  if (!characters.length) return [];
-
-  const safeLineEnd = lineEnd > line.time ? lineEnd : line.time + Math.max(2, characters.length * 0.24);
-  const fallback = estimatedCharacterProgress(characters, currentTime, line.time, safeLineEnd);
-  if (!line.words?.length) return fallback;
-
-  const result = [...fallback];
-  let textCursor = 0;
-  let characterCursor = 0;
-  line.words.forEach((word, wordIndex) => {
-    const wordCharacters = [...word.text];
-    const foundAt = line.text.indexOf(word.text, textCursor);
-    const startAt = foundAt >= 0 ? [...line.text.slice(0, foundAt)].length : characterCursor;
-    const nextWord = line.words?.[wordIndex + 1];
-    const wordEnd = word.duration && word.duration > 0 ? word.time + word.duration : nextWord?.time ?? safeLineEnd;
-    const wordProgress = clampProgress((currentTime - word.time) / Math.max(0.08, wordEnd - word.time));
-
-    wordCharacters.forEach((_, index) => {
-      if (startAt + index < result.length) result[startAt + index] = clampProgress(wordProgress * wordCharacters.length - index);
-    });
-    characterCursor = startAt + wordCharacters.length;
-    if (foundAt >= 0) textCursor = foundAt + word.text.length;
-  });
-
-  return result;
+  return compileLyricCharacters(line, lineEnd).map(span => clampProgress((currentTime - span.start) / span.duration));
 }
 
 

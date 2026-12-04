@@ -166,6 +166,15 @@ export function PlayerProvider({
   }, [musicPage, track, tracks, defaultQuality]);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
   useEffect(() => {
+    if (phase !== 'playing' || mode !== 'loop' || tracks.length < 2) return;
+    const upcoming = tracks[(index + 1) % tracks.length];
+    if (!upcoming.adjustable) return;
+    // Only one successor's address, never its audio bytes. Save-data and hidden
+    // pages are handled by preparePlayback; the active track always takes priority.
+    const timer = setTimeout(() => preparePlayback(addressPath(upcoming.id, defaultQuality)), 1200);
+    return () => clearTimeout(timer);
+  }, [phase, mode, index, tracks, defaultQuality]);
+  useEffect(() => {
     if (!('mediaSession' in navigator)) return;
     if (phase === 'playing' && track && track.id !== mediaTrackId.current) {
       const cover = coverImage(track);

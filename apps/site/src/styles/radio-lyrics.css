@@ -41,7 +41,7 @@
   transform: scale(.82);
   opacity: .68;
   transform-origin: center;
-  transition: color .3s ease, opacity .3s ease, transform .42s var(--ease-out);
+  transition: color var(--lyric-motion,.3s) ease, opacity var(--lyric-motion,.3s) ease, transform var(--lyric-motion,.42s) var(--ease-out);
 }
 .radio-page .synced-verse-list button:hover { color: var(--music-ink); }
 .radio-page .synced-verse-list button[data-past='true'] { color: var(--music-muted); opacity: .56; }

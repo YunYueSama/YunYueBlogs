@@ -8,7 +8,7 @@ import { lineAt, parseLyrics } from './lyrics';
 import type { PublicTrack } from './music-types';
 import { coverImage } from './track-art';
 
-export function Cover({ track, small = false, thumbnail = false }: { track?: PublicTrack; small?: boolean; thumbnail?: boolean }) {
+export function Cover({ track, small = false, thumbnail = false, lazy = false }: { track?: PublicTrack; small?: boolean; thumbnail?: boolean; lazy?: boolean }) {
   const [failed, setFailed] = useState('');
   // Home and floating controls keep their network-free record. The open playlist uses real thumbnails.
   const src = small && !thumbnail ? '' : coverImage(track, thumbnail ? 96 : 480);
@@ -21,7 +21,7 @@ export function Cover({ track, small = false, thumbnail = false }: { track?: Pub
           alt={thumbnail ? '' : (track?.title || '') + ' 封面'}
           width={thumbnail ? 96 : 480}
           height={thumbnail ? 96 : 480}
-          loading={thumbnail ? 'lazy' : 'eager'}
+          loading={thumbnail || lazy ? 'lazy' : 'eager'}
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setFailed(src)}

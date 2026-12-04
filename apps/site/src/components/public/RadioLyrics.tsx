@@ -1,9 +1,9 @@
 'use client';
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Music2 } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
-import { lineAt, parseLyrics, lyricCharacterProgress, type LyricLine } from './lyrics';
+import { lineAt, parseLyrics, compileLyricCharacters, type LyricLine } from './lyrics';
 import '../../styles/radio-lyrics.css';
 
 function alignTranslations(lines: LyricLine[], translated: LyricLine[]) {
@@ -24,19 +24,25 @@ const SungLine = memo(function SungLine({ line, end, moving, position, getPositi
   line: LyricLine; end: number; moving: boolean; position?: number; getPosition: () => number;
 }) {
   const root = useRef<HTMLElement>(null);
+  const spans = useMemo(() => compileLyricCharacters(line, end), [line, end]);
   useLayoutEffect(() => {
     const nodes = root.current?.children;
     if (!nodes) return;
     let frame = 0;
+    const previous = new Float64Array(spans.length).fill(-1);
     const paint = () => {
-      lyricCharacterProgress(line, getPosition(), end).forEach((progress, i) => {
-        (nodes[i] as HTMLElement).style.setProperty('--character-progress', progress * 100 + '%');
+      const time = getPosition();
+      spans.forEach((span, i) => {
+        const progress = Math.round(Math.min(1, Math.max(0, (time - span.start) / span.duration)) * 1000) / 10;
+        if (progress === previous[i]) return;
+        previous[i] = progress;
+        (nodes[i] as HTMLElement).style.setProperty('--character-progress', progress + '%');
       });
       if (moving) frame = requestAnimationFrame(paint);
     };
     paint();
     return () => cancelAnimationFrame(frame);
-  }, [line, end, moving, position, getPosition]);
+  }, [spans, moving, position, getPosition]);
   return <span ref={root} className="lyric-karaoke sung-line" aria-label={line.text}>
     {Array.from(line.text).map((character, i) => <span className="lyric-karaoke-character sung-word" aria-hidden="true" key={i}>{character===' '?'\u00a0':character}</span>)}
   </span>;
@@ -131,12 +137,14 @@ export function RadioLyrics({ shown = true }: { shown?: boolean }) {
     positioned.current = {lines, active};
     let frame = 0;
     let animating = motion && !!previous && previous.lines === lines && previous.active >= 0;
-    const from = box.scrollTop, began = performance.now();
+    let from = box.scrollTop, began = performance.now();
+    const lineDuration = rows[Math.max(0, active)]?.end - (lines[Math.max(0, active)]?.time || 0);
+    const transition = Math.min(420, Math.max(180, lineDuration * 340));
     let destination = target();
     // Line emphasis uses transform, so its layout stays still during the transition.
     // Read the destination once; font loading or a viewport resize can update it below.
     const animate = (now: number) => {
-      const progress = Math.min(1, (now - began) / 420);
+      const progress = Math.min(1, (now - began) / transition);
       box.scrollTop = from + (destination - from) * (1 - Math.pow(1 - progress, 3));
       if (progress < 1) frame = requestAnimationFrame(animate);
       else animating = false;
@@ -146,11 +154,12 @@ export function RadioLyrics({ shown = true }: { shown?: boolean }) {
     const observer = new ResizeObserver(() => {
       box.style.setProperty('--lyric-center-padding', `${Math.max(0, box.clientHeight / 2 - 38)}px`);
       destination = target();
+      if (animating) { from = box.scrollTop; began = performance.now(); }
       if (!animating) box.scrollTop = destination;
     });
     observer.observe(box); observer.observe(el);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, [active, visible, follow, motion, lines, instrumental]);
+  }, [active, visible, follow, motion, lines, rows, instrumental]);
   const browse = () => {
     setFollow(false);
     clearTimeout(manualAt.current);
@@ -170,6 +179,7 @@ export function RadioLyrics({ shown = true }: { shown?: boolean }) {
       {rows.map(({ line, end, translation }, i) => {
         const current = i === active;
         return <button type="button" key={line.time + ':' + i} className={current ? 'is-active' : i < active ? 'is-past' : ''} aria-current={current || undefined}
+          style={{ '--lyric-motion': Math.min(420, Math.max(180, (end - line.time) * 340)) + 'ms' } as CSSProperties}
           aria-label={translation ? line.text + ' ' + translation : line.text}
           data-upcoming={active === -1 && i === 0 || undefined}
           data-past={i < active && !current || undefined}

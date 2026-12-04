@@ -22,7 +22,7 @@ test('默认酷狗极高只签发完整同录音，拒绝试听、低档、截�
     calls++; assert.equal(params.quality, '320'); assert.equal(params.free_part, false);
     return { body };
   });
-  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+  t.mock.method(globalThis, 'fetch', async (_url: Parameters<typeof fetch>[0], options?: RequestInit) => {
     assert.equal(options?.method, 'HEAD');
     return new Response(null, { status: 206, headers: { 'content-type': 'application/octet-stream', 'content-range': 'bytes 0-0/' + size } });
   });

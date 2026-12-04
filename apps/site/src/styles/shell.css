@@ -556,8 +556,7 @@
   font-variant-numeric: tabular-nums;
   margin: 4px 0 16px;
 }
-.radio-quality select,
-.radio-comments select {
+.radio-quality select {
   background: var(--glass-control);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
@@ -1205,52 +1204,6 @@
     outline: 1px solid Highlight;
     outline-offset: -2px;
   }
-}
-
-.radio-comments {
-  margin-top: 32px;
-  padding: 24px 0;
-  border-top: 1px solid var(--border-subtle);
-}
-.radio-comments h2 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 24px;
-}
-.radio-comments label,
-.radio-comments small {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.radio-comments ul {
-  list-style: none;
-  padding: 0;
-}
-.radio-comments li {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.radio-comments li small {
-  display: block;
-}
-.radio-comments li p {
-  margin: 7px 0;
-}
-.radio-comments > div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.radio-comments > div a {
-  color: var(--accent-ink);
-}
-.radio-comments button:not(.radio-text-action) {
-  border: 1px solid var(--border-subtle);
-  background: var(--glass-control);
-  padding: 6px 10px;
-  border-radius: 8px;
 }
 
 .radio-settings {

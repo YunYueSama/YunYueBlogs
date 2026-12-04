@@ -38,7 +38,7 @@ test('点击悬停的歌只取一次地址，歌词未返回时暂停和继续�
   } finally {
     finishLyrics();
   }
-  await expect(page.locator('.synced-copy').first()).toContainText('玄翎歌词已就绪');
+  await expect(page.getByRole('region',{name:'同步歌词'})).toContainText('玄翎歌词已就绪');
   expect(sources).toBe(1);
   expect(lyrics).toBe(1);
 });
@@ -59,9 +59,12 @@ test('刷新暂停的音源只更新地址，继续播放和播放中刷新都�
   await page.goto('/music');
   const deck = page.getByRole('region', { name: '播放器' });
   const refresh = deck.getByRole('button', { name: '刷新音源' });
+  const openSettings = () => deck.getByRole('button', { name: '播放设置', exact: true }).click();
+  await openSettings();
   await refresh.click();
   await expect.poll(() => renewals.length).toBe(1);
   expect(audioRequests).toBe(0);
+  await page.keyboard.press('Escape');
   const position = () =>
     page.locator('audio').evaluate((el) => (el as HTMLAudioElement).currentTime);
   await deck.getByRole('button', { name: '播放', exact: true }).click();
@@ -72,13 +75,45 @@ test('刷新暂停的音源只更新地址，继续播放和播放中刷新都�
   await deck.getByRole('button', { name: '暂停播放' }).click();
   const before = await position();
   const downloads = audioRequests;
+  await openSettings();
   await refresh.click();
   await expect.poll(() => renewals.length).toBe(2);
   expect(audioRequests).toBe(downloads);
+  await page.keyboard.press('Escape');
   await deck.getByRole('button', { name: '播放', exact: true }).click();
   await expect.poll(position).toBeGreaterThanOrEqual(before - 0.1);
+  await openSettings();
   await refresh.click();
   await expect.poll(() => renewals.length).toBe(3);
   await expect(deck.getByRole('button', { name: '暂停播放' })).toBeVisible();
   await expect.poll(position).toBeGreaterThan(before);
 });
+
+// Existing source tests resolve to a working local WAV; they miss client-only CDN TLS failures and stalls.
+for (const failure of ['error', 'stall'] as const) {
+  test(`直连音频 ${failure} 时自动回退一次，仍使用同一音频实例`, async ({ page }) => {
+    let accounts = 0;
+    await page.route('**/api/music/*', route => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('part') === 'lyrics') return route.fulfill({json:{original:'[00:00.00]回退播放'}});
+      if (url.searchParams.get('provider') === 'account') {
+        accounts++;
+        return route.fulfill({json:{url:'/studio-audio/study-1.wav'}});
+      }
+      return route.fulfill({json:{url:'/blocked-cdn.mp3',fallback:'account'}});
+    });
+    let release!:()=>void;
+    const pending = new Promise<void>(resolve=>{release=resolve;});
+    await page.route('**/blocked-cdn.mp3', async route => {
+      if (failure === 'stall') await pending;
+      await route.abort('connectionfailed');
+    });
+    try {
+      await page.goto('/music');
+      await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'播放',exact:true}).click();
+      await expect.poll(()=>page.locator('audio').evaluate(a=>(a as HTMLAudioElement).currentTime), {timeout:8000}).toBeGreaterThan(.1);
+      expect(accounts).toBe(1);
+      await expect(page.locator('audio')).toHaveCount(1);
+    } finally { release(); }
+  });
+}

@@ -1,6 +1,6 @@
 import type { PublicTrack } from './music-types';
 
-export function coverImage(track: PublicTrack | undefined, size: 96 | 480 = 480) {
+export function coverImage(track: PublicTrack | undefined, size: 96 | 256 | 480 = 480) {
   let src = '';
   if (
     track?.coverUrl &&

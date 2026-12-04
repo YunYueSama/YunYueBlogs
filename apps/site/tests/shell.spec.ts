@@ -148,11 +148,11 @@ test('音乐页准备一次当前地址，切换面板复用歌词，网关 HTML
   });
   await page.goto('/music');
   await expect(page.getByRole('region', { name: '播放器' }).getByRole('heading')).toHaveText('云月谣');
-  await expect(page.getByText('第一句', { exact: true })).toBeVisible();
   const lyricPanel = page.getByRole('region', {name:'同步歌词'});
   await expect(lyricPanel.getByRole('button', {name:'演唱：歌手', exact:true})).toBeVisible();
   await expect(lyricPanel.getByRole('button', {name:'制作人：测试', exact:true})).toBeVisible();
-  await expect(lyricPanel.getByRole('button', {name:'第一句 译文', exact:true})).toBeVisible();
+  // The scene exposes the current and neighboring lines, not the old scrolling transcript.
+  await expect(lyricPanel.locator('.scene-neighbor').filter({hasText:'第一句'})).toHaveCount(1);
   await expect(lyricPanel.getByText('译文', {exact:true})).toHaveCount(1);
   await expect(lyricPanel.getByRole('checkbox')).toHaveCount(0);
   await expect(lyricPanel.getByText('yue', {exact:true})).toHaveCount(0);
@@ -161,7 +161,7 @@ test('音乐页准备一次当前地址，切换面板复用歌词，网关 HTML
   await expect(page.getByRole('button', { name: '播放音质' })).toHaveCount(0);
   await page.getByRole('tab', { name: '歌单', exact: true }).click();
   await page.getByRole('tab', { name: '歌词', exact: true }).click();
-  await expect(page.getByText('第一句', { exact: true })).toBeVisible();
+  await expect(lyricPanel.getByRole('button', {name:'演唱：歌手', exact:true})).toBeVisible();
   expect(lookups.slice().sort()).toEqual(['lyrics', 'source']);
   expect(comments).toBe(0);
   await page.getByRole('button', { name: '播放', exact: true }).click();

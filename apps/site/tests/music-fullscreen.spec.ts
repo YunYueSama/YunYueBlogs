@@ -32,7 +32,7 @@ test('音乐面板进入和退出原生全屏时保留播放，音量位于全�
     });
     expect(fits.width).toBeLessThan(2);expect(fits.height).toBeLessThan(2);
     expect(fits.controlsVisible).toBe(true);expect(fits.overflow).toBe(false);
-    const lyric = player.locator('.lyric-list [aria-current]');
+    const lyric = player.locator('.lyric-scene [aria-current]');
     await expect.poll(()=>lyric.evaluate(el=>{const r=el.getBoundingClientRect(),box=el.parentElement!.getBoundingClientRect();return Math.abs(r.top+r.height/2-box.top-box.height/2);})).toBeLessThan(3);
     await exit.click();
     await expect(enter).toBeVisible();
@@ -71,8 +71,8 @@ test('拖动只在松手时定位，设置与歌单视图保留且不重建音�
   expect(await page.locator('audio').evaluate((audio:HTMLAudioElement)=>audio.currentTime)).toBeGreaterThan(before+1);
   await player.getByRole('button',{name:'播放设置'}).click();
   const settings=page.getByRole('dialog',{name:'播放设置'});
-  await expect(settings).toBeVisible();await settings.getByRole('button',{name:'留白',exact:true}).click();
-  await expect(player).toHaveAttribute('data-appearance','center');
+  await expect(settings).toBeVisible();await settings.getByRole('button',{name:'静止',exact:true}).click();
+  await expect(player).toHaveAttribute('data-appearance','still');
   await page.keyboard.press('Escape');await expect(settings).not.toBeVisible();
   await page.getByRole('tab',{name:'歌单',exact:true}).click();
   await page.getByRole('button',{name:'列表视图'}).click();

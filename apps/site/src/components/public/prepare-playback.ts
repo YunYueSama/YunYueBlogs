@@ -6,6 +6,7 @@ export type Address = {
   quality?: string;
   original?: string;
   expiresAt?: number;
+  fallback?: 'account';
 };
 type Preparation = { path: string; started: number; result: Promise<Response | null> };
 const preparedTracks = new Map<string, Preparation>();

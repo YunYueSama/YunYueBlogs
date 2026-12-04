@@ -149,7 +149,7 @@ body:has(#music-room) {
   .music-page-stage:fullscreen .music-page-track-heading p { display:none; }
 }
 @media(prefers-reduced-motion:no-preference) { .music-detail-panel:not([hidden]) { animation:music-panel-reveal .22s ease-out; } }
-@keyframes music-panel-reveal { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+@keyframes music-panel-reveal { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .music-controls button,.music-tabs button { transition:none; } }
 @media(prefers-reduced-transparency:reduce),(forced-colors:active) {
   .music-page-blur,.music-page-wash { display:none; }

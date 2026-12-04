@@ -8,10 +8,10 @@ import { lineAt, parseLyrics } from './lyrics';
 import type { PublicTrack } from './music-types';
 import { coverImage } from './track-art';
 
-export function Cover({ track, small = false, thumbnail = false, lazy = false }: { track?: PublicTrack; small?: boolean; thumbnail?: boolean; lazy?: boolean }) {
+export function Cover({ track, small = false, thumbnail = false, lazy = false, size = 480 }: { track?: PublicTrack; small?: boolean; thumbnail?: boolean; lazy?: boolean; size?: 96 | 256 | 480 }) {
   const [failed, setFailed] = useState('');
   // Home and floating controls keep their network-free record. The open playlist uses real thumbnails.
-  const src = small && !thumbnail ? '' : coverImage(track, thumbnail ? 96 : 480);
+  const src = small && !thumbnail ? '' : coverImage(track, thumbnail ? 96 : size);
   const tone = [...(track?.title || '')].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
   return (
     <span className={'radio-cover' + (small ? ' small' : '')} data-tone={tone}>

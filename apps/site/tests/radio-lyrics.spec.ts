@@ -1,29 +1,5 @@
 import { expect, test } from './browser';
 
-test('手动浏览歌词不显示跟随按钮，最后一次滚动三秒后自动平滑回到当前句', async ({ page }) => {
-  await page.route('**/api/music/*', route => route.fulfill({json:
-    new URL(route.request().url()).searchParams.get('part') === 'lyrics'
-      ? {original:'[00:00.00]当前这一句\n[00:10.00]往后的第一句\n[00:20.00]往后的第二句\n[00:30.00]往后的第三句\n[00:40.00]最后一句'}
-      : {url:'/studio-audio/study-1.wav'}}));
-  await page.goto('/music');
-  const panel = page.getByRole('region',{name:'同步歌词'});
-  const current = panel.locator('[aria-current="true"]');
-  const distance = () => current.evaluate(el => {
-    const row=el.getBoundingClientRect(), viewport=el.parentElement!.getBoundingClientRect();
-    return Math.abs(row.top+row.height/2-viewport.top-viewport.height/2);
-  });
-  await expect.poll(distance).toBeLessThan(3);
-  await panel.hover();
-  await page.mouse.wheel(0,120);
-  await expect.poll(distance).toBeGreaterThan(80);
-  await expect(panel.getByRole('button',{name:'跟随播放'})).toHaveCount(0);
-  await page.waitForTimeout(1500);
-  await page.mouse.wheel(0,100);
-  await page.waitForTimeout(2100);
-  expect(await distance()).toBeGreaterThan(80);
-  await expect.poll(distance,{timeout:1500,intervals:[100]}).toBeLessThan(3);
-});
-
 test('合并面板共享全宽进度区，手机首屏保留歌词和播放控制，切换歌单不打断播放', async ({ page }) => {
   let lyricRequests = 0;
   await page.route('**/api/music/*', route => {
@@ -62,7 +38,7 @@ test('合并面板共享全宽进度区，手机首屏保留歌词和播放控�
   await player.getByRole('button',{name:'暂停播放'}).click();
 });
 
-test('旧版歌词居中并突出当前句，首末句可定位，保留译文与逐字扫色', async ({ page }) => {
+test('莫奈当前句居中，邻句可定位，保留译文与逐字扫色', async ({ page }) => {
   await page.route('**/api/music/*', async route => {
     const url = new URL(route.request().url());
     return route.fulfill({json: url.searchParams.get('part') === 'lyrics'
@@ -80,6 +56,8 @@ test('旧版歌词居中并突出当前句，首末句可定位，保留译文�
   await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'播放',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector<HTMLAudioElement>('audio[data-yunyue-audio]')!.currentTime>0.1);
   await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'暂停播放'}).click();
+  await panel.getByRole('button',{name:'第二句',exact:true}).click();
+  await expect(current).toContainText('第二句');
   await panel.getByRole('button',{name:'第三句',exact:true}).click();
   await expect(current).toContainText('第三句');
   await expect.poll(centered).toBeLessThan(3);
@@ -109,28 +87,24 @@ test('已确认器乐直接返回纯音乐，未知空歌词和加载失败不�
 });
 
 
-test('逐字和换句读取媒体时钟，居中动画连续推进，不依赖 timeupdate',async({page})=>{
+test('逐字和换句读取媒体时钟，不依赖 timeupdate，暂停后停止动画',async({page})=>{
  await page.route('**/api/music/*',route=>route.fulfill({json:new URL(route.request().url()).searchParams.get('part')==='lyrics'
    ?{original:'[0,3000]<0,1500,0>第一<1500,1500,0>句\n[3000,2000]<0,2000,0>第二句\n[00:06.00]第三句'}:{url:'/studio-audio/study-1.wav'}}));
  await page.goto('/music');
  const panel=page.getByRole('region',{name:'同步歌词'});await expect(panel.locator('[aria-current]')).toContainText('第一句');
  await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'播放',exact:true}).click();
- await page.waitForFunction(()=>!document.querySelector<HTMLAudioElement>('audio[data-yunyue-audio]')!.paused);
+ await page.waitForFunction(()=>!document.querySelector<HTMLAudioElement>('audio')!.paused);
  await page.evaluate(()=>{
-   const audio=document.querySelector<HTMLAudioElement>('audio[data-yunyue-audio]')!;
+   const audio=document.querySelector<HTMLAudioElement>('audio')!;
    Object.defineProperty(audio,'currentTime',{configurable:true,get:()=>Number(audio.dataset.testClock||'0.375')});
    audio.addEventListener('timeupdate',e=>e.stopImmediatePropagation(),true);
  });
  await expect.poll(()=>panel.locator('.sung-word').first().evaluate(el=>parseFloat((el as HTMLElement).style.getPropertyValue('--character-progress')))).toBeCloseTo(50,1);
- const samples=await page.evaluate(async()=>{
-   const audio=document.querySelector<HTMLAudioElement>('audio[data-yunyue-audio]')!,list=document.querySelector<HTMLElement>('.lyric-list')!;
-   const start=list.scrollTop;audio.dataset.testClock='3.05';
-   const result:number[]=[];const began=performance.now();
-   await new Promise<void>(resolve=>{const tick=()=>{result.push(list.scrollTop-start);if(performance.now()-began<450)requestAnimationFrame(tick);else resolve();};requestAnimationFrame(tick);});
-   return result;
- });
+ await page.evaluate(()=>{document.querySelector<HTMLAudioElement>('audio')!.dataset.testClock='3.05';});
  await expect(panel.locator('[aria-current]')).toContainText('第二句');
- expect(new Set(samples.map(Math.round)).size).toBeGreaterThan(5);
- expect(samples.at(-1)!).toBeGreaterThan(30);
  await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'暂停播放'}).click();
+ await expect(panel.locator('.lyric-scene')).toHaveAttribute('data-moving','false');
+ const fill=await panel.locator('.sung-word').first().getAttribute('style');
+ await page.waitForTimeout(150);
+ expect(await panel.locator('.sung-word').first().getAttribute('style')).toBe(fill);
 });

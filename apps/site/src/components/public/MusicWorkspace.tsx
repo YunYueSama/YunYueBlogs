@@ -29,6 +29,9 @@ import { Cover, PlayToggle } from './Player';
 import { coverImage } from './track-art';
 import { clock } from './lyrics';
 import { RadioLyrics } from './RadioLyrics';
+import { lyricStyles, musicBackgrounds, type LyricStyle, type MusicBackground } from './music-appearance';
+import { MusicBackdrop } from './MusicBackdrop';
+import { useWallDrag } from './useWallDrag';
 import '../../styles/radio.css';
 import '../../styles/music-scene.css';
 
@@ -56,15 +59,17 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next].focus();
 }
 
-function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appearance, setAppearance }: {
+function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appearance, setAppearance, background, setBackground }: {
   fullscreen: boolean; fullscreenAvailable: boolean; toggleFullscreen: () => void;
-  appearance: string; setAppearance: (value: 'flow' | 'center') => void;
+  appearance: LyricStyle; setAppearance: (value: LyricStyle) => void;
+  background: MusicBackground; setBackground: (value: MusicBackground) => void;
 }) {
   const model = usePlayer();
   const { track, phase, time, duration } = model;
   const disabled = !track || phase === 'loading-playlist';
   const mode = modes[model.mode];
   const original = track?.legacyKey?.match(/^netease:(\d+)$/)?.[1];
+  const [settingsTab, setSettingsTab] = useState<'lyrics' | 'background'>('lyrics');
   const [preview, setPreview] = useState<number | null>(null);
   const dragging = useRef(false);
   const dragValue = useRef(0);
@@ -169,12 +174,19 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
           <button type="button" onClick={() => model.changeMode(mode.next)}><mode.icon size={18}/>{mode.name}</button>
           <button type="button" disabled={disabled || phase === 'resolving-track'} onClick={model.refreshSource}><RefreshCw size={18}/>刷新音源</button>
         </div>
-        <p>歌词外观</p>
-        <div className="music-appearance" role="group" aria-label="歌词外观">
-          {(['flow','center'] as const).map(value => <button type="button" key={value} aria-pressed={appearance === value} onClick={() => setAppearance(value)}>
-            <span className={'music-style-preview ' + value} aria-hidden="true"><i/><i/><i/></span><span>{value === 'flow' ? '流光' : '留白'}</span>
-          </button>)}
+        <div className="music-settings-tabs" role="tablist" aria-label="播放外观">
+          <button type="button" role="tab" aria-selected={settingsTab === 'lyrics'} onClick={() => setSettingsTab('lyrics')}>歌词样式</button>
+          <button type="button" role="tab" aria-selected={settingsTab === 'background'} onClick={() => setSettingsTab('background')}>背景类型</button>
         </div>
+        {settingsTab === 'lyrics' ? <div className="music-appearance" role="group" aria-label="歌词外观">
+          {lyricStyles.map(([value,label,description]) => <button type="button" key={value} aria-label={label} title={description} aria-pressed={appearance === value} onClick={() => setAppearance(value)}>
+            <span className={'music-style-preview ' + value} aria-hidden="true"><b>风从书页间</b><b>轻轻经过</b><b>月色落进此刻</b></span><span>{label}</span>
+          </button>)}
+        </div> : <div className="music-appearance" role="group" aria-label="背景类型">
+          {musicBackgrounds.map(([value,label]) => <button type="button" key={value} aria-label={label} aria-pressed={background === value} onClick={() => setBackground(value)}>
+            <span className={'music-background-preview ' + value} aria-hidden="true"/><span>{label}</span>
+          </button>)}
+        </div>}
       </div>
       {phase === 'error' && (
         <div className="music-error radio-state" role="status">
@@ -205,6 +217,8 @@ function Playlist() {
   const model = usePlayer();
   const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<'covers' | 'list'>('covers');
+  const wall = useRef<HTMLOListElement>(null);
+  useWallDrag(wall, layout === 'covers');
   const term = query.trim().toLocaleLowerCase();
   const entries = model.tracks
     .map((track, index) => ({ track, index }))
@@ -229,7 +243,7 @@ function Playlist() {
         />
       </label>
       <div className="music-library-heading"><span>私人歌单 · {entries.length} 首</span><div role="group" aria-label="歌单视图"><button type="button" aria-label="封面视图" aria-pressed={layout === 'covers'} onClick={() => setLayout('covers')}><LayoutGrid size={17}/></button><button type="button" aria-label="列表视图" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={19}/></button></div></div>
-      <ol className="playlist-list radio-queue">
+      <ol ref={wall} className="playlist-list radio-queue" aria-label="歌曲卡片" tabIndex={0}>
         {entries.map(({ track, index }) => {
           const current = track.id === model.track?.id;
           return (
@@ -239,14 +253,14 @@ function Playlist() {
                 className="music-playlist-track"
                 aria-current={current ? 'true' : undefined}
                 onPointerEnter={(e) => {
-                  if (e.pointerType === 'mouse') model.prepareTrack(track.id);
+                  if (e.pointerType === 'mouse' && !e.buttons) model.prepareTrack(track.id);
                 }}
                 onFocus={() => model.prepareTrack(track.id)}
                 onClick={() => model.play(track.id)}
               >
                 <span>{String(index + 1).padStart(2, '0')}</span>
-                <Cover track={track} small={layout === 'list'} thumbnail={layout === 'list'} lazy />
-                <span>
+                <Cover track={track} small={layout === 'list'} thumbnail={layout === 'list'} size={256} lazy />
+                <span className="music-tile-copy">
                   <strong>{track.title}</strong>
                   <small>{track.artist}</small>
                 </span>
@@ -268,7 +282,8 @@ export function MusicWorkspace() {
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
   const [fullscreenError, setFullscreenError] = useState('');
-  const [appearance, selectAppearance] = useState<'flow' | 'center'>('flow');
+  const [appearance, selectAppearance] = useState<LyricStyle>('monet');
+  const [background, selectBackground] = useState<MusicBackground>('latent');
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wake = () => {
@@ -276,8 +291,12 @@ export function MusicWorkspace() {
     if (fullscreen && phase === 'playing') idleTimer.current = setTimeout(() => setIdle(true), 3000);
   };
   useEffect(() => { wake(); return () => clearTimeout(idleTimer.current); }, [fullscreen, phase]);
-  useEffect(() => { try { if (localStorage.getItem('yunyue:lyric-style') === 'center') selectAppearance('center'); } catch {} }, []);
-  const setAppearance = (value: 'flow' | 'center') => { selectAppearance(value); try { localStorage.setItem('yunyue:lyric-style', value); } catch {} };
+  useEffect(() => { try {
+    const style = localStorage.getItem('yunyue:lyric-style'), backdrop = localStorage.getItem('yunyue:music-background');
+    const found = lyricStyles.find(([value]) => value === style); if (found) selectAppearance(found[0]);
+    const bg = musicBackgrounds.find(([value]) => value === backdrop); if (bg) selectBackground(bg[0]);
+  } catch {} }, []);
+  const setAppearance = (value: LyricStyle) => { selectAppearance(value); try { localStorage.setItem('yunyue:lyric-style', value); } catch {} };
   useEffect(() => {
     setFullscreenAvailable(document.fullscreenEnabled);
     // Esc and browser controls can exit without clicking our button.
@@ -298,6 +317,7 @@ export function MusicWorkspace() {
       setFullscreenError('暂时无法切换全屏，请重试。');
     }
   };
+  const setBackground = (value: MusicBackground) => { selectBackground(value); try { localStorage.setItem('yunyue:music-background',value); } catch {} };
   const cover = coverImage(track);
   const status =
     phase === 'resolving-track'
@@ -313,19 +333,9 @@ export function MusicWorkspace() {
         <h1>云端旋律</h1>
         <p>给此刻，一段配乐。</p>
       </header>
-      <section ref={stage} className="music-page-stage radio-deck" aria-label="播放器" data-appearance={appearance} data-idle={idle}
+      <section ref={stage} className="music-page-stage radio-deck" aria-label="播放器" data-tab={tab} data-appearance={appearance} data-idle={idle}
         onPointerMove={wake} onPointerDown={wake} onKeyDown={wake} onFocusCapture={wake}>
-        {cover && (
-          <img
-            className="music-page-blur"
-            src={coverImage(track, 96) || cover}
-            alt=""
-            aria-hidden="true"
-            decoding="async"
-            referrerPolicy="no-referrer"
-          />
-        )}
-        <div className="music-page-wash" aria-hidden="true" />
+        <MusicBackdrop mode={background} cover={coverImage(track, 96)} playing={phase === 'playing'} />
         <div className="music-page-grid">
           <div className="music-page-console">
             <div className="music-disc" data-playing={phase === 'playing'}>
@@ -375,7 +385,7 @@ export function MusicWorkspace() {
               aria-labelledby="music-lyrics-tab"
               hidden={tab !== 'lyrics'}
             >
-              <RadioLyrics shown={tab === 'lyrics'} />
+              <RadioLyrics shown={tab === 'lyrics'} appearance={appearance} />
             </div>
             <div
               className="music-detail-panel"
@@ -389,7 +399,7 @@ export function MusicWorkspace() {
           </section>
         </div>
         <div className="music-transport">
-          <TrackControls fullscreen={fullscreen} fullscreenAvailable={fullscreenAvailable} toggleFullscreen={toggleFullscreen} appearance={appearance} setAppearance={setAppearance} />
+          <TrackControls fullscreen={fullscreen} fullscreenAvailable={fullscreenAvailable} toggleFullscreen={toggleFullscreen} appearance={appearance} setAppearance={setAppearance} background={background} setBackground={setBackground} />
           {fullscreenError && <p className="music-fullscreen-error" role="status">{fullscreenError}</p>}
         </div>
       </section>

@@ -83,7 +83,8 @@ export function PlayerProvider({
     return audio && audio.readyState >= 1 ? audio.currentTime : resumeAt.current;
   }, []);
   const wantsPlayback = useRef(false);
-  const sourceRecovery = useRef<'renew' | 'fallback' | null>(null);
+  const sourceRecovery = useRef<'renew' | 'fallback' | 'account' | null>(null);
+  const startupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const compatibleTrack = useRef('');
   const preparedRefresh = useRef<{signature:string;address:string} | null>(null);
   const recoverMedia = useRef<() => boolean>(()=>false);
@@ -152,6 +153,7 @@ export function PlayerProvider({
     };
     audio.addEventListener('timeupdate',saveProgress);
     return () => {
+      clearTimeout(startupTimer.current);
       request.current?.abort();
       window.removeEventListener('pagehide', save);
       audio.removeEventListener('pause', save);
@@ -230,10 +232,11 @@ export function PlayerProvider({
   }, [id, lyricsVisible || phase === 'playing', lyricVersion]);
 
   const start = useCallback(
-    async (target?: string, force = false, recovery?: 'renew' | 'fallback', autoplay = true) => {
+    async (target?: string, force = false, recovery?: 'renew' | 'fallback' | 'account', autoplay = true) => {
       const audio = audioRef.current;
       const item = tracks.find((t) => t.id === (target || selected.current));
       if (!audio || !item) return;
+      clearTimeout(startupTimer.current);
       clearTimeout(hoverTimer.current);
       const changed = selected.current !== item.id;
       request.current?.abort();
@@ -266,7 +269,8 @@ export function PlayerProvider({
         try {
           const api = addressPath(item.id, intended);
           let path = api;
-          if (recovery === 'renew' || force) path = api + '&renewal=' + Date.now();
+          if (recovery === 'account') path = api + '&provider=account';
+          else if (recovery === 'renew' || force) path = api + '&renewal=' + Date.now();
           else if (preparedRefresh.current?.signature === signature) path = preparedRefresh.current.address;
           if (controller.signal.aborted) return;
           if (!autoplay) {
@@ -283,7 +287,7 @@ export function PlayerProvider({
           preparedRefresh.current = null;
           const data = await playbackAddress(path, controller.signal, api);
           if (controller.signal.aborted || !wantsPlayback.current) return;
-          sourceRecovery.current = data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
+          sourceRecovery.current = data.fallback === 'account' ? 'account' : data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
           audio.src = data.url;
           loaded.current = signature;
         } catch (err) {
@@ -297,6 +301,11 @@ export function PlayerProvider({
       }
       try {
         setPhase('resolving-track');
+        // Server verification cannot prove this reader can connect to the CDN.
+        // A failed or stalled first frame gets one independent account fallback.
+        if (sourceRecovery.current === 'account') startupTimer.current = setTimeout(() => {
+          if (!controller.signal.aborted && wantsPlayback.current) recoverMedia.current();
+        }, 3000);
         await audio.play();
       } catch (err) {
         if (controller.signal.aborted || !wantsPlayback.current) return;
@@ -348,6 +357,7 @@ export function PlayerProvider({
   function toggle() {
     const audio = audioRef.current;
     if (wantsPlayback.current || (audio && !audio.paused)) {
+      clearTimeout(startupTimer.current);
       wantsPlayback.current = false;
       request.current?.abort();
       audio?.pause();
@@ -445,6 +455,7 @@ export function PlayerProvider({
           }
         }}
         onPlaying={() => {
+          clearTimeout(startupTimer.current);
           if (wantsPlayback.current) {
             setPhase('playing');
             setMessage('');

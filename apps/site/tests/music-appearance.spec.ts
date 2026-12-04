@@ -1,0 +1,74 @@
+import { expect, test } from './browser';
+
+// The old two-choice picker did not exercise distinct renderers or cover-wall pointer gestures.
+test('九种歌词与五种背景即时切换并保存，选择样式不会重新取址或下载音频', async ({page}) => {
+  let sources=0,media=0;
+  page.on('request',r=>{if(r.resourceType()==='media')media++;});
+  await page.route('**/api/music/*',route=>{
+    if(new URL(route.request().url()).searchParams.get('part')==='lyrics')return route.fulfill({json:{original:'[0,12000]<0,3000,0>月光漫过窗台与书页<3000,3000,0>风从遥远的<6000,3000,0>花园里<9000,3000,0>轻轻经过\n[12000,4000]<0,4000,0>下一句',translation:'[00:00.00]Moonlight across the page, the wind from the garden.'}});
+    sources++;return route.fulfill({json:{url:'/studio-audio/study-1.wav'}});
+  });
+  await page.goto('/music');
+  const player=page.getByRole('region',{name:'播放器'}),panel=page.getByRole('region',{name:'同步歌词'});
+  await expect(panel).toContainText('月光漫过窗台与书页');
+  await player.getByRole('button',{name:'播放设置',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'播放设置'});
+  for(const [id,name] of [['classic','流光'],['partita','云阶'],['still','静止'],['tilt','倾诉'],['claddagh','回环'],['cadenza','心象'],['nebbia','雾笺'],['lumiere','绘光'],['monet','莫奈']]) {
+    await settings.getByRole('group',{name:'歌词外观'}).getByRole('button',{name,exact:true}).click();
+    await expect(panel.locator('.lyric-scene')).toHaveAttribute('data-style',id);
+    await expect(panel).toContainText('月光漫过窗台与书页');
+    await expect(panel).toContainText('Moonlight across the page');
+    expect(await panel.locator('.lyric-scene').count()).toBe(1);
+    // Short fixtures missed the word-cloud/tilted layouts clipping long lines and their translation.
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:844});
+      await expect.poll(()=>panel.locator('.lyric-scene').evaluate(el=>{
+        const current=el.querySelector('.scene-current')||el.querySelector('[aria-current]');
+        const box=el.getBoundingClientRect(),r=current!.getBoundingClientRect();
+        return r.top>=box.top-1&&r.bottom<=box.bottom+1;
+      })).toBe(true);
+    }
+  }
+  await settings.getByRole('tab',{name:'背景类型',exact:true}).click();
+  for(const [id,name] of [['common','通用'],['monet','莫奈'],['nomand','漫游'],['latent','隐现'],['sora','空']]){
+    await settings.getByRole('group',{name:'背景类型'}).getByRole('button',{name,exact:true}).click();
+    await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background',id);
+  }
+  expect(sources).toBe(1);expect(media).toBe(0);
+  await expect(panel.locator('.lyric-list')).toHaveCount(0);
+  await page.reload();
+  await expect(player).toHaveAttribute('data-appearance','monet');
+  await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background','sora');
+});
+
+test('封面墙混排横竖方块，二维拖动不误播，切页签保留浏览位置', async ({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  let media=0;
+  page.on('request',r=>{if(r.resourceType()==='media')media++;});
+  await page.route('**/api/music/*',route=>route.fulfill({json:new URL(route.request().url()).searchParams.has('part')?{original:'[00:00.00]歌词'}:{url:'/studio-audio/study-1.wav'}}));
+  await page.goto('/music');
+  await page.getByRole('tab',{name:'歌单',exact:true}).click();
+  const wall=page.getByRole('list',{name:'歌曲卡片'});
+  const box=(await wall.boundingBox())!;
+  expect((await wall.locator('button').first().boundingBox())!.width).toBeLessThan(160);
+  const tiles=await wall.locator('button').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {w:r.width,h:r.height};}));
+  expect(tiles.some(r=>r.w/r.h>1.7)).toBe(true);
+  expect(tiles.some(r=>r.h/r.w>1.7)).toBe(true);
+  expect(tiles.some(r=>r.w>tiles[0].w*1.8 && r.h>tiles[0].h*1.8)).toBe(true);
+  expect(await wall.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await page.mouse.move(box.x+box.width*.45,box.y+box.height*.8);await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.45,box.y+30,{steps:10});await page.mouse.up();
+  await expect.poll(()=>wall.evaluate(el=>el.scrollTop)).toBeGreaterThan(50);
+  expect(media).toBe(0);
+  await page.getByRole('tab',{name:'歌词',exact:true}).click();
+  await page.getByRole('tab',{name:'歌单',exact:true}).click();
+  expect(await wall.evaluate(el=>el.scrollTop)).toBeGreaterThan(50);
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  expect((await wall.locator('button').first().boundingBox())!.width).toBeLessThan(120);
+  const mobile=(await wall.boundingBox())!;
+  await page.mouse.move(mobile.x+mobile.width*.8,mobile.y+45);await page.mouse.down();
+  await page.mouse.move(mobile.x+25,mobile.y+45,{steps:10});await page.mouse.up();
+  await expect.poll(()=>wall.evaluate(el=>el.scrollLeft)).toBeGreaterThan(60);
+  expect(media).toBe(0);
+});

@@ -38,7 +38,8 @@ export function createXinghaiPlayback(load: typeof fetch = fetch, now = Date.now
         if (!response.ok) throw Error('source_auth_unavailable');
         const body = await response.json();
         if (typeof body?.data?.token !== 'string' || !body.data.token) throw Error('source_auth_unavailable');
-        token = { value: body.data.token, until: now() + 5 * 60_000 };
+        // The provider's five-minute session uses a one-minute renewal margin.
+        token = { value: body.data.token, until: now() + 4 * 60_000 };
         return token.value;
       })().finally(() => { tokenRequest = undefined; });
     }
@@ -98,7 +99,7 @@ export function createXinghaiPlayback(load: typeof fetch = fetch, now = Date.now
       throw Error('source_quality_unavailable');
     return { url: url.href, quality: '320 kbps', expiresAt: now() + 120_000 };
   }
-  return async (track: Track, refresh = false) => {
+  async function playback(track: Track, refresh = false) {
     const kept = cache.get(track.id);
     if (!refresh && kept && kept.until > now()) return kept.request;
     const request = resolve(track);
@@ -107,6 +108,7 @@ export function createXinghaiPlayback(load: typeof fetch = fetch, now = Date.now
     cache.set(track.id, entry);
     try { return await request; }
     catch (error) { if (cache.get(track.id) === entry) cache.delete(track.id); throw error; }
-  };
+  }
+  return Object.assign(playback, { hasFreshToken: () => !!token && token.until > now() });
 }
 export const xinghaiPlayback = createXinghaiPlayback();

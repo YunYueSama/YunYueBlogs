@@ -24,7 +24,9 @@ function upstream(rate = 320, size = 6400000) {
 test('concurrent selections share token and verified address, renewal keeps the token', async () => {
   const { calls, load } = upstream(); let now = 1000;
   const resolve = createXinghaiPlayback(load, () => now);
+  assert.equal(resolve.hasFreshToken(), false);
   const [a,b] = await Promise.all([resolve(track), resolve(track)]);
+  assert.equal(resolve.hasFreshToken(), true);
   assert.equal(a.url,b.url); assert.equal(a.quality,'320 kbps');
   assert.deepEqual(calls,{token:1,resolve:1,media:1});
   await resolve({...track,id:'456'});
@@ -32,6 +34,10 @@ test('concurrent selections share token and verified address, renewal keeps the 
   now += 120000;
   await resolve(track);
   assert.deepEqual(calls,{token:1,resolve:3,media:3});
+  now += 120000;
+  assert.equal(resolve.hasFreshToken(), false);
+  await resolve(track);
+  assert.equal(calls.token, 2);
 });
 
 test('actual downgraded MP3 and short preview cannot pass a claimed 320k response', async () => {

@@ -117,3 +117,39 @@ for (const failure of ['error', 'stall'] as const) {
     } finally { release(); }
   });
 }
+
+// A cold CDN may start after backup lookup begins. An unavailable or late
+// account response must never stop a direct stream that can still play.
+for (const backupStatus of [200,502]) {
+  test(`慢直连在账号备用返回 ${backupStatus} 时仍能起播`, async ({page}) => {
+    let accountRequested!: () => void, releaseAudio!: () => void, releaseAccount!: () => void;
+    const accountStarted = new Promise<void>(resolve => { accountRequested = resolve; });
+    const audioGate = new Promise<void>(resolve => { releaseAudio = resolve; });
+    const accountGate = new Promise<void>(resolve => { releaseAccount = resolve; });
+    let backups = 0;
+    await page.route('**/api/music/*', async route => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.has('part')) return route.fulfill({json:{original:'[00:00.00]慢速连接'}});
+      if (query.get('provider') !== 'account')
+        return route.fulfill({json:{url:'/slow-direct.wav',fallback:'account'}});
+      backups++; accountRequested(); await accountGate;
+      return route.fulfill({status:backupStatus,json:backupStatus === 200 ? {url:'/unused-account.wav'} : {error:'备用暂不可用'}});
+    });
+    await page.route('**/slow-direct.wav', async route => {
+      await audioGate;
+      await route.fulfill({path:'public/studio-audio/study-1.wav',contentType:'audio/wav'});
+    });
+    try {
+      await page.goto('/music');
+      await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'播放',exact:true}).click();
+      await accountStarted;
+      if (backupStatus === 502) releaseAccount();
+      releaseAudio();
+      await expect.poll(()=>page.locator('audio').evaluate(a=>(a as HTMLAudioElement).currentTime)).toBeGreaterThan(.1);
+      releaseAccount();
+      await expect.poll(()=>page.locator('audio').evaluate(a=>(a as HTMLAudioElement).currentTime)).toBeGreaterThan(.5);
+      expect(await page.locator('audio').evaluate(a=>new URL((a as HTMLAudioElement).currentSrc).pathname)).toBe('/slow-direct.wav');
+      expect(backups).toBe(1);
+    } finally { releaseAccount(); releaseAudio(); }
+  });
+}

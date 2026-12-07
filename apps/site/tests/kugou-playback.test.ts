@@ -49,4 +49,12 @@ test('默认酷狗极高只签发完整同录音，拒绝试听、低档、截�
   assert.equal(JSON.parse(Buffer.from(new URL(main!.url).searchParams.get('ticket')!, 'base64url').toString()).offset,295888);
   body = { ...good, fileSize: 1200000 };
   await assert.rejects(kugouPlayback('1809646618', true), /完整极高音质/);
+  // The previous fixture only returned one address. A failed TLS connection
+  // to the preferred CDN used to discard a valid same-recording backup as well.
+  body = { ...good, url: ['https://fsandroid.tx.kugou.com/test.mp3'], backupUrl: good.url };
+  const head = t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('network'); });
+  assert.equal(new URL((await kugouPlayback('1809646618', true))!.url).origin, 'https://audio.yunyuesama.cn');
+  head.mock.restore();
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, {status:403}));
+  await assert.rejects(kugouPlayback('1809646618', true), /完整极高音质/);
 });

@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 import { emptyLyrics, type PublicTrack, type Quality, type LyricSet } from './music-types';
-import { addressPath, playbackAddress, prepareOnEntry, preparePlayback } from './prepare-playback';
+import { addressPath, playbackAddress, prepareOnEntry, preparePlayback, type Address } from './prepare-playback';
 import { coverImage } from './track-art';
 
 type PlayMode = 'loop' | 'single' | 'shuffle';
@@ -85,6 +85,8 @@ export function PlayerProvider({
   const wantsPlayback = useRef(false);
   const sourceRecovery = useRef<'renew' | 'fallback' | 'account' | null>(null);
   const startupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const recoverAccount = useRef<((failed: boolean) => void) | null>(null);
+  const heardPlayback = useRef(false);
   const compatibleTrack = useRef('');
   const preparedRefresh = useRef<{signature:string;address:string} | null>(null);
   const recoverMedia = useRef<() => boolean>(()=>false);
@@ -232,11 +234,13 @@ export function PlayerProvider({
   }, [id, lyricsVisible || phase === 'playing', lyricVersion]);
 
   const start = useCallback(
-    async (target?: string, force = false, recovery?: 'renew' | 'fallback' | 'account', autoplay = true) => {
+    async (target?: string, force = false, recovery?: 'renew' | 'fallback' | 'account', autoplay = true, resolved?: Address) => {
       const audio = audioRef.current;
       const item = tracks.find((t) => t.id === (target || selected.current));
       if (!audio || !item) return;
       clearTimeout(startupTimer.current);
+      recoverAccount.current = null;
+      heardPlayback.current = false;
       clearTimeout(hoverTimer.current);
       const changed = selected.current !== item.id;
       request.current?.abort();
@@ -285,7 +289,7 @@ export function PlayerProvider({
             return;
           }
           preparedRefresh.current = null;
-          const data = await playbackAddress(path, controller.signal, api);
+          const data = resolved ?? await playbackAddress(path, controller.signal, api);
           if (controller.signal.aborted || !wantsPlayback.current) return;
           sourceRecovery.current = data.fallback === 'account' ? 'account' : data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
           audio.src = data.url;
@@ -301,11 +305,49 @@ export function PlayerProvider({
       }
       try {
         setPhase('resolving-track');
-        // Server verification cannot prove this reader can connect to the CDN.
-        // A failed or stalled first frame gets one independent account fallback.
-        if (sourceRecovery.current === 'account') startupTimer.current = setTimeout(() => {
-          if (!controller.signal.aborted && wantsPlayback.current) recoverMedia.current();
-        }, 3000);
+        if (sourceRecovery.current === 'account') {
+          // Keep buffering the direct source while obtaining backup metadata. A late
+          // response must not interrupt playback, a newer selection, or a user pause.
+          let backup: Promise<Address> | undefined;
+          let handling = false;
+          let mediaFailed = false;
+          const recover = async (failed: boolean) => {
+            mediaFailed ||= failed;
+            if (handling || controller.signal.aborted || !wantsPlayback.current) return;
+            handling = true;
+            if (failed && heardPlayback.current) backup = undefined;
+            backup ??= playbackAddress(addressPath(item.id, intended) + '&provider=account',
+              AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
+            try {
+              const account = await backup;
+              if (controller.signal.aborted || !wantsPlayback.current) return;
+              if (!mediaFailed && heardPlayback.current) { backup = undefined; return; }
+              if (audio.currentTime) resumeAt.current = audio.currentTime;
+              void start(item.id, true, 'account', true, account);
+            } catch (error) {
+              if (controller.signal.aborted || !wantsPlayback.current) return;
+              if (!mediaFailed) {
+                // Backup can fail before the direct connection finishes its handshake.
+                // Give that connection time to play, but keep a bounded exit for a dead CDN.
+                clearTimeout(startupTimer.current);
+                if (!heardPlayback.current)
+                  startupTimer.current = setTimeout(() => recover(true), 6000);
+                else backup = undefined;
+                return;
+              }
+              clearTimeout(startupTimer.current);
+              wantsPlayback.current = false;
+              audio.pause();
+              loaded.current = '';
+              setPhase('error');
+              setMessage(error instanceof Error ? error.message : '备用音源暂时无法连接，请重试。');
+            } finally {
+              handling = false;
+            }
+          };
+          recoverAccount.current = recover;
+          startupTimer.current = setTimeout(() => recover(false), 1200);
+        }
         await audio.play();
       } catch (err) {
         if (controller.signal.aborted || !wantsPlayback.current) return;
@@ -333,6 +375,10 @@ export function PlayerProvider({
     }
     const recovery = sourceRecovery.current;
     if (!recovery) return false;
+    if (recovery === 'account' && recoverAccount.current) {
+      recoverAccount.current(true);
+      return true;
+    }
     sourceRecovery.current = null;
     if (audio?.currentTime) resumeAt.current = audio.currentTime;
     void start(selected.current, true, recovery);
@@ -456,6 +502,7 @@ export function PlayerProvider({
         }}
         onPlaying={() => {
           clearTimeout(startupTimer.current);
+          heardPlayback.current = true;
           if (wantsPlayback.current) {
             setPhase('playing');
             setMessage('');

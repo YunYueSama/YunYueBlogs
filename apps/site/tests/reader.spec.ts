@@ -109,7 +109,7 @@ test('读者路由、正文搜索和公开数据保留原有内容', async ({ re
 });
 
 test('书架直连封面失败后恢复首屏和滚动图片，成功的直连不走代理', async ({ page }) => {
-  const ok = '517057_257ad.jpg';
+  const ok = '184840_1kbri.jpg';
   const localCover = await page.request.get('/brand/studio-cover.webp');
   const image = { contentType: 'image/webp', body: await localCover.body() };
   const proxies: string[] = [];
@@ -121,12 +121,30 @@ test('书架直连封面失败后恢复首屏和滚动图片，成功的直连�
   });
   await page.goto('/bangumi');
   const covers = page.locator('.shelf-cover');
-  for (const index of [0, 2, 12]) {
+  await expect.poll(() => covers.first().locator('img').evaluate(img =>
+    img instanceof HTMLImageElement && img.currentSrc.includes('/shelf/') && img.naturalWidth === 320
+  )).toBe(true);
+  for (const index of [7, 12]) {
     await covers.nth(index).scrollIntoViewIfNeeded();
     await expect.poll(() => covers.nth(index).locator('img').first().evaluate(
       img => img instanceof HTMLImageElement && img.currentSrc.includes('/api/bangumi/cover?') && img.naturalWidth > 1
     )).toBe(true);
   }
+  const direct = covers.locator('img[src$="' + ok + '"]').first();
+  await expect.poll(() => direct.evaluate(img => img instanceof HTMLImageElement && img.naturalWidth > 1)).toBe(true);
   expect(proxies.some(path => path.endsWith(ok))).toBe(false);
   expect(new Set(proxies).size).toBe(proxies.length);
+});
+
+
+test('书架首页缓存保留搜索和分页入口', async ({ page }) => {
+  await page.goto('/bangumi');
+  const cards = page.locator('.shelf-grid article');
+  const title = await cards.first().locator('h2').innerText();
+  await page.getByRole('link', {name:'下一页'}).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(cards.first().locator('h2')).not.toHaveText(title);
+  await page.getByRole('searchbox').fill(title);
+  await page.getByRole('button', {name:'搜索', exact:true}).click();
+  await expect(cards.first().locator('h2')).toHaveText(title);
 });

@@ -23,6 +23,7 @@ async function copy(root, file) {
 const runtime = gitFiles(appRoot, [
   '--cached', '--others', '--exclude-standard', '--',
   ':(glob)src/**/*.ts', ':(glob)src/**/*.tsx', ':(glob)src/**/*.css',
+  'src/lib/shelf-covers.json', 'public/shelf/*.webp',
   'public/type/*.woff2', 'public/type/OFL.txt',
   'prisma/migrations/*.toml', 'prisma/migrations/*/migration.sql',
   'prisma/postgres/migrations/*.toml', 'prisma/postgres/migrations/*/migration.sql',

@@ -42,6 +42,7 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
         const subtitle = panel.locator('.scene-translation');
         await expect(subtitle).toHaveCSS('text-align','center');
         await expect.poll(() => subtitle.evaluate(el => {
+          if (!(el instanceof HTMLElement)) return false;
           const words = el.previousElementSibling as HTMLElement | null;
           if (!words?.matches('.scene-words') || !el.parentElement?.matches('.scene-fit')) return false;
           const gap = el.offsetTop - words.offsetTop - words.offsetHeight;

@@ -57,9 +57,24 @@ const bridge = (() => {
   };
   return {
     platforms:()=>Object.entries(manifest||{}).filter(([,v])=>v.actions?.includes('musicUrl') && v.qualitys?.includes('320k')).map(([k])=>k),
+    canSearch:platform=>manifest?.[platform]?.actions?.includes("search") === true,
     ready:()=>typeof handler==='function',
     allowRequests:()=>{ active=true; },
-    start:input=>{ active=true; Promise.resolve().then(()=>handler(input)).then(v=>{result=v},()=>{failed=true}); },
+    start:input=>{ active=true; Promise.resolve().then(()=>handler(input)).then(v=>{
+      if(input.action !== 'search'){result=v;return;}
+      const list=Array.isArray(v) ? v : v?.list;
+      if(!Array.isArray(list)){failed=true;return;}
+      result=JSON.stringify(list.slice(0,15).map(row=>{
+        const out={};
+        for(const key of ['id','songmid','hash','name','singer','albumName','duration','interval','pic','albumId']){
+          const val=row?.[key];
+          if(typeof val==='string' || typeof val==='number')out[key]=String(val).slice(0,key==='pic'?2000:256);
+        }
+        const high=row?._types?.['320k']?.hash;
+        if(typeof high==='string')out.highHash=high.slice(0,64);
+        return out;
+      }));
+    }).catch(()=>{failed=true}); },
     state:()=>({result:typeof result==='string'?result:null,failed:failed || (result!==undefined && typeof result!=='string'),queue:queue.splice(0), timer:timers.size?Math.min(...Array.from(timers.values(),v=>v[0])):null}),
     tick:()=>{for(const [id,[when,fn]] of timers)if(when<=Date.now()){timers.delete(id);fn();}},
     deliver:(id,err,res)=>{const cb=callbacks.get(id);callbacks.delete(id);if(cb)cb(err?Error('source request failed'):null,res,res?.body);}

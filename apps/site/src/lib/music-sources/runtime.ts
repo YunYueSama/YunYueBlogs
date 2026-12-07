@@ -5,7 +5,7 @@ import { lxBridge } from './lx-bridge';
 import { sourceRequest, type SourceRequest } from './network';
 
 const engine = newQuickJSWASMModuleFromVariant(variant);
-type Run = { input: object; hosts: string[] };
+type Run = { input: { action?:string; [key:string]:unknown }; hosts: string[] };
 type Pending = { id: number; url: string; options?: SourceRequest };
 type GuestState = { result: string | null; failed: boolean; queue: Pending[]; timer: number | null };
 
@@ -66,6 +66,13 @@ export async function runLx(code: string, run?: Run) {
       .slice(0, 32);
     if (!platforms.some((p) => p === 'wy' || p === 'kg')) throw Error('platform');
     if (!run) return { platforms, url: '' };
+    const search = run.input.action === 'search';
+    if (search) {
+      const platform = platforms.find(p => (p==='kg' || p==='wy') &&
+        evaluate('String(bridge.canSearch('+JSON.stringify(p)+'))',true)==='true');
+      if (!platform) return {platforms,url:'',searchUnsupported:true};
+      run = {...run,input:{...run.input,source:platform}};
+    }
     evaluate('bridge.start(' + JSON.stringify(run.input) + ')');
     const work = new Map<number, Promise<{ id: number; response: object | null }>>();
     let requests = 0;
@@ -101,6 +108,7 @@ export async function runLx(code: string, run?: Run) {
       const raw = evaluate('JSON.stringify(bridge.state())', true);
       if (raw.length > 65536) throw Error('result size');
       const state: GuestState = JSON.parse(raw);
+      if (search && state.result) return {platforms,url:'',list:JSON.parse(state.result) as Record<string,string>[],platform:String(run.input.source)};
       if (state.result && state.result.length < 8192) return { platforms, url: state.result };
       if (state.failed) throw Error(missingHost ? 'unlisted ' + missingHost : 'source');
       for (const job of state.queue) {

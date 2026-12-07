@@ -1,4 +1,7 @@
 'use client';
+import { previewCatalogTrack } from '@/actions/music-catalog';
+import type { CatalogSource } from '@/lib/music-sources/catalog';
+
 import { useActionState, useState } from 'react';
 import { ThemeSelect } from '../ThemeSelect';
 import { tryMusicSource } from '@/actions/music-sources';
@@ -93,6 +96,33 @@ export function SourceTrial({ id, tracks }: { id: string; tracks: Option[] }) {
       {state.message && <p role="status">{state.message}</p>}
       {state.url && (
         <audio key={state.url} controls preload="none" src={state.url} aria-label="后台试播" />
+      )}
+    </form>
+  );
+}
+export function CatalogTrial({
+  source,
+  query,
+  id,
+  native,
+}: {
+  source: CatalogSource;
+  query: string;
+  id: string;
+  native: boolean;
+}) {
+  const [state, action, pending] = useActionState(
+    previewCatalogTrack.bind(null, source, query, id, native),
+    { message: '', url: '' },
+  );
+  return (
+    <form action={action} className="studio-stack">
+      <button disabled={pending} className="studio-secondary">
+        {pending ? '正在取址…' : '试听'}
+      </button>
+      {state.message && <small role="status">{state.message}</small>}
+      {state.url && (
+        <audio key={state.url} controls preload="none" src={state.url} aria-label="曲目试听" />
       )}
     </form>
   );

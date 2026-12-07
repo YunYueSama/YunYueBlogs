@@ -1,46 +1,73 @@
 'use server';
+import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { searchCatalog, type CatalogChannel } from '@/lib/music-sources/catalog';
+import { searchCatalog, validCatalogSource, type CatalogSource } from '@/lib/music-sources/catalog';
+import { catalogRecording, selectedPlayback } from '@/lib/music-sources/catalog-playback';
 import type { ActionState } from '@/components/admin/fields';
 
-export async function addCatalogTrack(
-  channel: CatalogChannel,
+async function findSong(source: CatalogSource, query: string, id: string, native: boolean) {
+  if (!validCatalogSource(source) || !query || query.length > 100) return;
+  const result = await searchCatalog(source, query, !native).catch(() => null);
+  return result?.songs.find((row) => row.id === id && Boolean(row.native) === native);
+}
+
+export async function previewCatalogTrack(
+  source: CatalogSource,
   query: string,
   id: string,
+  native: boolean,
+) {
+  await requireAdmin();
+  const song = await findSong(source, query, id, native);
+  if (!song) return { message: '结果已变化，请重新搜索。', url: '' };
+  try {
+    const result = await selectedPlayback(source, catalogRecording(source, song));
+    return { message: '已取得完整极高音质版本。', url: result.address.url };
+  } catch {
+    return { message: '此音源暂时无法试听这首歌，可换一首或切换音源。', url: '' };
+  }
+}
+
+export async function addCatalogTrack(
+  source: CatalogSource,
+  query: string,
+  id: string,
+  native: boolean,
   _prior: ActionState,
 ) {
   await requireAdmin();
-  if (!['netease', 'kugou'].includes(channel) || !query || query.length > 100)
-    return { ok: false, message: '请重新选择渠道并搜索。' };
-  const results = await searchCatalog(channel, query).catch(() => null);
-  const song = results?.find((row) => row.id === id);
+  const song = await findSong(source, query, id, native);
   if (!song) return { ok: false, message: '当前结果已变化，请重新搜索后再加入。' };
+  const data = catalogRecording(source, song);
   const existing = await prisma.track.findFirst({
-    where: { sourcePlatform: channel, sourceId: id },
-    select: { id: true },
+    where: { sourcePlatform: data.sourcePlatform, sourceId: id },
+    select: { id: true, audioUrl: true },
   });
-  if (existing) return { ok: true, message: '这首歌已在歌单中。' };
-  const { title, artist, album, coverUrl, ...recording } = song;
-  // Concurrent submissions use the same primary key. A retry preserves later playlist edits.
-  await prisma.track.upsert({
-    where: { id: channel + ':' + id },
-    update: {},
-    create: {
-      id: channel + ':' + id,
-      title,
-      artist,
-      album,
-      coverUrl,
-      sourcePlatform: channel,
-      sourceId: id,
-      catalogRecording: JSON.stringify({ ...recording, channel }),
-      quality: 'high',
-    },
-  });
+  if (existing?.audioUrl) return { ok: false, message: '此曲目使用自有音频，可在歌单中编辑。' };
+  const key =
+    existing?.id ||
+    (native
+      ? 'lx:' +
+        createHash('sha256')
+          .update(source + '|' + id)
+          .digest('hex')
+      : 'kugou:' + id);
+  // Retain the editor's title, lyrics, order and visibility when changing a recording's source.
+  if (existing)
+    await prisma.track.update({ where: { id: key }, data: { catalogRecording: data.catalogRecording } });
+  else {
+    const { _max } = await prisma.track.aggregate({ _max: { order: true } });
+    await prisma.track.upsert({
+      where: { id: key },
+      update: { catalogRecording: data.catalogRecording },
+      create: { id: key, ...data, quality: 'high', order: Math.min(999999, (_max.order ?? -1) + 1) },
+    });
+  }
   revalidatePath('/admin/music');
   revalidatePath('/(public)', 'layout');
   revalidatePath('/api/public-data');
-  return { ok: true, message: '已加入歌单。' };
+  revalidatePath('/api/music/' + encodeURIComponent(key));
+  return { ok: true, message: existing ? '已更新此曲目的播放音源。' : '已加入歌单。' };
 }

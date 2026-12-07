@@ -2,7 +2,14 @@ import { createRequire } from 'node:module';
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 
-export type CatalogChannel = 'netease' | 'kugou';
+export type CatalogSource = 'xinghai' | 'kugou' | `file:${string}`;
+export function validCatalogSource(source: unknown): source is CatalogSource {
+  return (
+    source === 'xinghai' ||
+    source === 'kugou' ||
+    (typeof source === 'string' && /^file:[a-f0-9]{64}$/.test(source))
+  );
+}
 export type CatalogTrack = {
   id: string;
   title: string;
@@ -10,28 +17,13 @@ export type CatalogTrack = {
   album: string;
   coverUrl: string;
   durationMs: number;
+  native?: { platform: string; musicInfo: Record<string, string> };
   highHash?: string;
   albumId?: string;
   albumAudioId?: string;
 };
 
 const requireSdk = createRequire(import.meta.url);
-const netease = z.object({
-  code: z.literal(200),
-  result: z.object({
-    songs: z
-      .array(
-        z.object({
-          id: z.number(),
-          name: z.string(),
-          dt: z.number(),
-          ar: z.array(z.object({ name: z.string() })),
-          al: z.object({ name: z.string(), picUrl: z.string().optional() }),
-        }),
-      )
-      .optional(),
-  }),
-});
 const kugou = z.object({
   status: z.literal(1),
   data: z.object({
@@ -56,25 +48,7 @@ function cover(value: string | undefined, cdn: string) {
   if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.endsWith(cdn)) return '';
   return value.replace(/^http:/, 'https:').replace('{size}', '400');
 }
-export async function readCatalog(channel: CatalogChannel, query: string): Promise<CatalogTrack[]> {
-  if (!query.trim() || query.length > 100) throw Error('query');
-  if (channel === 'netease') {
-    const url = new URL('https://music.163.com/api/cloudsearch/pc');
-    url.search = new URLSearchParams({ s: query, type: '1', limit: '15' }).toString();
-    const response = await fetch(url, { signal: AbortSignal.timeout(6000), cache: 'no-store' });
-    if (!response.ok) throw Error('catalog');
-    return (netease.parse(await response.json()).result.songs || [])
-      .filter((song) => song.dt > 0)
-      .map((song) => ({
-        id: String(song.id),
-        title: song.name,
-        artist: song.ar.map((a) => a.name).join('、'),
-        album: song.al.name,
-        coverUrl: cover(song.al.picUrl, '.music.126.net'),
-        durationMs: song.dt,
-      }));
-  }
-  if (channel !== 'kugou') throw Error('channel');
+async function readKugou(query: string): Promise<CatalogTrack[]> {
   requireSdk('axios').defaults.timeout ||= 6000;
   const search = requireSdk('kugoumusicapi/module/search.js');
   const { createRequest } = requireSdk('kugoumusicapi/util/request.js');
@@ -94,6 +68,61 @@ export async function readCatalog(channel: CatalogChannel, query: string): Promi
       highHash: song.HQFileHash.toUpperCase(),
     }));
 }
-export const searchCatalog = unstable_cache(readCatalog, ['admin-catalog-search-v1'], {
-  revalidate: 300,
-});
+const kugouCatalog = unstable_cache(readKugou, ['kugou-studio-catalog-v2'], { revalidate: 300 });
+const nativeCatalog = unstable_cache(
+  async (id: string, query: string) => {
+    const { prisma } = await import('../prisma');
+    const file = await prisma.musicSourceFile.findUnique({ where: { id } });
+    if (!file) throw Error('removed');
+    const { runLx } = await import('./runtime');
+    const result = await runLx(file.code, {
+      hosts: file.hosts.split(','),
+      input: { action: 'search', info: { text: query, page: 1, limit: 15 } },
+    });
+    if (result.searchUnsupported) return null;
+    const songs = new Map<string, CatalogTrack>();
+    for (const item of result.list || []) {
+      const id = item.songmid || item.id || item.hash;
+      if (!id || !item.name || id.length > 150 || songs.has(id)) continue;
+      const time = item.duration || item.interval || '';
+      const seconds = /^\d+:\d{2}$/.test(time)
+        ? time.split(':').reduce((n, v) => n * 60 + Number(v), 0)
+        : Number(time);
+      const durationMs = seconds > 86400 ? seconds : seconds * 1000;
+      songs.set(id, {
+        id,
+        title: item.name,
+        artist: item.singer || '',
+        album: item.albumName || '',
+        durationMs: Number.isFinite(durationMs) ? durationMs : 0,
+        coverUrl: item.pic?.startsWith('https://') ? item.pic : '',
+        native: { platform: result.platform!, musicInfo: item },
+      });
+    }
+    return [...songs.values()];
+  },
+  ['lx-studio-catalog-v1'],
+  { revalidate: 300, tags: ['music-source-policy'] },
+);
+export async function searchCatalog(source: CatalogSource, query: string, useKugouCatalog = false) {
+  if (!validCatalogSource(source) || !query.trim() || query.length > 100) throw Error('query');
+  let notice = '';
+  if (source.startsWith('file:')) {
+    const { prisma } = await import('../prisma');
+    const id = source.slice(5);
+    const file = await prisma.musicSourceFile.findUnique({ where: { id }, select: { platforms: true } });
+    if (!file) throw Error('removed');
+    if (!useKugouCatalog)
+      try {
+        const songs = await nativeCatalog(id, query);
+        if (songs !== null) return { songs, notice: '来自所选音源的曲库' };
+      } catch {
+        notice = '所选音源暂时无法搜索，以下曲目来自酷狗曲库。试听使用所选音源。';
+      }
+    if (!file.platforms.split(',').includes('kg')) throw Error('channel');
+  }
+  return {
+    songs: await kugouCatalog(query),
+    notice: notice || (source === 'kugou' ? '来自酷狗曲库' : '来自酷狗曲库，试听使用所选音源。'),
+  };
+}

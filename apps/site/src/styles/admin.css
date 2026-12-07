@@ -741,3 +741,8 @@
 .catalog-results li { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 4px; border-bottom:1px solid var(--glass-line); }
 .catalog-results small { display:block; margin-top:3px; }
 .catalog-results button { white-space:nowrap; }
+
+.studio-record .studio-record { margin:12px 0 0; border-radius:10px; background:var(--glass-paper); box-shadow:none; }
+.catalog-actions { display:flex; flex-wrap:wrap; align-items:start; justify-content:flex-end; gap:8px; }
+.catalog-actions audio { width:min(220px,100%); }
+@media(max-width:600px) { .catalog-results li { flex-wrap:wrap; } .catalog-actions { justify-content:flex-start; } }

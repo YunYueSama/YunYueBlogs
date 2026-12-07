@@ -71,6 +71,27 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     );
   if (lyricsOnly && (lyrics.original || lyrics.translation || lyrics.romaji || !track.sourceId))
     return lyricResponse(lyrics);
+  const chosen = recordingFor(track)?.provider;
+  if (chosen && !lyricsOnly) {
+    const started = performance.now();
+    const {selectedPlayback} = await import('@/lib/music-sources/catalog-playback');
+    const backup=chosen!=='kugou' && Boolean(recordingFor(track)?.kugou && process.env.KUGOU_MUSIC_COOKIE_JSON) &&
+      (settings?.musicProvider==='deployment' || settings?.musicAccountFallback===true);
+    const requestedBackup=query.get('provider')==='account';
+    if(requestedBackup && !backup && chosen!=='kugou')return message('当前音源已关闭账号备用。',409);
+    try {
+      const result=await selectedPlayback(requestedBackup?'kugou':chosen,track,Boolean(renewal));
+      return addressResponse(result.address,result.provider,started,false,backup && !requestedBackup);
+    } catch(error) {
+      const removed=error instanceof Error && error.message==='removed';
+      if(backup && !requestedBackup && !removed){
+        const alternative=await selectedPlayback('kugou',track,Boolean(renewal)).catch(()=>null);
+        if(alternative)return addressResponse(alternative.address,'kugou',started,true);
+      }
+      return message(removed?'这首歌的音源已移除，请站长重新选择音源。':'所选音源暂时无法播放这首歌的完整极高音质版本。',removed?410:502);
+    }
+  }
+  if(lyricsOnly && track.sourcePlatform?.startsWith('file:'))return lyricResponse(lyrics);
   // These fixed catalogue recordings are instrumentals; custom lyrics above take precedence.
   if (lyricsOnly && track.sourcePlatform === 'netease' && kugouRecordings[track.sourceId || '']?.instrumental)
     return lyricResponse({ ...lyrics, original: '[00:00.00]纯音乐' });

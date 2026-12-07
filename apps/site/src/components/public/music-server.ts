@@ -1,3 +1,4 @@
+import {recordingFor} from '@/lib/music-sources/recording';
 import 'server-only';
 import { prisma } from '@/lib/prisma';
 import { isQuality, type PublicTrack } from './music-types';
@@ -19,6 +20,7 @@ export async function getPublicTracks(): Promise<PublicTrack[]> {
         audioUrl: true,
         sourcePlatform: true,
         sourceId: true,
+        catalogRecording: true,
       },
     }),
     getPublicSettings().then((settings) =>
@@ -28,7 +30,7 @@ export async function getPublicTracks(): Promise<PublicTrack[]> {
   return rows.map((row) => {
     const key =
       row.sourcePlatform && row.sourceId ? row.sourcePlatform + ':' + row.sourceId : undefined;
-    const original = !row.audioUrl && catalog && catalog.tracks.find((t) => t.key === key);
+    const original = !recordingFor(row)?.provider && !row.audioUrl && catalog && catalog.tracks.find((t) => t.key === key);
     return {
       id: row.id,
       title: row.title,
@@ -37,7 +39,7 @@ export async function getPublicTracks(): Promise<PublicTrack[]> {
       coverUrl: row.coverUrl || '',
       quality: isQuality(row.quality) ? row.quality : 'high',
       adjustable: !row.audioUrl && !!row.sourcePlatform && !!row.sourceId,
-      legacyKey: key,
+      legacyKey: row.sourcePlatform?.startsWith('file:') ? undefined : key,
       ...(original &&
         catalog && {
           originalPlayback: originalPlayUrl(catalog, original.key),

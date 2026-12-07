@@ -11,11 +11,11 @@ const inFlight = new Map<string, Promise<Address>>();
 
 async function resolve(file: FileSource, track: Track): Promise<Address> {
   const recording = recordingFor(track);
-  if (!recording) throw Error('recording');
+  if (!recording?.durationMs) throw Error('recording');
   const platforms = file.platforms.split(',');
-  const source = track.sourcePlatform==='netease' && platforms.includes('wy') ? 'wy' : 'kg';
+  const source = recording.native?.platform || (track.sourcePlatform==='netease' && platforms.includes('wy') ? 'wy' : 'kg');
   const kg = recording.kugou;
-  if (!platforms.includes(source) || (source==='kg' && !kg)) throw Error('channel');
+  if (!platforms.includes(source) || (source==='kg' && !kg && !recording.native)) throw Error('channel');
   const musicInfo = {
     id: track.sourceId,
     songmid: track.sourceId,
@@ -23,6 +23,8 @@ async function resolve(file: FileSource, track: Track): Promise<Address> {
     singer: track.artist,
     albumName: track.album,
     interval: Math.round(recording.durationMs / 1000),
+    ...recording.native?.musicInfo,
+    ...(recording.native?.musicInfo.highHash && {_types:{'320k':{hash:recording.native.musicInfo.highHash}}}),
     ...(source === 'kg' && kg && {
       hash: kg.hash,
       songmid: kg.hash,

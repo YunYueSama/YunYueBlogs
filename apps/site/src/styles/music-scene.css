@@ -48,18 +48,40 @@
 
 /* Five selected-only backgrounds, all sized to the existing stage. */
 .music-backdrop { position:absolute; z-index:-2; inset:0; overflow:clip; pointer-events:none; contain:strict; }
-.music-backdrop > img { position:absolute; width:100%; height:100%; object-fit:cover; filter:blur(24px); opacity:.28; }
+.music-backdrop {
+  --cover-blur: 12px;
+  --cover-opacity: .38;
+  --cover-saturation: .88;
+  --reading-wash: 64%;
+  --edge-wash: 22%;
+}
+.music-backdrop > img {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  transform:scale(1.1); opacity:var(--cover-opacity);
+  filter:blur(var(--cover-blur)) saturate(var(--cover-saturation));
+}
 .backdrop-field,.backdrop-texture,.backdrop-wash { position:absolute; inset:0; }
-.backdrop-wash { background:var(--glass-panel); opacity:.55; }
+.backdrop-wash {
+  background:linear-gradient(105deg,
+    color-mix(in srgb,var(--bg-base) var(--reading-wash),transparent) 6%,
+    color-mix(in srgb,var(--bg-base) var(--edge-wash),transparent) 86%);
+}
+@media(max-width:899px) {
+  .backdrop-wash { background:linear-gradient(180deg,
+    color-mix(in srgb,var(--bg-base) var(--edge-wash),transparent),
+    color-mix(in srgb,var(--bg-base) var(--reading-wash),transparent) 55%); }
+}
 [data-background='latent'] .backdrop-field { background:radial-gradient(ellipse at 25% 25%,var(--accent-soft),transparent 65%),radial-gradient(ellipse at 80% 80%,var(--accent),transparent 65%); opacity:.22; animation:mesh-drift 24s ease-in-out infinite alternate; }
-[data-background='monet'] > img { filter:blur(36px) saturate(.65); opacity:.4; }
+[data-background='monet'] { --cover-blur:24px; --cover-opacity:.54; --cover-saturation:.82; --reading-wash:68%; --edge-wash:14%; }
 [data-background='monet'] .backdrop-field { background:radial-gradient(ellipse at 70% 30%,var(--glass-control),transparent 65%); opacity:.6; }
-[data-background='nomand'] > img { filter:blur(10px); opacity:.25; }
-[data-background='nomand'] .backdrop-texture { background:repeating-linear-gradient(90deg,transparent 0 20px,rgb(255 255 255 / 9%) 22px,rgb(0 0 0 / 5%) 26px,transparent 28px); }
-[data-background='common'] .backdrop-field { background:var(--glass-panel); }
+[data-background='nomand'] { --cover-blur:5px; --cover-opacity:.46; --reading-wash:76%; --edge-wash:19%; }
+[data-background='nomand'] .backdrop-texture { background:repeating-linear-gradient(90deg,transparent 0 19px,var(--glass-line) 21px,var(--glass-rim) 22px,transparent 26px); opacity:.48; }
+[data-background='common'] { --reading-wash:26%; --edge-wash:8%; }
+[data-background='common'] .backdrop-field { background:linear-gradient(125deg,var(--glass-panel),transparent 72%); }
 [data-background='common'] .backdrop-field::before,[data-background='common'] .backdrop-field::after { content:'';position:absolute;width:26%;aspect-ratio:1;background:var(--accent-soft);opacity:.35; }
 [data-background='common'] .backdrop-field::before{left:9%;top:25%;clip-path:polygon(50% 0,100% 100%,0 100%);transform:rotate(-15deg);}
 [data-background='common'] .backdrop-field::after{right:12%;top:15%;border-radius:50%;width:17%;}
+[data-background='sora'] { --reading-wash:46%; --edge-wash:8%; background:radial-gradient(ellipse at 85% 5%,var(--scene-east),transparent 65%); }
 [data-background='sora'] .backdrop-field { background:radial-gradient(circle at 12% 24%,var(--accent) 1px,transparent 2px),radial-gradient(circle at 74% 31%,var(--music-muted) 1px,transparent 2px),radial-gradient(circle at 53% 72%,var(--music-muted) 1px,transparent 2px); background-size:137px 147px,211px 193px,257px 231px; opacity:.45; animation:star-drift 35s linear infinite alternate; }
 @keyframes mesh-drift {to {transform:translate(12px,-10px) scale(1.04);opacity:.3;}}
 @keyframes star-drift {to {transform:translateY(15px);opacity:.25;}}

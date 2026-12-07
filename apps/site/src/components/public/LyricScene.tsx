@@ -1,5 +1,5 @@
 'use client';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { compileLyricCharacters, type LyricLine } from './lyrics';
 import type { LyricStyle } from './music-appearance';
 
@@ -29,9 +29,10 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
     const chars = [...el.querySelectorAll<HTMLElement>('[data-character]')];
     const words = [...el.querySelectorAll<HTMLElement>('[data-word]')];
     const lastPaint = new Float64Array(chars.length).fill(-1);
+    const lastEnter = new Float64Array(words.length).fill(-1);
+    const lastLight = new Float64Array(words.length).fill(-1);
     let frame = 0, width = el.clientWidth, height = el.clientHeight, lastFrame = -Infinity;
-    const resize = new ResizeObserver(([entry]) => { width = entry.contentRect.width; height = entry.contentRect.height; });
-    if (style === 'claddagh') resize.observe(el);
+    let advance = style === 'claddagh' ? parseFloat(getComputedStyle(el).fontSize) * 1.06 : 0;
     const paint = (stamp: number) => {
       if (stamp - lastFrame >= 1000 / 60 - 1) {
         lastFrame = stamp;
@@ -49,12 +50,19 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
         words.forEach((word,i) => {
           const mark = prepared.words[i];
           const enter = motion ? 1 - Math.pow(1 - clamp((time - mark.start + .16) / .5), 3) : 1;
-          word.style.setProperty('--word-enter', enter.toFixed(3));
-          word.style.setProperty('--word-light', time >= mark.start && time <= mark.end ? '1' : time > mark.end ? '.72' : '.42');
+          const light = time < mark.start ? .74 : time <= mark.end ? 1 : .92;
+          if (lastEnter[i] !== enter) {
+            word.style.setProperty('--word-enter', enter.toFixed(3));
+            lastEnter[i] = enter;
+          }
+          if (lastLight[i] !== light) {
+            word.style.setProperty('--word-light', String(light));
+            lastLight[i] = light;
+          }
         });
-        if (style === 'claddagh') {
-          const radius = Math.max(90, width * .43), step = Math.min(.34, 34 / radius);
-          const focus = motion ? sung : Math.min(prepared.characters.length / 2, 6);
+        if (style === 'claddagh' && motion) {
+          const radius = Math.max(1, width * .43), step = Math.min(.45, advance / radius);
+          const focus = Math.min(sung, chars.length - 1);
           chars.forEach((node,i) => {
             const angle = (i - focus) * step;
             const front = Math.cos(angle), x = Math.sin(angle) * radius;
@@ -66,6 +74,13 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
       }
       if (moving) frame = requestAnimationFrame(paint);
     };
+    const resize = new ResizeObserver(([entry]) => {
+      width = entry.contentRect.width;
+      height = entry.contentRect.height;
+      advance = parseFloat(getComputedStyle(el).fontSize) * 1.06;
+      if (!moving) { lastFrame = -Infinity; paint(performance.now()); }
+    });
+    if (style === 'claddagh' && motion) resize.observe(el);
     paint(performance.now());
     return () => { cancelAnimationFrame(frame); resize.disconnect(); };
   }, [prepared, style, moving, motion, position, getPosition]);
@@ -92,21 +107,33 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
   // Long translated lines and small landscape windows can exceed a scene's canvas.
   // Fit once on content/viewport changes; playback frames never measure layout.
   useLayoutEffect(() => {
-    const scene = root.current!, content = scene.querySelector<HTMLElement>('.scene-current');
+    const scene = root.current!;
+    const content = scene.querySelector<HTMLElement>('.scene-current, .scene-neighbor[aria-current]');
     if (!content) return;
-    const fit = () => content.style.setProperty('--scene-scale', String(Math.min(1,
-      (scene.clientHeight - 12) / content.scrollHeight, (scene.clientWidth - 12) / content.scrollWidth)));
-    const resize = new ResizeObserver(fit); resize.observe(scene); resize.observe(content); fit();
+    const rail = Array.from(scene.querySelectorAll<HTMLElement>('.scene-neighbor'));
+    const fit = () => {
+      const scale = Math.min(1, (scene.clientHeight - 12) / content.scrollHeight,
+        (scene.clientWidth - 12) / content.scrollWidth);
+      content.style.setProperty('--scene-scale', String(scale));
+      // A wrapped translation changes the distance to both adjacent lines.
+      const focus = rail.indexOf(content);
+      if (focus < 0) return;
+      const heights = rail.map(node => node.offsetHeight);
+      const gap = Math.min(22, scene.clientHeight * .035);
+      rail[focus].style.setProperty('--line-shift', '0px');
+      for (const direction of [-1, 1]) {
+        let edge = heights[focus] * scale / 2;
+        for (let i = focus + direction; i >= 0 && i < rail.length; i += direction) {
+          rail[i].style.setProperty('--line-shift', direction * (edge + gap + heights[i] / 2) + 'px');
+          edge += gap + heights[i];
+        }
+      }
+    };
+    const resize = new ResizeObserver(fit);
+    for (const node of new Set([scene, content, ...rail])) resize.observe(node);
+    fit();
     return () => resize.disconnect();
-  }, [current,style]);
-  const previous = useRef<SceneRow | undefined>(undefined);
-  const [leaving, setLeaving] = useState<SceneRow>();
-  useEffect(() => {
-    if (motion && previous.current && previous.current !== current) setLeaving(previous.current);
-    previous.current = current;
-    const timer = setTimeout(()=>setLeaving(undefined),260);
-    return () => clearTimeout(timer);
-  }, [current,motion]);
+  }, [current,style,rows]);
   const neighbors = style === 'still' || style === 'monet';
   return <div ref={root} className="lyric-scene" data-style={style} data-moving={moving} data-motion={motion}>
     {style === 'nebbia' && <div className="scene-fog" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>}
@@ -116,15 +143,14 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
       const delta=rows.indexOf(row)-Math.max(0,active), selected=row===current;
       if(style==='still' && Math.abs(delta)>1)return null;
       return <button key={row.line.time+':'+row.line.text} type="button" aria-current={selected || undefined} aria-label={[row.line.text,row.translation].filter(Boolean).join(' ')}
-        className="scene-neighbor" data-distance={Math.abs(delta)} style={{'--line-offset':delta} as CSSProperties} onClick={()=>seek(row.line.time)}>
+        className="scene-neighbor" data-distance={Math.abs(delta)} onClick={()=>seek(row.line.time)}>
         {selected && style!=='still' ? <SceneWords row={row} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/> : <span>{row.line.text}</span>}
         {row.translation && <small>{row.translation}</small>}
       </button>;
     })}</div> : <>
-      {leaving && motion && <div className="scene-exiting" aria-hidden="true">{leaving.line.text}</div>}
       <div key={current.line.time+current.line.text} className="scene-current" aria-current="true">
         <div className="scene-fit">
-        <SceneWords row={current} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/>
+        <SceneWords key={style} row={current} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/>
         {current.translation && <p className="scene-translation">{current.translation}</p>}
         </div>
       </div>

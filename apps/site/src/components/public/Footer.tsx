@@ -10,7 +10,7 @@ export function Footer({ siteName, icp }: { siteName: string; icp?: string | nul
         © {new Date().getFullYear()} {siteName}
       </span>
       <nav aria-label="页脚导航">
-        <Link href="/about">关于云月</Link>
+        <Link href="/admin/login">站长登录</Link>
         <a href="/rss.xml">
           <Rss size={15} />
           RSS

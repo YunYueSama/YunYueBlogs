@@ -5,7 +5,7 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
   let sources=0,media=0;
   page.on('request',r=>{if(r.resourceType()==='media')media++;});
   await page.route('**/api/music/*',route=>{
-    if(new URL(route.request().url()).searchParams.get('part')==='lyrics')return route.fulfill({json:{original:'[0,12000]<0,3000,0>月光漫过窗台与书页<3000,3000,0>风从遥远的<6000,3000,0>花园里<9000,3000,0>轻轻经过\n[12000,4000]<0,4000,0>下一句',translation:'[00:00.00]Moonlight across the page, the wind from the garden.'}});
+    if(new URL(route.request().url()).searchParams.get('part')==='lyrics')return route.fulfill({json:{original:'[0,12000]<0,3000,0>月光漫过窗台与书页<3000,3000,0>风从遥远的<6000,3000,0>花园里<9000,3000,0>轻轻经过\n[12000,4000]<0,4000,0>下一句',translation:'[00:00.00]Moonlight across the page, the wind from the garden turning the pages of the book that you left beside the open window.\n[00:12.00]The next line.'}});
     sources++;return route.fulfill({json:{url:'/studio-audio/study-1.wav'}});
   });
   await page.goto('/music');
@@ -25,8 +25,20 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
       await expect.poll(()=>panel.locator('.lyric-scene').evaluate(el=>{
         const current=el.querySelector('.scene-current')||el.querySelector('[aria-current]');
         const box=el.getBoundingClientRect(),r=current!.getBoundingClientRect();
-        return r.top>=box.top-1&&r.bottom<=box.bottom+1;
+        const inside = Array.from(current!.querySelectorAll('[data-character]')).every(char => {
+          const bounds = char.getBoundingClientRect();
+          return bounds.left >= box.left - 1 && bounds.right <= box.right + 1 &&
+            bounds.top >= box.top - 1 && bounds.bottom <= box.bottom + 1;
+        });
+        return r.top>=box.top-1 && r.bottom<=box.bottom+1 && (el.getAttribute('data-style')==='claddagh' || inside);
       })).toBe(true);
+      if (id === 'monet' || id === 'still') {
+        await expect.poll(() => panel.locator('.scene-neighbors').evaluate(rail => {
+          const current = rail.querySelector('[aria-current]')!.getBoundingClientRect();
+          const next = rail.querySelector('[data-distance="1"]')!.getBoundingClientRect();
+          return next.top - current.bottom;
+        })).toBeGreaterThan(1);
+      }
     }
   }
   await settings.getByRole('tab',{name:'背景类型',exact:true}).click();

@@ -4,7 +4,10 @@ test.describe('创作间原生表单', () => {
   test.use({ javaScriptEnabled: false });
 
   test('脚本未加载时可纠正密码并进入后台，地址中仅保留固定错误标记', async ({ page, baseURL }) => {
-    await page.goto('/admin/login');
+    await page.goto('/');
+    const stationLogin = page.getByRole('navigation', { name: '页脚导航' }).getByRole('link', { name: '站长登录' });
+    await stationLogin.click();
+    await expect(page).toHaveURL(baseURL + '/admin/login');
     const submit = page.getByRole('button', { name: '登录创作间' });
     await expect(page.locator('form')).toHaveAttribute('method', 'post');
     await expect(page.locator('form')).toHaveAttribute('action', '/api/auth/login');
@@ -24,6 +27,9 @@ test.describe('创作间原生表单', () => {
     expect(result.status()).toBe(303);
     await expect(page).toHaveURL(baseURL + '/admin');
     await expect(page.getByRole('heading', { name: '概览工作台' })).toBeVisible();
+    await page.goto('/');
+    await stationLogin.click();
+    await expect(page).toHaveURL(baseURL + '/admin');
   });
 });
 

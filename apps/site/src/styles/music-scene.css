@@ -73,29 +73,32 @@
 }
 [data-background='latent'] { background:linear-gradient(145deg,var(--scene-west),var(--scene-east) 64%,var(--accent)); --reading-wash:51%; --edge-wash:35%; }
 .latent-mesh,.latent-dither { position:absolute; inset:-8%; width:116%; height:116%; }
-.latent-mesh { opacity:.72; animation:mesh-drift 38s ease-in-out infinite alternate; }
+.latent-mesh { opacity:.72; animation:mesh-drift 13s ease-in-out -5s infinite alternate; }
 [data-background='latent'] .backdrop-field { background:radial-gradient(ellipse at 12% 66%,var(--scene-east),transparent 58%),radial-gradient(ellipse at 76% 26%,var(--accent),transparent 55%); opacity:.52; }
-.latent-dither { z-index:1; mix-blend-mode:soft-light; opacity:.18; image-rendering:pixelated; animation:mesh-drift 53s ease-in-out infinite alternate-reverse; }
+.latent-dither { z-index:1; mix-blend-mode:soft-light; opacity:.18; image-rendering:pixelated; animation:mesh-drift 19s ease-in-out -6s infinite alternate-reverse; }
 [data-background='latent'] .backdrop-wash { z-index:2; }
 [data-background='monet'] { --monet-shadow:var(--text-primary); --monet-light:var(--bg-base); background:var(--bg-base); }
 [data-theme='alice'] [data-background='monet'] { --monet-shadow:var(--bg-base); --monet-light:var(--text-primary); }
-[data-background='monet'] > img { opacity:.88; filter:url(#music-watercolor) blur(6px) saturate(1.05); animation:poster-drift 240s ease-in-out infinite; }
-[data-background='monet'] .backdrop-field { background:radial-gradient(ellipse at 18% 34%,color-mix(in srgb,var(--accent) 31%,transparent),transparent 55%),linear-gradient(130deg,color-mix(in srgb,var(--bg-base) 63%,transparent),color-mix(in srgb,var(--bg-base) 58%,transparent) 44%,color-mix(in srgb,var(--music-ink) 22%,transparent)); }
+[data-background='monet'] > img { opacity:.88; filter:url(#music-watercolor) blur(6px) saturate(1.05); animation:poster-drift 38s ease-in-out -8s infinite; }
+@keyframes wash-drift { from {transform:translate(-3%,1%);opacity:.72;} to {transform:translate(3%,-2%);opacity:1;} }
+[data-background='monet'] .backdrop-field { inset:-8%; animation:wash-drift 16s ease-in-out -5s infinite alternate; background:radial-gradient(ellipse at 18% 34%,color-mix(in srgb,var(--accent) 31%,transparent),transparent 55%),linear-gradient(130deg,color-mix(in srgb,var(--bg-base) 63%,transparent),color-mix(in srgb,var(--bg-base) 58%,transparent) 44%,color-mix(in srgb,var(--music-ink) 22%,transparent)); }
 [data-background='monet'] .backdrop-wash { background:linear-gradient(90deg,color-mix(in srgb,var(--bg-base) 18%,transparent),color-mix(in srgb,var(--bg-base) 32%,transparent) 34%,color-mix(in srgb,var(--bg-base) 66%,transparent) 70%,color-mix(in srgb,var(--bg-base) 82%,transparent)); }
 .monet-filter { position:absolute; }
-@keyframes poster-drift { 0%,100% {transform:translate(-1%,-.5%) scale(1.06);} 40% {transform:translate(1.2%,.8%) scale(1.08);} 75% {transform:translate(-.3%,1%) scale(1.05);} }
+@keyframes poster-drift { 0%,100% {transform:translate(-2%,-1%) scale(1.06);} 40% {transform:translate(2%,1.6%) scale(1.13);} 75% {transform:translate(-.6%,1%) scale(1.08);} }
 [data-background='nomand'] { --cover-blur:5px; --cover-opacity:.46; --reading-wash:76%; --edge-wash:19%; }
-[data-background='nomand'] .backdrop-texture { background:repeating-linear-gradient(90deg,transparent 0 19px,var(--glass-line) 21px,var(--glass-rim) 22px,transparent 26px); opacity:.48; }
+[data-background='nomand'] .backdrop-texture { background:repeating-linear-gradient(90deg,transparent 0 19px,var(--glass-line) 21px,var(--glass-rim) 22px,transparent 26px); opacity:.48; inset-inline:-26px; animation:fluted-glass 8s linear infinite; }
+@keyframes fluted-glass { to {transform:translateX(26px);} }
 [data-background='common'] { --reading-wash:26%; --edge-wash:8%; }
-[data-background='common'] .backdrop-field { background:linear-gradient(125deg,var(--glass-panel),transparent 72%); }
-[data-background='common'] .backdrop-field::before,[data-background='common'] .backdrop-field::after { content:'';position:absolute;width:26%;aspect-ratio:1;background:var(--accent-soft);opacity:.35; }
+[data-background='common'] .backdrop-field { inset:-6%; background:linear-gradient(125deg,var(--glass-panel),transparent 72%); animation:shape-drift 14s ease-in-out -4s infinite alternate; }
+@keyframes shape-drift { from {transform:translate(-2%,1%) rotate(-2deg);} to {transform:translate(3%,-2%) rotate(4deg);} }
+[data-background='common'] .backdrop-field::before,[data-background='common'] .backdrop-field::after { content:'';position:absolute;width:26%;aspect-ratio:1;background:var(--accent-soft);opacity:.85; }
 [data-background='common'] .backdrop-field::before{left:9%;top:25%;clip-path:polygon(50% 0,100% 100%,0 100%);transform:rotate(-15deg);}
 [data-background='common'] .backdrop-field::after{right:12%;top:15%;border-radius:50%;width:17%;}
 [data-background='sora'] { --reading-wash:46%; --edge-wash:8%; background:radial-gradient(ellipse at 85% 5%,var(--scene-east),transparent 65%); }
-[data-background='sora'] .backdrop-field { background:radial-gradient(circle at 12% 24%,var(--accent) 1px,transparent 2px),radial-gradient(circle at 74% 31%,var(--music-muted) 1px,transparent 2px),radial-gradient(circle at 53% 72%,var(--music-muted) 1px,transparent 2px); background-size:137px 147px,211px 193px,257px 231px; opacity:.45; animation:star-drift 35s linear infinite alternate; }
+[data-background='sora'] .backdrop-field { background:radial-gradient(circle at 12% 24%,var(--accent) 1px,transparent 2px),radial-gradient(circle at 74% 31%,var(--music-muted) 1px,transparent 2px),radial-gradient(circle at 53% 72%,var(--music-muted) 1px,transparent 2px); background-size:137px 147px,211px 193px,257px 231px; opacity:.45; inset:-32px; animation:star-drift 11s ease-in-out -4s infinite alternate; }
 @keyframes mesh-drift {from {transform:rotate(-4deg) scale(1.06);} to {transform:translate(2%,-2%) rotate(5deg) scale(1.12);}}
-@keyframes star-drift {to {transform:translateY(15px);opacity:.25;}}
-.music-backdrop:not([data-moving='true']) :is(img,canvas,.backdrop-field) { animation-play-state:paused; }
+@keyframes star-drift {to {transform:translate(18px,-22px);opacity:.29;}}
+.music-backdrop:not([data-moving='true']) :is(img,canvas,.backdrop-field,.backdrop-texture) { animation-play-state:paused; }
 /* Mixed rectangular posters, independently packed for this finite playlist. No repeated songs or hidden audio preloads. */
 #music-room [data-layout='covers'] .music-playlist-row:nth-child(12n+2) {grid-column:span 2;grid-row:span 2;}
 #music-room [data-layout='covers'] .music-playlist-row:nth-child(12n+5),#music-room [data-layout='covers'] .music-playlist-row:nth-child(12n+10) {grid-column:span 2;}

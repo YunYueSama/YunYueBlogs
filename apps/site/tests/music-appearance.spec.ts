@@ -42,23 +42,36 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
         const subtitle = panel.locator('.scene-translation');
         await expect(subtitle).toHaveCSS('text-align','center');
         await expect.poll(() => subtitle.evaluate(el => {
-          const area = el.closest('.lyric-scene')!.getBoundingClientRect();
+          const words = el.previousElementSibling as HTMLElement | null;
+          if (!words?.matches('.scene-words') || !el.parentElement?.matches('.scene-fit')) return false;
+          const gap = el.offsetTop - words.offsetTop - words.offsetHeight;
+          const pair = el.parentElement.getBoundingClientRect();
           const line = el.getBoundingClientRect();
-          return Math.abs(line.left + line.width/2 - area.left - area.width/2) < 2 &&
-            Math.abs(area.bottom - line.bottom) < 2;
+          return gap >= -1 && gap <= 13 && Math.abs(line.left + line.width/2 - pair.left - pair.width/2) < 2;
         })).toBe(true);
       }
     }
   }
   await settings.getByRole('tab',{name:'背景类型',exact:true}).click();
-  for(const [id,name] of [['common','通用'],['monet','莫奈'],['nomand','漫游'],['latent','隐现'],['sora','空']]){
+  for(const [id,name,layer] of [['monet','莫奈','.backdrop-field'],['nomand','漫游','.backdrop-texture'],['latent','隐现','.latent-dither'],['common','通用','.backdrop-field'],['sora','空','.backdrop-field']]){
     await settings.getByRole('group',{name:'背景类型'}).getByRole('button',{name,exact:true}).click();
     await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background',id);
     if (id === 'latent') await expect(player.locator('.latent-mesh')).toBeVisible();
-    if (id === 'monet') await expect(player.locator('.music-backdrop img')).toHaveCSS('animation-duration','240s');
+    const transform = () => player.locator(layer).evaluate(el => getComputedStyle(el).transform);
+    const start = await transform();
+    await expect.poll(transform).not.toBe(start);
   }
   expect(sources).toBe(1);expect(media).toBe(0);
   await expect(panel.locator('.lyric-list')).toHaveCount(0);
+  const stars = player.locator('.backdrop-field');
+  await expect(stars).toHaveCSS('animation-play-state','paused');
+  await page.keyboard.press('Escape');
+  await player.getByRole('button',{name:'播放',exact:true}).click();
+  await expect(stars).toHaveCSS('animation-play-state','running');
+  await player.getByRole('button',{name:'暂停播放',exact:true}).click();
+  await expect(stars).toHaveCSS('animation-play-state','paused');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(stars).toHaveCSS('animation-name','none');
   await page.reload();
   await expect(player).toHaveAttribute('data-appearance','monet');
   await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background','sora');

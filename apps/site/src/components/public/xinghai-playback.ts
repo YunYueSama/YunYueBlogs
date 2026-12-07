@@ -1,7 +1,7 @@
 import { verifyFullMp3 } from './verify-mp3';
 // Narrow server adapter for the XingHai v3.2.22 LX protocol. No user scripts or
 // platform cookies execute here; tokens stay inside this server instance.
-type Track = { id: string; title: string; artist: string; durationMs: number };
+type Track = { id: string; title: string; artist: string; durationMs: number; kugou?: {hash:string; highHash:string; albumId:string} };
 type Playback = { url: string; quality: string; expiresAt: number };
 const origin = 'https://yy1.zddyr.top';
 const client = 'XingHaiMusicSource/v3.2.22 (unknown)';
@@ -33,6 +33,12 @@ export function createXinghaiPlayback(load: typeof fetch = fetch, now = Date.now
     const signal = AbortSignal.timeout(6500);
     const query = new URLSearchParams({ source: 'wy', songmid: track.id, quality: '320k',
       name: track.title, singer: track.artist });
+    if (track.kugou) {
+      query.set('source','kg');
+      query.set('mainHash',track.kugou.hash);
+      query.set('hash',track.kugou.highHash);
+      query.set('albumId',track.kugou.albumId);
+    }
     let data;
     for (let attempt = 0; attempt < 2; attempt++) {
       const value = await getToken(signal);
@@ -55,7 +61,7 @@ export function createXinghaiPlayback(load: typeof fetch = fetch, now = Date.now
     // The MP3 frame and recording duration below still determine eligibility.
     const reported = Number(data.br);
     const highTier = reported === 320 || Math.round(reported / 1000) === 320;
-    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.endsWith('.music.126.net') ||
+    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.endsWith(track.kugou ? '.kugou.com' : '.music.126.net') ||
       url.username || url.password || url.port || data.encrypted || !highTier)
       throw Error('source_quality_unavailable');
     url.protocol = 'https:';

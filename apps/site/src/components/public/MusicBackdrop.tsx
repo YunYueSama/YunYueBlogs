@@ -61,6 +61,12 @@ function WatercolorFilter() {
 export function MusicBackdrop({ mode, cover, playing }: { mode: MusicBackground; cover: string; playing: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  useEffect(() => {
+    setPreviewing(true);
+    const timer = setTimeout(() => setPreviewing(false), 2400);
+    return () => clearTimeout(timer);
+  }, [mode]);
   useEffect(() => {
     let intersecting = false;
     const update = () => setVisible(intersecting && !document.hidden);
@@ -69,7 +75,7 @@ export function MusicBackdrop({ mode, cover, playing }: { mode: MusicBackground;
     document.addEventListener('visibilitychange', update);
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', update); };
   }, []);
-  return <div ref={root} className="music-backdrop" data-background={mode} data-moving={playing && visible} aria-hidden="true">
+  return <div ref={root} className="music-backdrop" data-background={mode} data-moving={(playing || previewing) && visible} aria-hidden="true">
     {mode === 'latent' && <LatentMesh key={cover} cover={cover}/>}
     {mode === 'monet' && <WatercolorFilter/>}
     {cover && (mode === 'monet' || mode === 'nomand') && <img src={cover} alt="" decoding="async" referrerPolicy="no-referrer"/>}

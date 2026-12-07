@@ -32,7 +32,7 @@ test('an undeclared host and a loopback address cannot be used as metadata servi
 
 test('同曲同时刷新复用取址，快速选择多首时限制并发并释放运行槽', async () => {
   const { filePlayback } = await import('../src/lib/music-sources/file-playback');
-  const track = { sourceId: '3346496288', title: '远航星的告别', artist: '', album: '' };
+  const track = { sourcePlatform:'netease', sourceId: '3346496288', title: '远航星的告别', artist: '', album: '' };
   const file = {
     id: 'one',
     hosts: '',

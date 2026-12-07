@@ -225,7 +225,9 @@
   gap: 8px;
   min-height: 40px;
 }
-.studio-check input {
+.studio-main .studio-check input {
+  flex: none;
+  padding: 0;
   min-height: 16px;
   width: 16px;
   height: 16px;
@@ -574,6 +576,24 @@
 .studio-login-form .studio-primary {
   width: 100%;
 }
+.studio-login.studio-first-login {
+  background: linear-gradient(120deg, rgb(15 22 32 / 40%), transparent), url('/brand/studio-cover.webp') center / cover;
+}
+.first-password-dialog {
+  position: fixed; inset: 0; margin: auto; width: min(420px, calc(100% - 32px));
+  height: fit-content; max-height: calc(100dvh - 32px); overflow-y: auto;
+  padding: clamp(22px, 4vw, 36px); border: 1px solid var(--glass-line); border-radius: 20px;
+  background: var(--glass-dialog); backdrop-filter: blur(15px); color: var(--text-primary); box-shadow: var(--glass-shadow);
+}
+.first-password-dialog::backdrop { background: rgb(12 19 31 / 42%); }
+.first-password-dialog h2 { margin: 0 0 8px; font-size: 24px; }
+.first-password-dialog p { line-height: 1.65; }
+.first-password-dialog form { margin-block: 20px 16px; }
+.first-password-dialog .studio-primary { min-height: 44px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; }
+.first-password-dialog a { color: var(--accent-ink); }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .first-password-dialog { backdrop-filter: none; background: var(--bg-surface); }
+}
 @media (max-width: 950px) {
   .studio-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -714,3 +734,10 @@
     margin-left: 16px;
   }
 }
+
+.studio-music-search { flex-wrap:wrap; }
+.studio-music-search .theme-select { flex:0 1 160px; }
+.catalog-results { list-style:none; margin:0; padding:0; }
+.catalog-results li { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 4px; border-bottom:1px solid var(--glass-line); }
+.catalog-results small { display:block; margin-top:3px; }
+.catalog-results button { white-space:nowrap; }

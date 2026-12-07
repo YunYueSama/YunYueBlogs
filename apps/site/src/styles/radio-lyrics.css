@@ -3,18 +3,12 @@
 .lyric-scene { position:relative; isolation:isolate; flex:1; min-height:0; overflow:clip; display:grid; grid-template:minmax(0,1fr)/minmax(0,1fr); place-items:center; margin-top:10px; container-type:size; }
 .scene-current { width:100%; padding:28px 26px; position:relative; z-index:1; transform:scale(var(--scene-scale,1)); }
 .scene-fit { animation:lyric-arrive .26s cubic-bezier(.22,.72,.28,1) both; }
-.lyric-scene:has(.scene-main) { grid-template-rows:minmax(0,1fr) auto; }
-.scene-main { grid-area:1/1; width:100%; height:100%; min-height:0; display:grid; place-items:center; }
-.lyric-scene > .scene-translation {
-  grid-area:2/1; position:relative; align-self:end; justify-self:center;
-  width:min(100% - 24px,52ch); margin:0 auto; padding-block:4px clamp(8px,3cqh,20px);
-  text-align:center; text-wrap:balance;
-}
 .scene-words { width:100%; font-size:clamp(28px,5.7cqw,48px); font-weight:600; line-height:1.65; text-align:center; text-wrap:balance; overflow-wrap:anywhere; }
 .scene-words[data-long] { font-size:clamp(22px,4.6cqw,36px); }
 .scene-word { display:inline-block; max-width:100%; vertical-align:baseline; opacity:var(--word-light,.55); transform:translateY(calc((1 - var(--word-enter,1)) * .35em)); }
 .lyric-karaoke-character { display:inline-block; color:transparent; background:linear-gradient(90deg,var(--accent-ink,var(--accent)) 0 var(--character-progress),var(--music-ink) var(--character-progress) 100%); background-clip:text; -webkit-background-clip:text; }
 .scene-translation,.scene-neighbor small { display:block; max-width:52ch; margin:clamp(10px,3cqh,20px) auto 0; color:color-mix(in srgb,var(--music-muted) 78%,var(--music-ink)); font-size:clamp(14px,2.6cqw,18px); line-height:1.55; font-weight:400; white-space:pre-wrap; overflow-wrap:anywhere; text-wrap:pretty; }
+.scene-fit > .scene-translation { margin-block-start:clamp(7px,1.8cqh,12px); text-align:center; text-wrap:balance; }
 @keyframes lyric-arrive { from { opacity:.65; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
 /* One sentence, with word-time lift; no wall-clock animation can outrun a paused song. */
 [data-style='classic'] .scene-word { transform:translateY(calc((1 - var(--word-enter,1)) * .17em)); }
@@ -46,7 +40,7 @@
 /* A moving arc focuses the syllable under the media clock, and culls the far side. */
 [data-style='claddagh'] .scene-current { padding:12px; }
 [data-style='claddagh'] .scene-words { height:190px; position:relative; transform:rotate(-13deg); }
-[data-style='claddagh'] .scene-words > span { position:absolute; left:calc(50% - .5em); top:65%; transform-origin:center; white-space:pre; }
+[data-style='claddagh'] .scene-words > span { position:absolute; left:calc(50% - .5em); top:calc(100% - 1.65em - 1.5cqw); transform-origin:center; white-space:pre; }
 .scene-orbit { position:absolute; width:86%; height:140px; border:1px solid var(--glass-line); border-radius:50%; transform:rotate(-13deg); opacity:.5; }
 [data-style='claddagh'] .scene-translation { margin-top:0; }
 /* The longest word anchors the cloud. Grid placement avoids overlapping long lyrics. */
@@ -62,7 +56,7 @@
 .scene-fog i:nth-child(2) { left:28%;animation-delay:-2s; }.scene-fog i:nth-child(3) { left:48%;animation-delay:-6s; }.scene-fog i:nth-child(4) { left:62%;animation-delay:-3s; }.scene-fog i:nth-child(5) { left:79%;animation-delay:-8s; }.scene-fog i:nth-child(6) { left:93%;animation-delay:-4s; }
 @keyframes fog-rain { to {transform:translateY(650px);} }
 /* Three translucent shafts frame a vertical lyric window, without a WebGL render loop. */
-[data-style='lumiere'] .scene-words { writing-mode:vertical-rl; height:clamp(120px,60cqh,280px); width:max-content; max-width:100%; margin:auto; font-size:clamp(24px,4.5cqw,36px); text-align:left; line-height:1.65; }
+[data-style='lumiere'] .scene-words { writing-mode:vertical-rl; height:max-content; max-height:clamp(120px,60cqh,280px); width:max-content; max-width:100%; margin:auto; font-size:clamp(24px,4.5cqw,36px); text-align:end; line-height:1.65; }
 [data-style='lumiere'] .scene-word { display:inline; }
 [data-style='lumiere'] .lyric-karaoke-character { background-image:linear-gradient(180deg,var(--accent-ink,var(--accent)) 0 var(--character-progress),var(--music-ink) var(--character-progress) 100%); }
 .scene-light { position:absolute; inset:0; pointer-events:none; }

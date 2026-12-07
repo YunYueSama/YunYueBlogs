@@ -21,9 +21,9 @@
 
 ## 加载与流量取舍
 
-字幕位置按 [registry.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/registry.rs) 和 [now_playing.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-ui/src/now_playing.rs) 的独立底部字幕区适配。七种主场景在歌词画布底部居中放译文，静止按句配对，莫奈只在当前句下沿同一左边线展示译文。
+字幕位置按 [registry.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/registry.rs) 和 [now_playing.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-ui/src/now_playing.rs) 的独立字幕布局作了网页适配。七种单句场景将原文和译文组成一组，一起居中、换句和缩放，静止逐句配对，莫奈沿当前句左边线展示译文。
 
-背景以 [monet_background.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/monet_background.rs) 的封面明度三段映射、6px 柔焦和 240 秒漂移为参考。[latent.wgsl](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/shaders/backgrounds/latent.wgsl) 则把封面色与角色色叠成网格，加有序抖动纹理。网页复用正在展示的封面，一次缩采样为六个色块与一张小纹理，用 CSS 做缓慢运动。暂停、离屏和减少动态效果时停止装饰动画。
+背景以 [monet_background.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/monet_background.rs) 的封面明度三段映射、6px 柔焦和 240 秒漂移为参考。[latent.wgsl](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/shaders/backgrounds/latent.wgsl) 则把封面色与角色色叠成网格，加有序抖动纹理。网页复用正在展示的封面，一次缩采样为六个色块与一张小纹理，用 CSS 合成动效。通用的几何图形缓缓漂移，漫游的玻璃条纹横移，莫奈的封面与色层分别以 38 秒和 16 秒运动，隐现的封面色网与抖动纹理错相移动，空的星点缓移并渐隐。切换时预览 2.4 秒，播放时持续，离屏、后台或系统开启减少动态效果时停止。
 
 阅读 [`audio_cache.rs`](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-omni/src/audio_cache.rs) 的短前缀、地址缓存、渐进下载与邻曲预取。原生应用使用磁盘缓存，不能把其再次播放速度当作网站首次网络起播的基线。
 

@@ -112,8 +112,7 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
     if (!content) return;
     const rail = Array.from(scene.querySelectorAll<HTMLElement>('.scene-neighbor'));
     const fit = () => {
-      const available = scene.querySelector('.scene-main')?.clientHeight ?? scene.clientHeight;
-      const scale = Math.min(1, Math.max(0,available - 12) / content.scrollHeight,
+      const scale = Math.min(1, Math.max(0,scene.clientHeight - 12) / content.scrollHeight,
         (scene.clientWidth - 12) / content.scrollWidth);
       content.style.setProperty('--scene-scale', String(scale));
       // A wrapped translation changes the distance to both adjacent lines.
@@ -149,12 +148,12 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
         {row.translation && (selected || style === 'still') && <small>{row.translation}</small>}
       </button>;
     })}</div> : <>
-      <div className="scene-main"><div key={current.line.time+current.line.text} className="scene-current" aria-current="true">
+      <div key={current.line.time+current.line.text} className="scene-current" aria-current="true">
         <div className="scene-fit">
-        <SceneWords key={style} row={current} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/>
+          <SceneWords key={style} row={current} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/>
+          {current.translation && <p className="scene-translation">{current.translation}</p>}
         </div>
-      </div></div>
-      {current.translation && <p className="scene-translation">{current.translation}</p>}
+      </div>
     </>}
   </div>;
 }

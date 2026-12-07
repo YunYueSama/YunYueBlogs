@@ -71,7 +71,7 @@ export async function tryMusicSource(_: { message: string; url: string }, form: 
   const [file, track] = await Promise.all([
     prisma.musicSourceFile.findUnique({ where: { id: field(form, 'id', 64, true) } }),
     prisma.track.findFirst({
-      where: { id: field(form, 'track', 150, true), active: true, sourcePlatform: 'netease' },
+      where: { id: field(form, 'track', 150, true), active: true },
     }),
   ]);
   if (!file || !track) return { message: '所选音源或曲目已移除，请刷新重选。', url: '' };

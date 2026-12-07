@@ -1,7 +1,7 @@
 import { compare, hash } from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { sameOrigin } from '@/components/admin/request-origin';
-import { authenticate, deleteSession, getLoginSession } from '@/lib/auth';
+import { authenticate, createSession, deleteSession, getLoginSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { credentialsSchema, newCredentialsSchema } from '@/lib/validations';
 
@@ -14,30 +14,29 @@ export async function POST(request: Request) {
   const session = await getLoginSession();
   if (!session) return back('/admin/login');
   const form = await request.formData().catch(() => null);
-  const name = credentialsSchema.shape.username.safeParse(form?.get('username'));
+  const first = session.mustChangePassword;
+  const name = credentialsSchema.shape.username.safeParse(first ? session.username : form?.get('username'));
   const current = form?.get('currentPassword');
   const password = form?.get('newPassword');
-  if (!name.success || typeof current !== 'string' || typeof password !== 'string')
+  if (!name.success || typeof password !== 'string')
     return back('/admin/account?error=fields');
-  if (session.mustChangePassword || password) {
+  if (first || password) {
     if (!newCredentialsSchema.shape.password.safeParse(password).success)
       return back('/admin/account?error=strength');
     if (password !== form?.get('confirmPassword')) return back('/admin/account?error=confirm');
     if (password === current) return back('/admin/account?error=same');
   } else if (name.data === session.username) return back('/admin/account?error=unchanged');
 
-  const verified = await authenticate(session.username, current);
-  if (!verified || verified.id !== session.id || verified.version !== session.sessionVersion)
-    return back('/admin/account?error=current');
   const where = { id: session.id, sessionVersion: session.sessionVersion };
-  if (session.mustChangePassword) {
-    const record = await prisma.user.findFirst({ where, select: { setupCodeHash: true } });
+  if (first) {
+    const record = await prisma.user.findFirst({ where, select: { passwordHash: true } });
     if (!record) return back('/admin/login');
-    if (record.setupCodeHash) {
-      const code = form?.get('setupCode');
-      if (typeof code !== 'string' || code.length !== 24 || !await compare(code, record.setupCodeHash))
-        return back('/admin/account?error=code');
-    }
+    if (await compare(password, record.passwordHash)) return back('/admin/account?error=same');
+  } else {
+    if (typeof current !== 'string') return back('/admin/account?error=current');
+    const verified = await authenticate(session.username, current);
+    if (!verified || verified.id !== session.id || verified.version !== session.sessionVersion)
+      return back('/admin/account?error=current');
   }
   try {
     const result = await prisma.user.updateMany({ where, data: {
@@ -49,6 +48,10 @@ export async function POST(request: Request) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
       return back('/admin/account?error=taken');
     throw error;
+  }
+  if (first) {
+    await createSession(session.id, session.sessionVersion + 1);
+    return back('/admin');
   }
   await deleteSession();
   return back('/admin/login?updated=1');

@@ -1,3 +1,4 @@
+import { recordingFor } from '@/lib/music-sources/recording';
 import { after } from 'next/server';
 import { musicPolicy } from '@/lib/music-sources/policy';
 import { firstPlayback } from '@/components/public/first-playback';
@@ -53,7 +54,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const renewal = query.get('renewal');
   const [track, settings] = await Promise.all([prisma.track.findFirst({
     where: { id, active: true },
-    select: { sourcePlatform: true, sourceId: true, audioUrl: true, quality: true,
+    select: { sourcePlatform: true, sourceId: true, catalogRecording: true, audioUrl: true, quality: true,
       title: true, artist: true, album: true, lrcText: lyricsOnly, translationText: lyricsOnly, romajiText: lyricsOnly },
   }), musicPolicy()]);
   if (!track) return message('这首歌已经从歌单移除。', 404);
@@ -76,19 +77,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const configured = settings?.musicProvider || 'deployment';
   const provider = configured === 'deployment' ? (process.env.MUSIC_PLAYBACK_PROVIDER === 'xinghai' ? 'xinghai' : 'account') : configured;
   const fallback = Boolean(process.env.KUGOU_MUSIC_COOKIE_JSON) && (configured === 'deployment' || settings?.musicAccountFallback === true);
-  if (!lyricsOnly && track.sourcePlatform === 'netease' && provider !== 'compat') {
-    const recording = kugouRecordings[track.sourceId || ''];
+  if (!lyricsOnly && (track.sourcePlatform === 'netease' || track.sourcePlatform === 'kugou') && provider !== 'compat') {
+    const recording = recordingFor(track);
+    const canFallback = fallback && Boolean(recording?.kugou);
     const started = performance.now();
     const refresh = Boolean(renewal);
     const account = async (retryDirect = false) => {
-      const playback = await kugouPlayback(track.sourceId || '', refresh);
+      if (!recording?.kugou) return;
+      const playback = await kugouPlayback(track.sourceId || '', refresh,recording.kugou);
       if (!playback) return;
       return addressResponse(playback, 'kugou', started, retryDirect);
     };
     try {
       const requestedAccount = query.get('provider') === 'account';
       if (requestedAccount && provider !== 'account' && !fallback) return message('当前音源已关闭账号备用。', 409);
-      if ((provider === 'xinghai' || provider === 'file') && !requestedAccount && recording) {
+      if ((provider === 'xinghai' || provider === 'file') && !requestedAccount && recording && (provider === 'file' || track.sourcePlatform === 'netease' || recording.kugou)) {
         const warm = provider === 'file' || xinghaiPlayback.hasFreshToken();
         const direct = (async () => {
           if (provider === 'file') {
@@ -96,13 +99,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
               prisma.musicSourceFile.findUniqueOrThrow({where:{id:settings!.musicScriptId!}}),
               import('@/lib/music-sources/file-playback'),
             ]);
-            return addressResponse(await filePlayback(file,track,refresh),'file',started,false,fallback);
+            return addressResponse(await filePlayback(file,track,refresh),'file',started,false,canFallback);
           }
           const data = await xinghaiPlayback({id:track.sourceId!,title:track.title,
-            artist:track.artist,durationMs:recording.durationMs},refresh);
-          return addressResponse(data,'xinghai',started,false,fallback);
+            artist:track.artist,durationMs:recording.durationMs,kugou:track.sourcePlatform==='kugou'?recording.kugou:undefined},refresh);
+          return addressResponse(data,'xinghai',started,false,canFallback);
         })();
-        if (fallback) {
+        if (canFallback) {
           const selected = await firstPlayback(direct, async () => {
             const result = await account(true);
             if (!result) throw new Error('Account unavailable');
@@ -118,7 +121,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         const result = await direct.catch(() => undefined);
         if (result) return result;
         if (configured !== 'deployment') return message((provider==='file'?'文件音源':'星海')+'暂未返回完整极高音质，请刷新或换一首。',502);
-      } else if (provider === 'account' || fallback || configured === 'deployment') {
+      } else if (provider === 'account' || canFallback || configured === 'deployment') {
         const result = await account();
         if (result) return result;
       }

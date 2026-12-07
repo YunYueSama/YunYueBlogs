@@ -1,19 +1,21 @@
 import { verifyFullMp3 } from '../../components/public/verify-mp3';
-import { kugouRecordings } from '../../components/public/kugou-recordings';
+import { recordingFor, type TrackSource } from './recording';
 import { runLx } from './runtime';
 import { sourceHosts, sourceRequest } from './network';
 
 type FileSource = { id: string; code: string; hosts: string; platforms: string };
-type Track = { sourceId: string | null; title: string; artist: string; album: string };
+type Track = TrackSource & { title: string; artist: string; album: string };
 type Address = { url: string; quality: string; expiresAt: number };
 const recent = new Map<string, Address>();
 const inFlight = new Map<string, Promise<Address>>();
 
 async function resolve(file: FileSource, track: Track): Promise<Address> {
-  const recording = kugouRecordings[track.sourceId || ''];
+  const recording = recordingFor(track);
   if (!recording) throw Error('recording');
   const platforms = file.platforms.split(',');
-  const source = platforms.includes('wy') ? 'wy' : 'kg';
+  const source = track.sourcePlatform==='netease' && platforms.includes('wy') ? 'wy' : 'kg';
+  const kg = recording.kugou;
+  if (!platforms.includes(source) || (source==='kg' && !kg)) throw Error('channel');
   const musicInfo = {
     id: track.sourceId,
     songmid: track.sourceId,
@@ -21,11 +23,11 @@ async function resolve(file: FileSource, track: Track): Promise<Address> {
     singer: track.artist,
     albumName: track.album,
     interval: Math.round(recording.durationMs / 1000),
-    ...(source === 'kg' && {
-      hash: recording.hash,
-      songmid: recording.hash,
-      albumId: recording.albumId,
-      _types: { '320k': { hash: recording.highHash } },
+    ...(source === 'kg' && kg && {
+      hash: kg.hash,
+      songmid: kg.hash,
+      albumId: kg.albumId,
+      _types: { '320k': { hash: kg.highHash } },
     }),
   };
   const hosts = sourceHosts(file.hosts);
@@ -50,7 +52,7 @@ async function resolve(file: FileSource, track: Track): Promise<Address> {
 }
 
 export async function filePlayback(file: FileSource, track: Track, refresh = false) {
-  const key = file.id + '|' + file.hosts + '|' + track.sourceId;
+  const key = file.id + '|' + file.hosts + '|' + track.sourcePlatform + ':' + track.sourceId;
   const pending = inFlight.get(key);
   if (pending) return pending;
   const entry = recent.get(key);

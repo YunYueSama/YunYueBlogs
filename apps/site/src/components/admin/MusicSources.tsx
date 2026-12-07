@@ -29,7 +29,7 @@ export function SourceChoice({
         />
       </label>
       {(choice === 'xinghai' || choice.startsWith('file:')) && (
-        <label>
+        <label className="studio-check">
           <input
             type="checkbox"
             name="accountFallback"

@@ -17,7 +17,7 @@ npm run build
 npm start
 ```
 
-Open [localhost:3000](http://localhost:3000) and follow the footer login link. On a **fresh installation**, sign in as `yunyue` with the temporary password `123456`. Enter the installation-specific setup code from `apps/site/prisma/data/initial-login.txt`, set your own password, then sign in again. If you supply `ADMIN_USERNAME` and a private `ADMIN_PASSWORD` before setup, the first sign-in still requires a password change and skips the setup code.
+Open [localhost:3000](http://localhost:3000) and follow the footer login link. On a **fresh installation**, sign in as `yunyue` with the temporary password `123456`. Enter your new password twice in the dialog and save to open the studio. Complete this locally before making the site public, since the first person to sign in with the published credentials can set the owner's password. For an installation accessible from the internet, supply a private `ADMIN_PASSWORD` before setup. You can also customize `ADMIN_USERNAME`.
 
 Existing accounts remain active on upgrade. Run `npm run db:migrate` before rebuilding. Site settings provide an account page for changing your username or password. Both operations invalidate existing sessions. For recovery, run `npm run admin:password` on the server.
 

@@ -17,25 +17,26 @@ async function main() {
   const password = process.env.ADMIN_PASSWORD || (sharedDefault ? '123456' : randomBytes(24).toString('base64url'));
   const username = newCredentialsSchema.shape.username.parse(account);
   if (!sharedDefault) newCredentialsSchema.shape.password.parse(password);
-  const setupCode = sharedDefault ? randomBytes(18).toString('base64url') : null;
+  const generateRecoveryFile = !initial && !process.env.ADMIN_PASSWORD;
   const directory = path.resolve('prisma/data');
-  await mkdir(directory, { recursive: true });
   const temporary = path.join(directory, `initial-login-${randomBytes(6).toString('hex')}.tmp`);
-  if (!process.env.ADMIN_PASSWORD)
-    await writeFile(temporary, `账号 ${username}\n密码 ${password}\n` + (setupCode ? `首次设置码 ${setupCode}\n` : ''), { mode: 0o600, flag: 'wx' });
+  if (generateRecoveryFile) {
+    await mkdir(directory, { recursive: true });
+    await writeFile(temporary, `账号 ${username}\n密码 ${password}\n`, { mode: 0o600, flag: 'wx' });
+  }
   const data = { username, passwordHash: await hash(password, 12), mustChangePassword: initial,
-    setupCodeHash: setupCode ? await hash(setupCode, 12) : null };
+    setupCodeHash: null };
   // A second installer must never replace an account that has already been claimed.
   const admin = initial
     ? await prisma.user.create({ data: { ...data, nickname: '云月' } })
     : await prisma.user.upsert({ where: { username }, create: { ...data, nickname: '云月' },
         update: { ...data, sessionVersion: { increment: 1 } } });
   await prisma.loginAttempt.deleteMany({ where: { scope: admin.id } });
-  if (!process.env.ADMIN_PASSWORD) await rename(temporary, path.join(directory, 'initial-login.txt'));
-  else if (!process.argv.includes('--initial'))
+  if (generateRecoveryFile) await rename(temporary, path.join(directory, 'initial-login.txt'));
+  else if (!initial)
     await rm(path.join(directory, 'initial-login.txt'), { force: true });
   console.log(
-    process.env.ADMIN_PASSWORD
+    initial ? '站长账号已创建，首次登录时请在弹窗中设置新密码。' : process.env.ADMIN_PASSWORD
       ? '已设置指定的站长密码。'
       : '本机登录信息已写入 prisma/data/initial-login.txt。',
   );

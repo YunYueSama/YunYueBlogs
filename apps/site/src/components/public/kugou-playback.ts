@@ -9,8 +9,7 @@ const cache = new Map<string, { until: number; result: Promise<Playback> }>();
 const allowedHosts = new Set(['fsandroid.tx.kugou.com', 'fs.youthandroid.kugou.com', 'fs.youthandroid2.kugou.com']);
 
 // Called only after the route has checked the track is active. Browser input cannot supply hashes or URLs.
-export async function kugouPlayback(id: string, refresh = false): Promise<Playback | undefined> {
-  const track = kugouRecordings[id];
+export async function kugouPlayback(id: string, refresh = false, track = kugouRecordings[id]): Promise<Playback | undefined> {
   const credential = process.env.KUGOU_MUSIC_COOKIE_JSON;
   if (!track || !credential) return;
   const key = id + credential;

@@ -69,10 +69,6 @@ export function preparePlayback(path: string, explicit = false) {
       ? originalPrepare(path)
       : fetch(path, { headers: { accept: 'application/json' } })
     )
-      .then(response => {
-        if (!response?.ok) preparedTracks.delete(path);
-        return response;
-      })
       .catch(() => null)
       .finally(() => inFlight.delete(path)),
   };
@@ -95,10 +91,16 @@ export async function playbackAddress(
   const request = (cache: RequestCache) =>
     fetch(path, { signal, cache, headers: { accept: 'application/json' } });
   const read = async (response: Response | null) => {
-    if (!response?.headers.get('content-type')?.includes('application/json')) throw new Error();
-    const data = await response.clone().json();
-    if (!response.ok || typeof data?.url !== 'string') {
+    if (!response) throw new Error();
+    const data = response.headers.get('content-type')?.includes('application/json')
+      ? await response.clone().json().catch(() => null)
+      : null;
+    if (!response.ok || typeof data?.url !== 'string' || !data.url.trim()) {
       if (typeof data?.error === 'string') throw new PlaybackMessage(data.error);
+      if (response.status === 429)
+        throw new PlaybackMessage('当前播放服务已达到用量限制，请稍后重试。');
+      if ([401, 403, 451].includes(response.status))
+        throw new PlaybackMessage('当前音源未授权播放这首歌，请选择其他歌曲。');
       throw new Error();
     }
     return data;
@@ -136,23 +138,35 @@ export async function playbackAddress(
         ? playbackAddress(withOriginalRenewal(fallback, path), signal)
         : { url: path, original: path };
     }
+    const usable = (data: Address) =>
+      data.expiresAt === undefined || data.expiresAt > Date.now() + 1000;
     if (fresh) {
-      const response = await prepared.result;
-      signal.throwIfAborted();
-      if (!response?.ok) {
-        preparedTracks.delete(path);
-        if (window.yunyueTrackPreparation?.path === path) delete window.yunyueTrackPreparation;
-        return await read(await request('reload'));
+      let failure: unknown;
+      try {
+        const data = await read(await prepared.result);
+        signal.throwIfAborted();
+        if (usable(data)) return data;
+      } catch (error) {
+        signal.throwIfAborted();
+        failure = error;
       }
-      const data = await read(response);
-      if (!Number.isFinite(data.expiresAt) || data.expiresAt > Date.now() + 1000) return data;
-      return await read(await request('reload'));
+      if (preparedTracks.get(path) === prepared) preparedTracks.delete(path);
+      if (window.yunyueTrackPreparation === prepared) delete window.yunyueTrackPreparation;
+      if (failure instanceof PlaybackMessage) throw failure;
     }
-    const entry = { path, started: Date.now(), result: request('default') };
+    // Only completed, usable responses are shared. Cancelling one selection must
+    // never attach its aborted request to the next selection of the same song.
+    let response = await request(fresh ? 'reload' : 'default');
+    let data = await read(response);
+    if (!fresh && !usable(data)) {
+      response = await request('reload');
+      data = await read(response);
+    }
+    if (!usable(data)) throw new PlaybackMessage('播放地址已过期，请重试播放。');
+    signal.throwIfAborted();
     if (preparedTracks.size >= 24) preparedTracks.delete(preparedTracks.keys().next().value!);
-    preparedTracks.set(path, entry);
-    try { return await read(await entry.result); }
-    catch (error) { if (preparedTracks.get(path) === entry) preparedTracks.delete(path); throw error; }
+    preparedTracks.set(path, { path, started: Date.now(), result: Promise.resolve(response) });
+    return data;
   } catch (error) {
     if (error instanceof PlaybackMessage) throw error;
     throw new PlaybackMessage('音乐服务暂时没有返回播放地址，请重试或换一首。');

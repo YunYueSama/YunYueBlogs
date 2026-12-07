@@ -52,14 +52,32 @@ test('音乐页在脚本就绪前准备当前地址，按下播放才传输音�
   expect(media).toBeGreaterThan(0);
 });
 
-test('网易音源暂不可用时可重试或打开所选原曲', async ({ page }) => {
+test('返回音乐页后首次播放会替换无效的预取结果', async ({ page }) => {
+  let sources = 0;
+  await page.route('**/api/music/*', route => {
+    if (new URL(route.request().url()).searchParams.get('part') === 'lyrics')
+      return route.fulfill({ json: { original: '[00:00.00]已返回' } });
+    sources++;
+    if (sources <= 2)
+      return route.fulfill({ contentType: 'text/html', body: '<html>Gateway</html>' });
+    return route.fulfill({ json: { url: '/studio-audio/study-1.wav' } });
+  });
+  await page.goto('/music');
+  await expect.poll(() => sources).toBe(1);
+  await page.goto('/archive');
+  await page.goBack({waitUntil:'commit'});
+  await expect.poll(() => sources).toBe(2);
+  await page.getByRole('region', { name: '播放器' }).getByRole('button', { name: '播放', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => document.querySelector('audio')!.currentTime)).toBeGreaterThan(0);
+  expect(sources).toBe(3);
+});
+
+test('旧歌单曲目取址失败时可重试，不显示历史平台链接', async ({ page }) => {
   await page.goto('/music');
   await page.getByRole('tab', { name: '歌单', exact: true }).click();
   await page.getByRole('button', { name: /天上飞琼/ }).click();
   await expect(page.getByRole('button', { name: '重试播放' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '在网易云音乐打开原曲' })).toHaveAttribute(
-    'href', 'https://music.163.com/song?id=3361076230',
-  );
+  await expect(page.getByRole('link', { name: '在网易云音乐打开原曲' })).toHaveCount(0);
 });
 
 test('节省流量时只在点击后取址；普通模式的过期地址在播放前更新', async ({ page }) => {

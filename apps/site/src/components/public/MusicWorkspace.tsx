@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import {
   Disc3,
-  ExternalLink,
   ListMusic,
   LoaderCircle,
   Maximize,
@@ -68,7 +67,6 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
   const { track, phase, time, duration } = model;
   const disabled = !track || phase === 'loading-playlist';
   const mode = modes[model.mode];
-  const original = track?.legacyKey?.match(/^netease:(\d+)$/)?.[1];
   const [settingsTab, setSettingsTab] = useState<'lyrics' | 'background'>('lyrics');
   const [preview, setPreview] = useState<number | null>(null);
   const dragging = useRef(false);
@@ -196,16 +194,6 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
               <RefreshCw size={14} />
               重试播放
             </button>
-            {original && (
-              <a
-                href={'https://music.163.com/song?id=' + original}
-                target="_blank"
-                rel="noreferrer"
-              >
-                在网易云音乐打开原曲
-                <ExternalLink size={13} />
-              </a>
-            )}
           </div>
         </div>
       )}

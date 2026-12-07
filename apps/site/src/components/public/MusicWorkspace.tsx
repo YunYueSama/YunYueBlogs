@@ -255,7 +255,14 @@ function Playlist() {
                 onPointerEnter={(e) => {
                   if (e.pointerType === 'mouse' && !e.buttons) model.prepareTrack(track.id);
                 }}
-                onFocus={() => model.prepareTrack(track.id)}
+                onPointerLeave={() => model.prepareTrack()}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse' && e.button === 0) model.prepareTrack(track.id, true);
+                }}
+                onFocus={(e) => {
+                  if (e.currentTarget.matches(':focus-visible')) model.prepareTrack(track.id);
+                }}
+                onBlur={() => model.prepareTrack()}
                 onClick={() => model.play(track.id)}
               >
                 <span>{String(index + 1).padStart(2, '0')}</span>

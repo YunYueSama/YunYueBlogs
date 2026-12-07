@@ -39,7 +39,7 @@ type Model = {
   seek: (seconds: number) => void;
   refreshLyrics: () => void;
   refreshSource: () => void;
-  prepareTrack: (id: string) => void;
+  prepareTrack: (id?: string, immediate?: boolean) => void;
   setLyricsVisible: (visible: boolean) => void;
 };
 const PlayerContext = createContext<Model | undefined>(undefined);
@@ -391,14 +391,17 @@ export function PlayerProvider({
     if (audio.currentTime) resumeAt.current = audio.currentTime;
     void start(track.id, true, undefined, wantsPlayback.current || !audio.paused);
   }
-  function prepareTrack(target: string) {
+  function prepareTrack(target?: string, immediate = false) {
     clearTimeout(hoverTimer.current);
+    if (!target) return;
     const item = tracks.find(t=>t.id===target);
     if (!item?.adjustable || item.id === selected.current) return;
-    hoverTimer.current = setTimeout(()=>{
+    const prepare = () => {
       if (item.id !== selected.current)
         preparePlayback(addressPath(item.id, defaultQuality));
-    },180);
+    };
+    if (immediate) prepare();
+    else hoverTimer.current = setTimeout(prepare, 65);
   }
   function toggle() {
     const audio = audioRef.current;

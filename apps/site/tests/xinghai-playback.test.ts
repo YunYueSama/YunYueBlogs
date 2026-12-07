@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import { createXinghaiPlayback } from '../src/components/public/xinghai-playback';
 
 const track = { id: '123', title: '测试曲', artist: '测试歌手', durationMs: 160000 };
-function upstream(rate = 320, size = 6400000) {
+function upstream(rate = 320, size = 6400000, reported = 320) {
   const calls = { token: 0, resolve: 0, media: 0 };
   const load: typeof fetch = async (input, options) => {
     const url = String(input);
@@ -11,7 +11,7 @@ function upstream(rate = 320, size = 6400000) {
     if (url.includes('/lx/api/')) {
       calls.resolve++;
       assert.equal(new Headers(options?.headers).get('X-Token'), 'fixture-token');
-      return Response.json({ code: 200, br: 320, url: 'http://m701.music.126.net/fixture.mp3' });
+      return Response.json({ code: 200, br: reported, url: 'http://m701.music.126.net/fixture.mp3' });
     }
     calls.media++;
     assert.equal(new URL(url).protocol, 'https:');
@@ -38,6 +38,15 @@ test('concurrent selections share token and verified address, renewal keeps the 
   assert.equal(resolve.hasFreshToken(), false);
   await resolve(track);
   assert.equal(calls.token, 2);
+});
+
+test('a measured 320002 bps recording uses direct playback only after frame and duration verification', async () => {
+  const good = upstream(320,6400000,320002);
+  assert.equal((await createXinghaiPlayback(good.load)(track)).quality, '320 kbps');
+  for (const bad of [upstream(128,6400000,320002), upstream(320,1200000,320002)]) {
+    await assert.rejects(createXinghaiPlayback(bad.load)(track), /source_quality_unavailable/);
+    assert.equal(bad.calls.media, 1);
+  }
 });
 
 test('actual downgraded MP3 and short preview cannot pass a claimed 320k response', async () => {

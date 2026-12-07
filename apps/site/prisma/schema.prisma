@@ -179,4 +179,17 @@ model SiteSetting {
   aboutContent        String    @default("")
   musicQuality        String    @default("high")
   musicSourceUrl      String    @default("")
+  musicProvider       String    @default("deployment")
+  musicAccountFallback Boolean  @default(true)
+  musicScriptId       String?
+  musicScript         MusicSourceFile? @relation(fields: [musicScriptId], references: [id], onDelete: Restrict)
+}
+
+model MusicSourceFile {
+  id         String @id
+  name       String
+  platforms  String
+  hosts      String
+  code       String
+  settings   SiteSetting[]
 }

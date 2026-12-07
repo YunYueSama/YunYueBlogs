@@ -23,6 +23,7 @@
     "perf": "node scripts/measure-performance.mjs"
   },
   "dependencies": {
+    "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
     "@prisma/client": "6.19.3",
     "@vercel/blob": "2.9.0",
     "aws4fetch": "^1.0.20",
@@ -32,11 +33,13 @@
     "framer-motion": "^12.0.0",
     "gray-matter": "^4.0.3",
     "hast-util-to-text": "^4.0.2",
+    "ipaddr.js": "^2.5.0",
     "jose": "^6.1.0",
     "katex": "^0.16.25",
     "kugoumusicapi": "https://codeload.github.com/MakcRe/KuGouMusicApi/tar.gz/da5ccfd9304c043085a2fd18e94ebc5c315044ab",
     "lucide-react": "^0.556.0",
     "next": "15.5.29",
+    "quickjs-emscripten-core": "^0.32.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",

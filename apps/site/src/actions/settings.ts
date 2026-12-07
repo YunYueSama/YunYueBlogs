@@ -1,5 +1,5 @@
 'use server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/auth';
 import { address, field, knownError, FormError, type ActionState } from '@/components/admin/fields';
@@ -49,10 +49,21 @@ export async function saveMusicSettings(_old: ActionState, form: FormData) {
     const musicQuality = field(form, 'musicQuality'),
       musicSourceUrl = address(field(form, 'musicSourceUrl', 2000), { external: true });
     if (!['standard', 'high', 'lossless'].includes(musicQuality)) throw new FormError('音质选项无效。');
+    const choice = field(form,'provider',80);
+    const scriptId = choice.startsWith('file:') ? choice.slice(5) : null;
+    if (choice && !(scriptId && /^[a-f0-9]{64}$/.test(scriptId)) && !['deployment','xinghai','account','compat'].includes(choice))
+      throw new FormError('请选择现有音源。');
+    if (choice==='compat' && !musicSourceUrl) throw new FormError('请填写兼容音乐服务地址。');
+    const accountFallback = form.get('accountFallback')==='on' && (choice==='xinghai' || !!scriptId);
+    if ((choice==='account'||accountFallback) && !process.env.KUGOU_MUSIC_COOKIE_JSON)
+      throw new FormError('请先在服务端配置酷狗账号。');
     await prisma.siteSetting.update({
       where: { id: 'default' },
-      data: { musicQuality, musicSourceUrl },
+      data: { musicQuality, musicSourceUrl, ...(choice && {musicProvider:scriptId?'file':choice,
+        musicScriptId:scriptId,musicAccountFallback:accountFallback}) },
     });
+    revalidateTag('music-source-policy');
+    revalidatePath('/api/music/[id]', 'page');
     revalidatePath('/(public)', 'layout');
     revalidatePath('/api/public-data');
     revalidatePath('/admin/music');

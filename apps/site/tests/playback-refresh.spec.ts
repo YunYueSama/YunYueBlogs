@@ -18,7 +18,7 @@ test('点击悬停的歌只取一次地址，歌词未返回时暂停和继续�
     }
     if (matches) {
       sources++;
-      // Keep resolution pending through the 180 ms hover delay.
+      // Keep the prepared address pending through the click.
       await new Promise(resolve => setTimeout(resolve, 300));
     }
     return route.fulfill({ json: {url: '/studio-audio/study-1.wav'} });
@@ -27,7 +27,20 @@ test('点击悬停的歌只取一次地址，歌词未返回时暂停和继续�
   target = await page.locator('script[data-tracks]').evaluate(el =>
     JSON.parse(el.getAttribute('data-tracks')!).find((row: string[]) => row[1] === 'netease:3405072664')[0]);
   await page.getByRole('tab', {name: '歌单', exact: true}).click();
-  await page.getByRole('button', {name: /玄翎谣/}).click();
+  const card = page.getByRole('button', {name: /玄翎谣/});
+  // Sweeping across a card used to leave a lookup scheduled after pointer exit.
+  await page.clock.install();
+  await card.evaluate(el => {
+    el.dispatchEvent(new PointerEvent('pointerover', {bubbles:true, pointerType:'mouse'}));
+    el.dispatchEvent(new PointerEvent('pointerout', {bubbles:true, pointerType:'mouse', relatedTarget:document.body}));
+  });
+  await page.clock.runFor(200);
+  expect(sources).toBe(0);
+  await card.hover();
+  await page.clock.runFor(70);
+  await expect.poll(() => sources).toBe(1);
+  expect(await page.locator('audio').getAttribute('src')).toBeNull();
+  await card.click();
   const deck = page.getByRole('region', {name: '播放器'});
   try {
     await expect.poll(() => lyrics).toBe(1);

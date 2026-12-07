@@ -1,0 +1,143 @@
+import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
+import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
+import { setTimeout as wait } from 'node:timers/promises';
+import { lxBridge } from './lx-bridge';
+import { sourceRequest, type SourceRequest } from './network';
+
+const engine = newQuickJSWASMModuleFromVariant(variant);
+type Run = { input: object; hosts: string[] };
+type Pending = { id: number; url: string; options?: SourceRequest };
+type GuestState = { result: string | null; failed: boolean; queue: Pending[]; timer: number | null };
+
+export async function runLx(code: string, run?: Run) {
+  const runtime = (await engine).newRuntime();
+  runtime.setMemoryLimit(12 * 1024 * 1024);
+  runtime.setMaxStackSize(384 * 1024);
+  const vm = runtime.newContext();
+  const controller = new AbortController();
+  const stop = AbortSignal.any([controller.signal, AbortSignal.timeout(7500)]);
+  let cpuBudget = 250,
+    sliceEnd = 0;
+  runtime.setInterruptHandler(() => performance.now() >= sliceEnd || stop.aborted);
+  function slice<T>(task: () => T): T {
+    const start = performance.now();
+    sliceEnd = start + cpuBudget;
+    try {
+      return task();
+    } finally {
+      cpuBudget -= performance.now() - start;
+    }
+  }
+  function evaluate(source: string, read = false) {
+    const result = slice(() => vm.evalCode(source, 'source.js', { type: 'global' }));
+    if (result.error) {
+      result.error.dispose();
+      throw Error('script');
+    }
+    try {
+      return read ? vm.getString(result.value) : '';
+    } finally {
+      result.value.dispose();
+    }
+  }
+  function jobs() {
+    for (let i = 0; i < 16; i++) {
+      const result = slice(() => runtime.executePendingJobs(64));
+      if (result.error) {
+        result.error.dispose();
+        throw Error('script');
+      }
+      if (result.value < 64) return;
+    }
+    throw Error('jobs');
+  }
+  try {
+    evaluate(lxBridge);
+    evaluate('lx.currentScriptInfo.rawScript=' + JSON.stringify(code));
+    if (run) evaluate('bridge.allowRequests()');
+    evaluate(code);
+    jobs();
+    const declared: unknown = JSON.parse(
+      evaluate('JSON.stringify(bridge.ready()?bridge.platforms():[])', true),
+    );
+    if (!Array.isArray(declared)) throw Error('platform');
+    const platforms = declared
+      .filter((p): p is string => typeof p === 'string' && /^[a-z0-9_-]{1,16}$/i.test(p))
+      .slice(0, 32);
+    if (!platforms.some((p) => p === 'wy' || p === 'kg')) throw Error('platform');
+    if (!run) return { platforms, url: '' };
+    evaluate('bridge.start(' + JSON.stringify(run.input) + ')');
+    const work = new Map<number, Promise<{ id: number; response: object | null }>>();
+    let requests = 0;
+    let networkRequests = 0;
+    let missingHost = '';
+    async function fetchJob(job: Pending) {
+      try {
+        const url = new URL(job.url);
+        if (!run!.hosts.includes(url.hostname)) {
+          if (/^[a-z0-9.-]{1,253}$/.test(url.hostname)) missingHost = url.hostname;
+          throw Error('host');
+        }
+        if (++networkRequests > 8) throw Error('network budget');
+        const res = await sourceRequest(url, job.options || {}, stop, 131072);
+        let body: unknown = await res.text();
+        try {
+          body = JSON.parse(body as string);
+        } catch {
+          /* LX also accepts text responses. */
+        }
+        return {
+          id: job.id,
+          response: { statusCode: res.status, headers: Object.fromEntries(res.headers), body },
+        };
+      } catch {
+        return { id: job.id, response: null };
+      }
+    }
+    for (let rounds = 0; rounds < 64; rounds++) {
+      stop.throwIfAborted();
+      evaluate('bridge.tick()');
+      jobs();
+      const raw = evaluate('JSON.stringify(bridge.state())', true);
+      if (raw.length > 65536) throw Error('result size');
+      const state: GuestState = JSON.parse(raw);
+      if (state.result && state.result.length < 8192) return { platforms, url: state.result };
+      if (state.failed) throw Error(missingHost ? 'unlisted ' + missingHost : 'source');
+      for (const job of state.queue) {
+        if (++requests > 24) throw Error('requests');
+        work.set(job.id, fetchJob(job));
+      }
+      // An optional update check can be slower than the address lookup.
+      // Deliver each completed LX callback independently, and abort extras after selection.
+      if (work.size) {
+        const next = Promise.race(work.values());
+        const result =
+          state.timer === null
+            ? await next
+            : await Promise.race([
+                next,
+                wait(Math.max(1, Math.min(7500, state.timer - Date.now())), null, { signal: stop }),
+              ]);
+        if (result) {
+          work.delete(result.id);
+          evaluate(
+            'bridge.deliver(' +
+              JSON.stringify(result.id) +
+              ',' +
+              (result.response === null) +
+              ',' +
+              JSON.stringify(result.response) +
+              ')',
+          );
+        }
+      } else if (state.timer !== null) {
+        await wait(Math.max(1, Math.min(7500, state.timer - Date.now())), undefined, { signal: stop });
+      } else throw Error('no result');
+    }
+    throw Error('runtime');
+  } finally {
+    controller.abort();
+    vm.dispose();
+    runtime.dispose();
+  }
+}

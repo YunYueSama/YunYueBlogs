@@ -24,3 +24,7 @@
 阅读 [`audio_cache.rs`](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-omni/src/audio_cache.rs) 的短前缀、地址缓存、渐进下载与邻曲预取。原生应用使用磁盘缓存，不能把其再次播放速度当作网站首次网络起播的基线。
 
 本站只预备当前/下一首地址，不预下载整曲；节省流量或隐藏页停止预取。样式和背景切换不触发取址或媒体下载。第三方适配器只在服务器运行窄协议，验证完整 320k 后返回 HTTPS CDN；CDN 失败独立回退账号源一次。直连音频不消耗本站 CF/Vercel 音频出口，账号回退仍可能走原 Worker。既有外部 CDN、第三方取址与地区网络会影响首次速度，必须分别报告冷点击、取址耗时和实际媒体字节。
+
+### 歌单点播的请求时机
+
+Folia 将地址准备与音频渐进下载分开。在网页端，歌单只准备取址 JSON，鼠标稳定停留 65 毫秒或按下主键时开始查询；快速扫过卡片时取消未触发的任务。键盘焦点使用同样的停留判断，触屏滑动沿用原生手势。播放沿用同一请求和音频元素。悬停、按下与移出的时机参考了 [instant.page 源码](https://github.com/instantpage/instant.page/blob/ebf967327d39fc60c899794acbc90a3a6f1ac2a2/instantpage.js#L211)。

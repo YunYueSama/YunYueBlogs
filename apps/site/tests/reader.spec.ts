@@ -122,8 +122,13 @@ test('书架直连封面失败后恢复首屏和滚动图片，成功的直连�
   await page.goto('/bangumi');
   const covers = page.locator('.shelf-cover');
   await expect.poll(() => covers.first().locator('img').evaluate(img =>
-    img instanceof HTMLImageElement && img.currentSrc.includes('/shelf/') && img.naturalWidth === 320
+    img instanceof HTMLImageElement && img.currentSrc.includes('/shelf/') && img.naturalWidth === 864
   )).toBe(true);
+  const firstRow = await covers.locator('img').evaluateAll(images =>
+    images.filter((image): image is HTMLImageElement => image instanceof HTMLImageElement).slice(0, 6).map(image => [image.currentSrc, getComputedStyle(image).objectPosition])
+  );
+  expect(new Set(firstRow.map(([src]) => src)).size).toBe(2);
+  expect(firstRow.slice(0, 3).map(([, position]) => position)).toEqual(['0% 50%', '50% 50%', '100% 50%']);
   for (const index of [7, 12]) {
     await covers.nth(index).scrollIntoViewIfNeeded();
     await expect.poll(() => covers.nth(index).locator('img').first().evaluate(
@@ -147,4 +152,21 @@ test('书架首页缓存保留搜索和分页入口', async ({ page }) => {
   await page.getByRole('searchbox').fill(title);
   await page.getByRole('button', {name:'搜索', exact:true}).click();
   await expect(cards.first().locator('h2')).toHaveText(title);
+});
+
+
+test('公开列表缓存只用于默认视图，查询参数仍会改变结果', async ({ request }) => {
+  for (const [path, empty] of [
+    ['/archive', '没有符合条件的文章'],
+    ['/projects', '没有匹配的项目'],
+    ['/friends', '暂时没有匹配的公开友链'],
+  ]) {
+    const regular = await request.get(path);
+    const filtered = await request.get(path + '?q=no-such-title-925713');
+    expect(regular.ok() && filtered.ok()).toBe(true);
+    expect(await regular.text()).not.toContain(empty);
+    expect(await filtered.text()).toContain(empty);
+  }
+  const essays = await request.get('/journal?type=essay');
+  expect(await essays.text()).toMatch(/aria-current="page"[^>]*href="\/journal\?type=essay"|href="\/journal\?type=essay"[^>]*aria-current="page"/);
 });

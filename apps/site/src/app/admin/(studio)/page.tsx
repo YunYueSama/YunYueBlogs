@@ -4,13 +4,11 @@ import { prisma } from '@/lib/prisma';
 import { VerifyPublication } from '@/components/admin/VerifyPublication';
 export default async function Dashboard() {
   await requireAdmin();
-  const [posts, publicCount, views, tracks, albums, site, drafts, recent] = await Promise.all([
-    prisma.post.count(),
-    prisma.post.count({ where: { published: true } }),
-    prisma.post.aggregate({ _sum: { views: true } }),
+  const [postGroups, tracks, albums, site, drafts, recent] = await Promise.all([
+    prisma.post.groupBy({ by: ['published'], _count: { _all: true }, _sum: { views: true } }),
     prisma.track.count({ where: { active: true } }),
     prisma.album.count(),
-    prisma.siteSetting.findUnique({ where: { id: 'default' } }),
+    prisma.siteSetting.findUnique({ where: { id: 'default' }, select: { bangumiLastSyncedAt: true, bangumiSyncStatus: true } }),
     prisma.post.findMany({
       where: { published: false },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
@@ -23,10 +21,13 @@ export default async function Dashboard() {
       select: { title: true, slug: true, publishedAt: true },
     }),
   ]);
+  const posts = postGroups.reduce((sum, group) => sum + group._count._all, 0);
+  const publicCount = postGroups.find(group => group.published)?._count._all ?? 0;
+  const views = postGroups.reduce((sum, group) => sum + (group._sum.views ?? 0), 0);
   const metrics = [
     ['文稿', posts, '/admin/posts'],
     ['公开文章', publicCount, '/admin/posts?state=public'],
-    ['文章浏览量', views._sum.views || 0, null],
+    ['文章浏览量', views, null],
     ['已上架曲目', tracks, '/admin/music'],
     ['相册', albums, '/admin/photowall'],
   ] as const;

@@ -18,7 +18,7 @@ export default async function BangumiManager({
   await requireAdmin();
   const { q = '' } = await searchParams;
   const [settings, items] = await Promise.all([
-    prisma.siteSetting.findUnique({ where: { id: 'default' } }),
+    prisma.siteSetting.findUnique({ where: { id: 'default' }, select: { bangumiUsername: true, bangumiLastSyncedAt: true, bangumiSyncStatus: true } }),
     prisma.bangumiItem.findMany({
       where: q ? { OR: [{ title: { contains: q } }, { originalTitle: { contains: q } }] } : {},
       orderBy: [{ updatedAt: 'desc' }, { subjectId: 'asc' }],

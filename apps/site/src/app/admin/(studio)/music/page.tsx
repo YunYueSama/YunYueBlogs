@@ -30,7 +30,10 @@ export default async function MusicWorkbench({
     .trim()
     .slice(0, 100);
   const [settings, files, trialTracks] = await Promise.all([
-    prisma.siteSetting.findUnique({ where: { id: 'default' } }),
+    prisma.siteSetting.findUnique({
+      where: { id: 'default' },
+      select: { musicScriptId: true, musicProvider: true, musicQuality: true, musicAccountFallback: true, musicSourceUrl: true },
+    }),
     prisma.musicSourceFile.findMany({
       select: { id: true, name: true, hosts: true, platforms: true },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],

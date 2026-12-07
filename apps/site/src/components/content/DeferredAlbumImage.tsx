@@ -48,7 +48,7 @@ export function DeferredAlbumImage(props: Props) {
 // Other rows gain a real source only when the observer approaches them. The frame reserves its final ratio.
 const transparentPixel = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 
-export function ShelfImage({ src, index }: { src: string; index: number }) {
+export function ShelfImage({ src, index, position }: { src: string; index: number; position?: string }) {
   const firstAtEveryWidth = index < 2;
   const firstRowMedia =
     index === 2 ? '(min-width:375px)' : index === 3 ? '(min-width:768px)' : index < 6 ? '(min-width:1024px)' : '';
@@ -70,6 +70,8 @@ export function ShelfImage({ src, index }: { src: string; index: number }) {
   }, [src, fallback, failed, firstAtEveryWidth, near]);
   const liveImage = {
     ref: image,
+    fetchPriority: firstAtEveryWidth && position ? 'high' as const : undefined,
+    style: position ? { objectPosition: position } : undefined,
     onError: () => { if (fallback) setFailed(true); },
   };
   const dimensions = {
@@ -96,7 +98,7 @@ export function ShelfImage({ src, index }: { src: string; index: number }) {
               near && <img {...dimensions} {...liveImage} src={source} />
             )}
             <noscript>
-              <img {...dimensions} src={fallback || src} loading="lazy" />
+              <img {...dimensions} style={liveImage.style} src={fallback || src} loading="lazy" />
             </noscript>
           </>
         ))}

@@ -5,7 +5,7 @@ import { Empty, PageTitle } from '@/components/content/Common';
 import { ShelfImage } from '@/components/content/DeferredAlbumImage';
 import { dateText, param, usableImage, type Query } from '@/components/content/data';
 import shelfCovers from '@/lib/shelf-covers.json';
-const localCovers: Record<string, string> = shelfCovers;
+const localCovers: Record<string, { src: string; position: string }> = shelfCovers;
 const statuses: Record<string, string> = {
   wish: '想看',
   doing: '在看',
@@ -15,14 +15,15 @@ const statuses: Record<string, string> = {
 };
 const pageSize = 24;
 
-function shelfThumbnail(value: string) {
+function shelfThumbnail(value: string): { src: string; position?: string } {
   const source = usableImage(value);
   // Match the full upstream path so a replaced cover naturally uses its new image.
   const original =
     /^https:\/\/lain\.bgm\.tv\/(?:r\/\d+\/)?(pic\/cover\/[lmsg]\/[a-f0-9]{2}\/[a-f0-9]{2}\/[\w-]+\.(?:jpe?g|png|webp))$/i.exec(
       source,
     );
-  return original ? localCovers[original[1]] ?? 'https://lain.bgm.tv/r/400/' + original[1] : imageVariant(source, 480);
+  if (original && localCovers[original[1]]) return localCovers[original[1]];
+  return { src: original ? 'https://lain.bgm.tv/r/400/' + original[1] : imageVariant(source, 480) };
 }
 export async function Shelf({ filters }: { filters: Query }) {
   const rawStatus = param(filters.status),
@@ -49,6 +50,7 @@ export async function Shelf({ filters }: { filters: Query }) {
     skip: (page - 1) * pageSize,
     take: pageSize,
   });
+  const covers = items.map(item => shelfThumbnail(item.coverUrl));
   const makeUrl = (s: string, p: number) => {
     const args = new URLSearchParams();
     if (q) args.set('q', q);
@@ -65,6 +67,9 @@ export async function Shelf({ filters }: { filters: Query }) {
   const syncTime = settings?.bangumiLastSyncedAt;
   return (
     <div className="content-wrap collection-page">
+      {covers[3]?.position && covers[3].src !== covers[0].src && (
+        <link rel="preload" as="image" fetchPriority="high" href={covers[3].src} media="(min-width:768px)" />
+      )}
       <PageTitle description="看过的故事、正在追的番，以及下一部期待。">ACG 书架</PageTitle>
       <p className="shelf-status">
         <span>{syncLabel}</span>
@@ -104,7 +109,7 @@ export async function Shelf({ filters }: { filters: Query }) {
           {items.map((item, index) => (
             <article key={item.id}>
               <a href={'https://bgm.tv/subject/' + item.subjectId} target="_blank" rel="noreferrer">
-                <ShelfImage src={shelfThumbnail(item.coverUrl)} index={index} />
+                <ShelfImage {...covers[index]} index={index} />
                 <h2>{item.title}</h2>
               </a>
               {item.originalTitle && item.originalTitle !== item.title && <p>{item.originalTitle}</p>}

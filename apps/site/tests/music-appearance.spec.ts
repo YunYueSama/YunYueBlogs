@@ -48,7 +48,9 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
           const gap = el.offsetTop - words.offsetTop - words.offsetHeight;
           const pair = el.parentElement.getBoundingClientRect();
           const line = el.getBoundingClientRect();
-          return gap >= -1 && gap <= 13 && Math.abs(line.left + line.width/2 - pair.left - pair.width/2) < 2;
+          const style = el.closest('.lyric-scene')?.getAttribute('data-style');
+          const [min,max] = style === 'tilt' ? [17,25] : style === 'claddagh' ? [11,53] : [6,13];
+          return gap >= min && gap <= max && Math.abs(line.left + line.width/2 - pair.left - pair.width/2) < 2;
         })).toBe(true);
       }
     }

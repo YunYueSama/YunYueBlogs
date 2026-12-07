@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import Link from 'next/link';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import { requireAdmin } from '@/lib/auth';
 import { saveSite } from '@/actions/settings';
@@ -36,6 +37,11 @@ export default async function SettingsManager() {
           <p>维护书房形象、作者介绍与公开友链。</p>
         </div>
       </header>
+      <section className="studio-panel">
+        <h2>站长账号</h2>
+        <p>当前登录账号为 {current.username}。</p>
+        <Link href="/admin/account" className="studio-secondary">管理账号与密码</Link>
+      </section>
       <section className="studio-panel">
         <h2>站点与作者</h2>
         <StudioForm action={saveSite}>

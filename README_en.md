@@ -1,62 +1,32 @@
-# YunYueBlogs · A personal writing studio
+# YunYueBlogs
 
-A personal blog and writing studio. The public site and its editor have shared one Next.js application since December 3, 2026.
+A personal blog, music player and publishing studio in one Next.js application. Readers can browse articles, journals, projects, albums and an ACG bookshelf, switch between three character themes, and open Robin without leaving the page. The music room includes nine lyric layouts, five background modes, bilingual lyrics and a fullscreen player. [Live site](https://yunyuesama.cn) · [中文](README.md)
 
-[中文](README.md) · [Live blog](https://yunyuesama.cn) · [Owner studio](https://yunyuesama.cn/admin)
+## Run locally
 
-The editor at `/admin` publishes to Neon PostgreSQL. Owner uploads use Vercel Blob, and the player uses the concept-account source at 320 kbps by default, delivering HTTP sources through the separate Cloudflare service and valid HTTPS sources directly. [Setup, migration, and production measurements](apps/site/README.md)
+Install Git and Node.js 22.12+ (22.x) or 24.x. The second repository supplies the public content, fonts and artwork used during setup.
 
-## Original Astro site and studio
-
-The sections below document the original deployment. Its studio retains historical revisions and music settings. Its public APIs still provide music, comments, and Robin chat for the current site.
-
-![Online studio sign-in](.github/readme/cloud-console-login.webp)
-
-## Features
-
-- Single-owner account, one-time activation, mandatory first password change, server-side sessions.
-- Markdown editing, autosave, revision conflict detection, offline draft recovery and export.
-- Articles, life journal, albums, projects, links, site settings and a Bangumi shelf.
-- Custom LX-compatible music sources, keyword search across declared channels, playlists, automatic lyrics and a compact preview player. Playback quality is controlled by the owner.
-- Public image-host integration; private R2 media is optional and disabled by default.
-- Immutable publishing snapshots, GitHub-to-Vercel builds and live-site verification.
-- Local fonts, restrained glass surfaces, scene transitions, responsive layouts and reduced-motion support.
-
-## Architecture
-
-| Component | Location / runtime |
-| --- | --- |
-| Public blog | [Separate Astro repository](https://github.com/YunYueSama/YunYueBlog), Vercel |
-| Online studio | `apps/console`, React / Vite, Cloudflare Worker + D1 |
-| Audio delivery | `apps/console/music-worker`, separate Cloudflare Worker |
-| Password and music resolution | `services/password-verifier`, Node / Vercel |
-| Legacy desktop manager | `my-blog-manager`, Next.js / FastAPI |
-
-Drafts and encrypted integration settings stay in D1. Publishing commits only selected public documents to the blog repository. The studio reports success after the production snapshot and public pages have been verified.
-
-## Self-hosting
-
-Fork both repositories and use the Node version specified by each package. Configure your own domains, repository names and resource bindings. Deploy the Node service, provision D1, initialize your private owner account, deploy the audio Worker and studio, then configure and deploy the blog.
-
-See the [deployment guide](docs/部署与运维指南.md), [studio README](apps/console/README.md) and [Node service README](services/password-verifier/README.md). There is no shared default account or bundled third-party source. Secrets, databases, backups and `.env` files must stay out of Git.
-
-```powershell
-cd apps/console
-npm.cmd ci
-npm.cmd test
-npm.cmd run build
+```sh
+git clone https://github.com/YunYueSama/YunYueBlogs.git
+cd YunYueBlogs
+git clone https://github.com/YunYueSama/YunYueBlog.git YunYueBlog
+cd apps/site
+npm ci
+npm run setup
+npm run build
+npm start
 ```
 
-## Bandwidth and limits
+Open [localhost:3000](http://localhost:3000) and follow the footer login link. On a **fresh installation**, sign in as `yunyue` with the temporary password `123456`. Enter the installation-specific setup code from `apps/site/prisma/data/initial-login.txt`, set your own password, then sign in again. If you supply `ADMIN_USERNAME` and a private `ADMIN_PASSWORD` before setup, the first sign-in still requires a password change and skips the setup code.
 
-Audio uses valid upstream HTTPS directly where possible, otherwise a signed URL to the separate Cloudflare service. Production audio bytes do not pass through Vercel. This still consumes visitor bandwidth and is subject to Cloudflare request/CPU limits, upstream availability and service terms. A rolling delivery budget is available. Lossless playback increases bandwidth and buffering; 320 kbps is the default.
+Existing accounts remain active on upgrade. Run `npm run db:migrate` before rebuilding. Site settings provide an account page for changing your username or password. Both operations invalidate existing sessions. For recovery, run `npm run admin:password` on the server.
 
-Plan limits change: check your own provider dashboards. R2 is opt-in. Robin uses a server-side DeepSeek key with separate API billing. Search support does not guarantee playback of every result.
+## Deployment and development
 
-## Contributing and licenses
+The current application lives in [apps/site](apps/site). Local installations use SQLite by default. Vercel deployments require persistent PostgreSQL. Media storage can use a local persistent directory, Vercel Blob or R2. The studio can import private LX-compatible sources and preview a track before switching providers. Supported music CDNs deliver audio directly; an optional Cloudflare relay handles account-backed playback. [Site operations](apps/site/README.md) · [Environment variables](apps/site/.env.example) · [Folia adaptations](apps/site/FOLIA-REFERENCE.md)
 
-Issues and focused pull requests are welcome. Include reproduction steps and relevant checks; remove credentials and private content from screenshots.
+Run `npm test` in `apps/site` for unit tests. After a production build use `npm run test:e2e` for Chrome tests with an isolated database. The legacy console, Windows manager and compatibility services remain in their own directories.
 
-Project-owned content is shared under [CC BY-NC 4.0](LICENSE). Third-party dependencies, fonts and artwork retain their respective terms. Witch on the Holy Night assets belong to TYPE-MOON and other rights holders; replace personal and third-party assets as needed before redistribution.
+## Credits and license
 
-Product and interaction inspiration: [spring_blogs](https://github.com/RRTiamo/spring_blogs), [QWidgetSekai](https://github.com/Aegisir/QWidgetSekai). The web implementation is independent. LX interface adaptation references [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop); see [third-party notices](services/password-verifier/THIRD_PARTY_NOTICES.md).
+Visual and interaction references include [Folia-rust](https://github.com/Techuouo520/Folia-rust), [spring_blogs](https://github.com/RRTiamo/spring_blogs), [QWidgetSekai](https://github.com/Aegisir/QWidgetSekai) and [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop). Project-owned content is licensed under [CC BY-NC 4.0](LICENSE). Third-party code, fonts and artwork retain their original terms. Witch on the Holy Night assets belong to TYPE-MOON and their respective rights holders. [Third-party notices](services/password-verifier/THIRD_PARTY_NOTICES.md)

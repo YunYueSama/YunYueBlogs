@@ -34,7 +34,7 @@ export async function authenticate(username: string, password: string) {
   )
     return null;
   await prisma.loginAttempt.deleteMany({ where: { scope } });
-  return { id: user.id, version: user.sessionVersion };
+  return { id: user.id, version: user.sessionVersion, mustChangePassword: user.mustChangePassword };
 }
 
 export async function createSession(userId: string, version: number) {
@@ -53,16 +53,22 @@ export async function createSession(userId: string, version: number) {
 export async function deleteSession() {
   (await cookies()).delete(cookieName);
 }
-export const getSession = cache(async () => {
+export const getLoginSession = cache(async () => {
   const token = await readSessionToken((await cookies()).get(cookieName)?.value);
   if (!token) return null;
   return prisma.user.findFirst({
     where: { id: token.id, sessionVersion: token.version },
-    select: publicUser,
+    select: { ...publicUser, sessionVersion: true, mustChangePassword: true },
   });
 });
+// Uploads, preview and other privileged APIs use only a fully activated session.
+export async function getSession() {
+  const user = await getLoginSession();
+  return user?.mustChangePassword ? null : user;
+}
 export async function requireAdmin() {
-  const admin = await getSession();
+  const admin = await getLoginSession();
   if (!admin) redirect('/admin/login');
+  if (admin.mustChangePassword) redirect('/admin/account');
   return admin;
 }

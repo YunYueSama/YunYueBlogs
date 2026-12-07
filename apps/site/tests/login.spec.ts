@@ -1,4 +1,7 @@
 import { test, expect } from './browser';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 
 test.describe('创作间原生表单', () => {
   test.use({ javaScriptEnabled: false });
@@ -44,4 +47,50 @@ test('登录客户端仍收到 JSON 错误与成功结果', async ({ request, ba
   expect(valid.status()).toBe(200);
   expect(await valid.json()).toEqual({ ok: true });
   expect((await request.get('/admin', { maxRedirects: 0 })).status()).toBe(200);
+});
+
+test('新安装必须先改密，随后可单独改账号并撤销旧会话', async ({ page, request, baseURL }) => {
+  const headers = { Origin: baseURL!, Accept: 'application/json' };
+  const login = (username: string, password: string) =>
+    request.post('/api/auth/login', { headers, form: { username, password } });
+  const changed = randomBytes(24).toString('base64url');
+  expect(await (await login('yunyue', '123456')).json()).toMatchObject({ mustChangePassword: true });
+  expect((await request.get('/api/admin/version')).status()).toBe(401);
+  await page.goto('/admin/login');
+  await page.getByLabel('站长账号').fill('yunyue');
+  await page.getByLabel('密码', { exact: true }).fill('123456');
+  await page.getByRole('button', { name: '登录创作间' }).click();
+  await expect(page).toHaveURL(baseURL + '/admin/account');
+  await page.goto('/admin/settings');
+  await expect(page).toHaveURL(baseURL + '/admin/account');
+  const fillFirst = async (code: string) => {
+    await page.getByLabel('当前密码').fill('123456');
+    await page.locator('[name="newPassword"]').fill(changed);
+    await page.getByLabel('确认新密码').fill(changed);
+    await page.locator('[name="setupCode"]').fill(code);
+    await page.getByRole('button', { name: '保存并重新登录' }).click();
+  };
+  await fillFirst('incorrect');
+  await expect(page.getByRole('alert')).toContainText('设置码不正确');
+  const local = await readFile(join(process.env.YUNYUE_TEST_INSTALL!, 'prisma/data/initial-login.txt'), 'utf8');
+  const code = /首次设置码 (\S+)/.exec(local)![1];
+  await fillFirst(code);
+  await expect(page.getByRole('status')).toContainText('账密已更新');
+  expect((await request.get('/admin/account', { maxRedirects: 0 })).status()).toBe(307);
+  expect((await login('yunyue', '123456')).status()).toBe(401);
+  expect((await login('yunyue', changed)).ok()).toBe(true);
+
+  await page.getByLabel('站长账号').fill('yunyue');
+  await page.getByLabel('密码', { exact: true }).fill(changed);
+  await page.getByRole('button', { name: '登录创作间' }).click();
+  await expect(page).toHaveURL(baseURL + '/admin');
+  await page.goto('/admin/settings');
+  await page.getByRole('link', { name: '管理账号与密码' }).click();
+  await page.getByLabel('站长账号').fill('renamed-editor');
+  await page.getByLabel('当前密码').fill(changed);
+  await page.getByRole('button', { name: '保存并重新登录' }).click();
+  await expect(page.getByRole('status')).toContainText('账密已更新');
+  expect((await request.get('/api/admin/version')).status()).toBe(401);
+  expect((await login('yunyue', changed)).status()).toBe(401);
+  expect(await (await login('renamed-editor', changed)).json()).toEqual({ ok: true });
 });

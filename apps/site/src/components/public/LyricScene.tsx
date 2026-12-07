@@ -112,7 +112,8 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
     if (!content) return;
     const rail = Array.from(scene.querySelectorAll<HTMLElement>('.scene-neighbor'));
     const fit = () => {
-      const scale = Math.min(1, (scene.clientHeight - 12) / content.scrollHeight,
+      const available = scene.querySelector('.scene-main')?.clientHeight ?? scene.clientHeight;
+      const scale = Math.min(1, Math.max(0,available - 12) / content.scrollHeight,
         (scene.clientWidth - 12) / content.scrollWidth);
       content.style.setProperty('--scene-scale', String(scale));
       // A wrapped translation changes the distance to both adjacent lines.
@@ -130,7 +131,7 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
       }
     };
     const resize = new ResizeObserver(fit);
-    for (const node of new Set([scene, content, ...rail])) resize.observe(node);
+    for (const node of new Set([scene, content.parentElement!, content, ...rail])) resize.observe(node);
     fit();
     return () => resize.disconnect();
   }, [current,style,rows]);
@@ -145,15 +146,15 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
       return <button key={row.line.time+':'+row.line.text} type="button" aria-current={selected || undefined} aria-label={[row.line.text,row.translation].filter(Boolean).join(' ')}
         className="scene-neighbor" data-distance={Math.abs(delta)} onClick={()=>seek(row.line.time)}>
         {selected && style!=='still' ? <SceneWords row={row} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/> : <span>{row.line.text}</span>}
-        {row.translation && <small>{row.translation}</small>}
+        {row.translation && (selected || style === 'still') && <small>{row.translation}</small>}
       </button>;
     })}</div> : <>
-      <div key={current.line.time+current.line.text} className="scene-current" aria-current="true">
+      <div className="scene-main"><div key={current.line.time+current.line.text} className="scene-current" aria-current="true">
         <div className="scene-fit">
         <SceneWords key={style} row={current} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/>
-        {current.translation && <p className="scene-translation">{current.translation}</p>}
         </div>
-      </div>
+      </div></div>
+      {current.translation && <p className="scene-translation">{current.translation}</p>}
     </>}
   </div>;
 }

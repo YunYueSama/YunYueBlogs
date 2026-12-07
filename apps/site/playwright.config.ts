@@ -1,8 +1,12 @@
 import { defineConfig } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const port = process.env.YUNYUE_TEST_PORT || '3193';
 process.env.YUNYUE_TEST_PASSWORD ||= randomBytes(24).toString('base64url');
+process.env.YUNYUE_TEST_INSTALL ||= mkdtempSync(join(tmpdir(), 'yunyue-site-test-'));
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',

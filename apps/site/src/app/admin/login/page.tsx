@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation';
-import { getSession } from '@/lib/auth';
+import { getLoginSession } from '@/lib/auth';
 import { LoginForm } from '@/components/admin/LoginForm';
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (await getSession()) redirect('/admin');
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; updated?: string }> }) {
+  const user = await getLoginSession();
+  if (user) redirect(user.mustChangePassword ? '/admin/account' : '/admin');
+  const query = await searchParams;
   return (
     <main className="studio-login">
       <section className="studio-login-art">
@@ -20,7 +22,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div>
           <p className="studio-byline">YunYueSama</p>
           <h2>回到创作间</h2>
-          <LoginForm invalid={(await searchParams).error === 'credentials'} />
+          {query.updated === '1' && <p role="status">账密已更新，请使用新的账密登录。</p>}
+          <LoginForm invalid={query.error === 'credentials'} />
           <a href="/">返回公开博客</a>
         </div>
       </section>

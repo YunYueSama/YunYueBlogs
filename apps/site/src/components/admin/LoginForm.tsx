@@ -19,7 +19,8 @@ export function LoginForm({ invalid }: { invalid: boolean }) {
         setError(data.error);
         return;
       }
-      window.location.replace('/admin');
+      const result = await response.json();
+      window.location.replace(result.mustChangePassword ? '/admin/account' : '/admin');
     } catch {
       setError('无法连接创作间，请检查网络后重试。');
     } finally {

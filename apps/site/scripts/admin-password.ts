@@ -7,23 +7,29 @@ import { prisma } from '../src/lib/prisma';
 import { newCredentialsSchema } from '../src/lib/validations';
 
 async function main() {
+  const initial = process.argv.includes('--initial');
+  const existing = await prisma.user.findFirst({ select: { id: true, username: true } });
+  if (initial && existing) return;
   const account =
     process.env.ADMIN_USERNAME ||
-    (await prisma.user.findFirst({ select: { username: true } }))?.username ||
-    'admin';
-  const password = process.env.ADMIN_PASSWORD || randomBytes(24).toString('base64url');
-  const fields = newCredentialsSchema.parse({ username: account, password });
+    existing?.username || 'yunyue';
+  const sharedDefault = initial && !process.env.ADMIN_PASSWORD;
+  const password = process.env.ADMIN_PASSWORD || (sharedDefault ? '123456' : randomBytes(24).toString('base64url'));
+  const username = newCredentialsSchema.shape.username.parse(account);
+  if (!sharedDefault) newCredentialsSchema.shape.password.parse(password);
+  const setupCode = sharedDefault ? randomBytes(18).toString('base64url') : null;
   const directory = path.resolve('prisma/data');
   await mkdir(directory, { recursive: true });
   const temporary = path.join(directory, `initial-login-${randomBytes(6).toString('hex')}.tmp`);
   if (!process.env.ADMIN_PASSWORD)
-    await writeFile(temporary, `账号 ${account}\n密码 ${password}\n`, { mode: 0o600, flag: 'wx' });
-  const digest = await hash(fields.password, 12);
-  const admin = await prisma.user.upsert({
-    where: { username: account },
-    create: { username: account, passwordHash: digest, nickname: '云月' },
-    update: { passwordHash: digest, sessionVersion: { increment: 1 } },
-  });
+    await writeFile(temporary, `账号 ${username}\n密码 ${password}\n` + (setupCode ? `首次设置码 ${setupCode}\n` : ''), { mode: 0o600, flag: 'wx' });
+  const data = { username, passwordHash: await hash(password, 12), mustChangePassword: initial,
+    setupCodeHash: setupCode ? await hash(setupCode, 12) : null };
+  // A second installer must never replace an account that has already been claimed.
+  const admin = initial
+    ? await prisma.user.create({ data: { ...data, nickname: '云月' } })
+    : await prisma.user.upsert({ where: { username }, create: { ...data, nickname: '云月' },
+        update: { ...data, sessionVersion: { increment: 1 } } });
   await prisma.loginAttempt.deleteMany({ where: { scope: admin.id } });
   if (!process.env.ADMIN_PASSWORD) await rename(temporary, path.join(directory, 'initial-login.txt'));
   else if (!process.argv.includes('--initial'))

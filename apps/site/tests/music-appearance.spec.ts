@@ -38,6 +38,15 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
           const next = rail.querySelector('[data-distance="1"]')!.getBoundingClientRect();
           return next.top - current.bottom;
         })).toBeGreaterThan(1);
+      } else {
+        const subtitle = panel.locator('.scene-translation');
+        await expect(subtitle).toHaveCSS('text-align','center');
+        await expect.poll(() => subtitle.evaluate(el => {
+          const area = el.closest('.lyric-scene')!.getBoundingClientRect();
+          const line = el.getBoundingClientRect();
+          return Math.abs(line.left + line.width/2 - area.left - area.width/2) < 2 &&
+            Math.abs(area.bottom - line.bottom) < 2;
+        })).toBe(true);
       }
     }
   }
@@ -45,6 +54,8 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
   for(const [id,name] of [['common','通用'],['monet','莫奈'],['nomand','漫游'],['latent','隐现'],['sora','空']]){
     await settings.getByRole('group',{name:'背景类型'}).getByRole('button',{name,exact:true}).click();
     await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background',id);
+    if (id === 'latent') await expect(player.locator('.latent-mesh')).toBeVisible();
+    if (id === 'monet') await expect(player.locator('.music-backdrop img')).toHaveCSS('animation-duration','240s');
   }
   expect(sources).toBe(1);expect(media).toBe(0);
   await expect(panel.locator('.lyric-list')).toHaveCount(0);

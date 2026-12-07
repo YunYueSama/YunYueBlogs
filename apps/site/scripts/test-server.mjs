@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { cp, mkdir, mkdtemp, open } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 
 const port = process.env.YUNYUE_TEST_PORT || '3193';
-const directory = await mkdtemp(resolve(tmpdir(), 'yunyue-site-test-'));
+const directory = process.env.YUNYUE_TEST_INSTALL;
+if (!directory) throw new Error('请从 npm run test:e2e 启动测试。');
 const dbPath = resolve(directory, 'test.db');
 await mkdir(directory, { recursive: true });
 await (await open(dbPath, 'wx')).close();
@@ -39,10 +39,13 @@ await cp('.next', env.YUNYUE_TEST_DIST, {
 if (!env.ADMIN_PASSWORD) throw new Error('请从 npm run test:e2e 启动测试。');
 for (const [entry, ...args] of [
   ['prisma/build/index.js', 'migrate', 'deploy'],
+  ['tsx/dist/cli.mjs', resolve('scripts/admin-password.ts'), '--initial'],
   ['tsx/dist/cli.mjs', 'prisma/seed.ts'],
 ]) {
+  const bootstrap = args.includes('--initial');
   const result = spawnSync(process.execPath, [resolve('node_modules', entry), ...args], {
-    env,
+    env: bootstrap ? { ...env, ADMIN_USERNAME: '', ADMIN_PASSWORD: '' } : env,
+    cwd: bootstrap ? directory : process.cwd(),
     stdio: 'inherit',
   });
   if (result.status !== 0) process.exit(result.status || 1);
@@ -52,7 +55,11 @@ const isolate = spawnSync(
   [
     '--input-type=module',
     '-e',
-    `import {PrismaClient} from '@prisma/client'; const db=new PrismaClient(); try { await db.siteSetting.update({where:{id:'default'},data:{musicSourceUrl:''}}); } finally { await db.$disconnect(); }`,
+    `import {PrismaClient} from '@prisma/client'; import {hash} from 'bcryptjs';
+     const db=new PrismaClient(); try {
+       await db.user.create({data:{username:process.env.ADMIN_USERNAME,passwordHash:await hash(process.env.ADMIN_PASSWORD,12),nickname:'云月'}});
+       await db.siteSetting.update({where:{id:'default'},data:{musicSourceUrl:''}});
+     } finally { await db.$disconnect(); }`,
   ],
   { env, stdio: 'inherit' },
 );

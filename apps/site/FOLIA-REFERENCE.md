@@ -15,11 +15,15 @@
 
 阅读 [`folia-visualizer/src/registry.rs`](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/registry.rs) 及对应模式的布局、文字和绘制模块，九种网页场景分别实现单句浮现、错落分行、静态三句、倾斜排字、椭圆文字、核心词云、雾面显字、竖排光束与封面诗笺。设置三列静态构图预览，未选场景不运行。
 
-[`background.rs`](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/background.rs) 的五种背景对应几何、封面柔色、条纹玻璃、渐变色域与星点。本站用 CSS 和当前曲的 96px 封面实现，沿用三个角色主题色。雾笺与绘光是轻量适配，不包含原版字体笔画擦除、体积光或音频频谱驱动的 GPU 效果。
+[`background.rs`](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/background.rs) 的五种背景对应几何、封面柔色、条纹玻璃、渐变色域与星点。本站用 CSS 和与唱片共用的当前曲封面实现，沿用三个角色主题色。雾笺与绘光是轻量适配，不包含原版字体笔画擦除、体积光或音频频谱驱动的 GPU 效果。
 
 逐词进度取播放器媒体时钟，预编译真实词时间；只有普通 LRC 时按行估时。只更新当前句的 DOM，暂停/后台/切歌单停止动态；静态模式不运行逐词帧循环，减少动态偏好保留文字同步。换句、尺寸变化时才测量长句布局，避免逐帧读写几何。
 
 ## 加载与流量取舍
+
+字幕位置按 [registry.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/registry.rs) 和 [now_playing.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-ui/src/now_playing.rs) 的独立底部字幕区适配。七种主场景在歌词画布底部居中放译文，静止按句配对，莫奈只在当前句下沿同一左边线展示译文。
+
+背景以 [monet_background.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/src/monet_background.rs) 的封面明度三段映射、6px 柔焦和 240 秒漂移为参考。[latent.wgsl](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-visualizer/shaders/backgrounds/latent.wgsl) 则把封面色与角色色叠成网格，加有序抖动纹理。网页复用正在展示的封面，一次缩采样为六个色块与一张小纹理，用 CSS 做缓慢运动。暂停、离屏和减少动态效果时停止装饰动画。
 
 阅读 [`audio_cache.rs`](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-omni/src/audio_cache.rs) 的短前缀、地址缓存、渐进下载与邻曲预取。原生应用使用磁盘缓存，不能把其再次播放速度当作网站首次网络起播的基线。
 

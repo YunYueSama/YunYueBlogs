@@ -1,109 +1,55 @@
-<div align="center">
+# 云月博客 · YunYueBlogs
 
-# 云月的创作间 · YunYueBlogs
+云月博客以《魔法使之夜》的三位角色为主题，把阅读、音乐与站长创作间放在同一个 Next.js 应用中。站长可以从页脚登录，在线编辑和发布文章。[正式站](https://yunyuesama.cn) · [音乐页](https://yunyuesama.cn/music) · [English](README_en.md)
 
-**把日常写成文字，把喜欢留在自己的站点。**
+## 读者站与创作间
 
-[逛逛博客](https://yunyuesama.cn) · [站长创作间](https://yunyuesama.cn/admin) · [English](README_en.md)
+- **阅读**　文章、生活手记、作品、相册和 ACG 书架共用三套角色主题，导航提供一言，Robin 在当前页面内打开。
+- **音乐**　封面墙、全屏播放器、九种歌词布局与五种背景可自由组合。支持原文与译文、有时间标记的逐字歌词及纯音乐提示。音乐工作台支持导入私有洛雪音源脚本、核对允许的域名、选曲试播和切换备用来源。
+- **管理**　创作间提供文稿、素材、站点设置与账密管理。文章保存为草稿后可继续编辑，发布后刷新公开页面。站长可在「站点设置 → 管理账号与密码」修改登录名或密码。
 
-</div>
+## 从 GitHub 全新安装
 
-正式域名自 2026-12-03 起运行 `apps/site`。读者站和站长创作间共用 Next.js 应用。文章在 `/admin` 发布到 Neon PostgreSQL，上传的图片存放在 Vercel Blob，概念版账号音源默认极高音质，HTTP 音源经独立 Cloudflare 服务传输，有效 HTTPS 地址可直连。[部署、迁移与线上验收](apps/site/README.md)
+使用 Node.js 22.12+（22.x）或 24.x、npm 和 Git。主应用位于 `apps/site`，初始化还会从独立的公开内容仓库读取文章、字体和角色素材。
 
-## 原 Astro 站与独立控制台
+```sh
+git clone https://github.com/YunYueSama/YunYueBlogs.git
+cd YunYueBlogs
+git clone https://github.com/YunYueSama/YunYueBlog.git YunYueBlog
+cd apps/site
+npm ci
+npm run setup
+npm run build
+npm start
+```
 
-以下说明和截图记录原系统。原控制台保存历史修订与音源配置，原 Astro 项目的公开接口继续为新版提供音乐、评论和 Robin 聊天服务。
+打开 [本机读者站](http://localhost:3000)，点击页脚「站长登录」。空数据库按以下流程创建第一个站长账号。
 
-![云月创作间登录页](.github/readme/cloud-console-login.webp)
+1. 默认账号为 `yunyue`，初始密码为 `123456`。安装程序把本次安装的私有设置码写入 `apps/site/prisma/data/initial-login.txt`。
+2. 首次登录后，填写当前密码、设置码和自己的新密码。新密码至少 12 个字符，UTF-8 编码后最多 72 字节。完成后用新账密登录创作间。
+3. 也可在安装前自行设置 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD`。使用自定初始密码时，首次登录仍要改密，无需设置码。
 
-## 可以做什么
+升级已有站点时运行 `npm run db:migrate`，然后重新构建。迁移保留已有站长的账号、密码和启用状态。忘记密码或遗失设置码时，在该实例的受信任环境中运行 `npm run admin:password`；默认将生成的恢复密码写入同一个私有文件。修改账密后，旧会话失效。
 
-- **在线写作**：单站长账号、首次改密、Markdown 预览、自动保存、修订冲突提示、断网草稿恢复与导出。
-- **整理自己的小站**：文章与生活动态、相册、作品、友链、站点外观、Bangumi ACG 书架。
-- **收藏音乐**：自定义 LX 兼容音源、五渠道关键词检索、歌单排序、自动歌词、右侧试听播放器；音质由站长统一配置。
-- **减少播放等待**：边缘共享短期播放地址，同曲并发合并取源，预备地址时不下载音频；整曲直连平台或独立音频服务，减少 Vercel 流量。
-- **图片管理**：连接自己的公开图床、上传记录、编辑器选图；私有 R2 素材为可选功能。
-- **明确的发布状态**：草稿保存后可继续修改，正式发布生成不可变公开快照，由 GitHub / Vercel 构建，正式站核验通过后显示上线。
-- **轻盈的交互**：局部玻璃、场景视差、原生 View Transition 与短时淡入；小屏和减少动态效果偏好有对应处理。
+## 数据、部署与流量
 
-## 仓库怎么分
+本地默认使用 SQLite。Vercel 部署使用持久 PostgreSQL；正式站使用 Neon。图片可用本机持久目录、Vercel Blob 或配置好的 R2。第三方服务凭据存放在服务端环境变量中。[站点部署与运维](apps/site/README.md) · [配置示例](apps/site/.env.example)
 
-| 位置 | 职责 |
+音乐优先复用短时播放地址。同曲并发请求会合并，准备地址时不会预下载整首音频。可用 HTTPS 音源由浏览器直连音乐 CDN，酷狗账号备用可使用独立 Cloudflare 音频中转。中转会产生请求与传输用量，实际起播时间取决于上游、缓存和访客网络。[音乐实现与 Folia 参考](apps/site/FOLIA-REFERENCE.md)
+
+## 代码与验证
+
+| 目录 | 用途 |
 | --- | --- |
-| [YunYueBlog](https://github.com/YunYueSama/YunYueBlog)（独立仓库） | Astro 7 / React 19 公开站，静态页面与少量动态 API |
-| [`apps/console`](apps/console) | React / Vite 创作间，Cloudflare Worker API 与 D1 |
-| [`apps/console/music-worker`](apps/console/music-worker) | 独立 Cloudflare 音频传输服务 |
-| [`services/password-verifier`](services/password-verifier) | Node scrypt 与隔离的音乐脚本解析，可部署于 Vercel |
-| [`my-blog-manager`](my-blog-manager) | 保留的旧版 Windows 本地管理端（Next.js / FastAPI） |
-| [`docs`](docs/README.md) | 自建、架构与设计资料 |
+| [apps/site](apps/site) | 当前读者站、创作间、API、数据库迁移与浏览器测试 |
+| [apps/console/music-worker](apps/console/music-worker) | 独立音频传输服务 |
+| [apps/console](apps/console) · [services/password-verifier](services/password-verifier) | 原 Cloudflare 控制台及兼容服务 |
+| [my-blog-manager](my-blog-manager) | 旧版 Windows 本地管理端 |
 
-```mermaid
-flowchart LR
-    O[站长浏览器] --> C[创作间 / Worker]
-    C --> D[(D1 草稿与修订)]
-    C --> N[Node 密码与音源解析]
-    C --> G[公开快照 / GitHub]
-    G --> V[Vercel / Astro 博客]
-    U[访客] --> V
-    U --> M[原站 HTTPS / 独立 Cloudflare 音频服务]
-```
-
-## 自己搭一个
-
-先 Fork 本仓库与公开博客仓库，准备符合各 `package.json` engines 的 Node.js、Git、Cloudflare 和 Vercel 账号。控制台使用 `cf` CLI；请先登录自己的账号，核对免费额度。
-
-```powershell
-# 在本仓库中运行；公开站是第二个独立 Git 仓库
- git clone https://github.com/<your-name>/YunYueBlog.git YunYueBlog
- cd apps/console
- npm.cmd ci
- npm.cmd test
- npm.cmd run build
-```
-
-正式接入顺序是：**Node 服务 → D1 与初始化账号 → 音频 Worker → 创作间 → 公开博客环境变量 → 实际页面验收**。域名、仓库名和绑定名称需要换成自己的，不能直接复用作者的生产配置。
-
-完整步骤见[部署与运维指南](docs/部署与运维指南.md)，各服务的变量和限制见[控制台说明](apps/console/README.md)、[Node 服务说明](services/password-verifier/README.md)。没有默认共享账号；初始化脚本从私有进程环境读取账号与密码，生成一次性激活票据，第一次登录必须改密。
-
-日常使用：在自己的管理域名登录 → 编辑并保存 → 检查选入公开快照的内容 → 发布 → 等待正式站核验。**保存草稿不会立即改动公开站**。初始化后也可以继续通过 Git 编辑公开仓库；多人同时维护时，发布前请核对云端文稿与仓库差异。
-
-## 音乐与费用
-
-音乐搜索支持音源声明的网易云、酷狗、QQ、酷我、咪咕渠道。导入脚本后先测试再启用；第三方音源的可用性、版权和渠道规则由相应提供方决定，不保证每首歌、每种音质都可用。项目不附带第三方音源文件、平台 Cookie 或付费内容。
-
-Vercel 只处理公开页面、少量 JSON 与 Node 解析，音频正文优先原站 HTTPS 直连，需要时走独立 Cloudflare 服务。HTTPS 地址通过正常证书验证，不通过关闭 TLS 校验处理失败。
-
-**绕开 Vercel 不等于没有成本。** Cloudflare Workers 有请求数、CPU 等限制，中转还有服务条款及上游限速；无损会增加访客流量和缓冲时间。默认 320 kbps，支持站长选择无损及兼容回退；可设置滚动 31 日中转预算。平台额度会变，以自己的控制台与官方最新说明为准，不把某个固定额度写成所有套餐的承诺。R2 私有素材默认不创建、不绑定，需要时单独开通。
-
-Robin 聊天使用服务端 DeepSeek API Key，计费独立于网站流量；没有配置时不影响静态阅读与本地小考。
-
-## 开发与贡献
-
-欢迎分享体验、提交问题或提出小功能。提 Issue 时附复现步骤、浏览器与去除隐私后的截图；PR 请说明改动目的和实际验证。
-
-```powershell
-# 创作间
-cd apps/console
-npm.cmd run typecheck
-npm.cmd test
-npm.cmd run build
-
-# Node 服务
-cd ../../services/password-verifier
-npm.cmd ci
-npm.cmd test
-
-# 公开博客（独立仓库）
-cd ../../YunYueBlog
-npm.cmd ci
-npm.cmd test
-npm.cmd run build
-```
-
-本机凭据、数据库、草稿备份、`.env`、`.cloudflare` 和 `.vercel` 不进入仓库。示例环境文件只放空值；公开内容、运行素材和许可证需要保留。
+在 `apps/site` 中运行 `npm test` 验证单元逻辑，运行 `npm run build` 后执行 `npm run test:e2e` 验证界面。端到端测试使用独立临时数据库和 Chrome。
 
 ## 参考与许可
 
-感谢 [spring_blogs](https://github.com/RRTiamo/spring_blogs)、[QWidgetSekai](https://github.com/Aegisir/QWidgetSekai) 提供产品与交互思路；Web 界面按本项目技术栈独立实现。LX 音源接口适配参考 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop)，相关适配代码出处与 Apache-2.0 文本见[第三方声明](services/password-verifier/THIRD_PARTY_NOTICES.md)。
+界面与交互参考 [Folia-rust](https://github.com/Techuouo520/Folia-rust)、[spring_blogs](https://github.com/RRTiamo/spring_blogs) 和 [QWidgetSekai](https://github.com/Aegisir/QWidgetSekai)。洛雪接口参考 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop)。[第三方声明](services/password-verifier/THIRD_PARTY_NOTICES.md)
 
-仓库自有内容遵循 [CC BY-NC 4.0](LICENSE)。第三方代码、字体、图片、角色与游戏素材各自适用原许可；《魔法使之夜》相关权利属于 TYPE-MOON 及相关权利人，仓库许可不代表取得这些素材的再授权。自建和再分发前请替换个人内容、确认素材使用权限。
+仓库自有内容遵循 [CC BY-NC 4.0](LICENSE)。第三方代码、字体、图片和游戏素材各自适用原许可。《魔法使之夜》相关权利属于 TYPE-MOON 及相关权利人。

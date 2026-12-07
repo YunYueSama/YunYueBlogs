@@ -342,7 +342,7 @@ export function MusicWorkspace() {
       </header>
       <section ref={stage} className="music-page-stage radio-deck" aria-label="播放器" data-tab={tab} data-appearance={appearance} data-idle={idle}
         onPointerMove={wake} onPointerDown={wake} onKeyDown={wake} onFocusCapture={wake}>
-        <MusicBackdrop mode={background} cover={coverImage(track, 96)} playing={phase === 'playing'} />
+        <MusicBackdrop mode={background} cover={cover} playing={phase === 'playing'} />
         <div className="music-page-grid">
           <div className="music-page-console">
             <div className="music-disc" data-playing={phase === 'playing'}>

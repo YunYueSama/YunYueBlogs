@@ -53,6 +53,25 @@ export function ShelfImage({ src, index }: { src: string; index: number }) {
   const firstRowMedia =
     index === 2 ? '(min-width:375px)' : index === 3 ? '(min-width:768px)' : index < 6 ? '(min-width:1024px)' : '';
   const { frame, near } = useNearViewport(firstAtEveryWidth);
+  const image = useRef<HTMLImageElement>(null);
+  const [failed, setFailed] = useState(false);
+  const cover = /^https:\/\/lain\.bgm\.tv\/r\/400(\/pic\/cover\/.+)$/.exec(src);
+  const fallback = cover ? '/api/bangumi/cover?path=' + encodeURIComponent(cover[1]) : '';
+  const source = failed && fallback ? fallback : src;
+  useEffect(() => {
+    const img = image.current;
+    if (!img || !fallback || failed || (!firstAtEveryWidth && !near)) return;
+    const recover = () => {
+      if ((img.currentSrc === src || img.src === src) && !(img.complete && img.naturalWidth > 0)) setFailed(true);
+    };
+    if (img.complete) recover();
+    const timer = window.setTimeout(recover, 4500);
+    return () => window.clearTimeout(timer);
+  }, [src, fallback, failed, firstAtEveryWidth, near]);
+  const liveImage = {
+    ref: image,
+    onError: () => { if (fallback) setFailed(true); },
+  };
   const dimensions = {
     width: 200,
     height: 300,
@@ -65,19 +84,19 @@ export function ShelfImage({ src, index }: { src: string; index: number }) {
     <span className="shelf-cover" ref={frame}>
       {src &&
         (firstAtEveryWidth ? (
-          <img {...dimensions} src={src} />
+          <img {...dimensions} {...liveImage} src={source} />
         ) : (
           <>
             {firstRowMedia ? (
               <picture>
-                <source media={firstRowMedia} srcSet={src} />
-                <img {...dimensions} src={near ? src : transparentPixel} />
+                <source media={firstRowMedia} srcSet={source} />
+                <img {...dimensions} {...liveImage} src={near ? source : transparentPixel} />
               </picture>
             ) : (
-              near && <img {...dimensions} src={src} />
+              near && <img {...dimensions} {...liveImage} src={source} />
             )}
             <noscript>
-              <img {...dimensions} src={src} loading="lazy" />
+              <img {...dimensions} src={fallback || src} loading="lazy" />
             </noscript>
           </>
         ))}

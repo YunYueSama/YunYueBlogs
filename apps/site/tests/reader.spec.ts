@@ -107,3 +107,26 @@ test('读者路由、正文搜索和公开数据保留原有内容', async ({ re
   expect(publicValue.counts.articles).toBeGreaterThanOrEqual(19);
   expect(JSON.stringify(publicValue)).not.toMatch(/passwordHash|musicSourceUrl|robinKnowledgeJson/);
 });
+
+test('书架直连封面失败后恢复首屏和滚动图片，成功的直连不走代理', async ({ page }) => {
+  const ok = '517057_257ad.jpg';
+  const localCover = await page.request.get('/brand/studio-cover.webp');
+  const image = { contentType: 'image/webp', body: await localCover.body() };
+  const proxies: string[] = [];
+  await page.route('https://lain.bgm.tv/**', route =>
+    route.request().url().endsWith(ok) ? route.fulfill(image) : route.abort());
+  await page.route('**/api/bangumi/cover?**', route => {
+    proxies.push(new URL(route.request().url()).searchParams.get('path')!);
+    return route.fulfill(image);
+  });
+  await page.goto('/bangumi');
+  const covers = page.locator('.shelf-cover');
+  for (const index of [0, 2, 12]) {
+    await covers.nth(index).scrollIntoViewIfNeeded();
+    await expect.poll(() => covers.nth(index).locator('img').first().evaluate(
+      img => img instanceof HTMLImageElement && img.currentSrc.includes('/api/bangumi/cover?') && img.naturalWidth > 1
+    )).toBe(true);
+  }
+  expect(proxies.some(path => path.endsWith(ok))).toBe(false);
+  expect(new Set(proxies).size).toBe(proxies.length);
+});

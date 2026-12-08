@@ -7,9 +7,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePlayer } from './PlayerProvider';
 import { PlayToggle } from './Player';
 import { useFloatingDrag } from './useFloatingDrag';
-import type { RobinTab } from './Robin';
+import { prepareRobinPortrait, Robin, type RobinTab } from './Robin';
 import dynamic from 'next/dynamic';
-const Robin = dynamic(() => import('./Robin').then((module) => module.Robin), { ssr: false });
 import { clock } from './lyrics';
 
 const DesktopRadio = dynamic(() => import('./DesktopRadio'), { ssr: false });
@@ -85,7 +84,7 @@ export function FloatingDock() {
     <>
       <div className="shell-desktop-dock">
         {desktop && model.track && <DesktopRadio hidden={!hasAudio} />}
-        <button ref={robinDesktop} className="dock-robin" type="button" onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
+        <button ref={robinDesktop} className="dock-robin" type="button" onPointerEnter={prepareRobinPortrait} onFocus={prepareRobinPortrait} onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
           <img src="/images/robin/avatar-43191644.webp" width={48} height={56} alt=""/><span>Robin</span>
         </button>
       </div>
@@ -138,7 +137,7 @@ export function FloatingDock() {
                 <PlayToggle className="dock-mobile-play" />
               </>
             )}
-            <button className="dock-robin" type="button" onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
+            <button className="dock-robin" type="button" onPointerEnter={prepareRobinPortrait} onFocus={prepareRobinPortrait} onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
               <img src="/images/robin/avatar-43191644.webp" width={40} height={47} alt=""/><span>Robin</span>
             </button>
           </>

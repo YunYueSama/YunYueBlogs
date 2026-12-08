@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useFloatingDrag } from './useFloatingDrag';
 import { X } from 'lucide-react';
 
@@ -25,7 +25,7 @@ export function Dialog({
 }) {
   const element = useRef<HTMLDialogElement>(null);
   useFloatingDrag(element, dragKey || '', '.shell-dialog-head', Boolean(dragKey && open));
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = element.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();

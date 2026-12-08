@@ -1150,7 +1150,8 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .shell-dialog[open]:not(.nav-drawer, .theme-dialog),
+  .shell-dialog[open]:not(.nav-drawer, .theme-dialog, .robin-dialog),
+  .robin-dialog[open] .shell-dialog-inner,
   .dock-mobile-panel,
   .radio-toast {
     animation: shell-glass-open 160ms var(--ease-out) both;

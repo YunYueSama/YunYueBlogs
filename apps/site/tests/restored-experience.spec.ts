@@ -129,3 +129,17 @@ test('手机键盘压缩视口后 Robin 输入和发送保持在窗口内部',as
   await dialog.getByLabel('给罗宾的消息').fill('键盘展开时仍可输入');
  }
 });
+
+test('首次打开 Robin 时聊天窗口能在后续脚本请求被阻断时显示', async ({page}) => {
+  await page.goto('/about');
+  const launcher = page.getByRole('button',{name:'打开罗宾'});
+  await expect(launcher).toBeVisible();
+  // The desktop dock hydrates its independent player before we isolate Robin's click.
+  await expect(page.getByLabel('悬浮音乐播放器')).toBeVisible();
+  await page.route('**/_next/static/chunks/*.js*', route => route.abort());
+  await launcher.click();
+  const dialog = page.getByRole('dialog',{name:'知更鸟罗宾'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('textarea')).toBeVisible();
+  await expect(page).toHaveURL(/\/about$/);
+});

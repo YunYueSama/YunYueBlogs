@@ -20,6 +20,7 @@ import {
   VolumeX,
   SlidersHorizontal,
   LayoutGrid,
+  ArrowDownUp,
   List,
   X,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ import { clock } from './lyrics';
 import { RadioLyrics } from './RadioLyrics';
 import { lyricStyles, musicBackgrounds, type LyricStyle, type MusicBackground } from './music-appearance';
 import { MusicBackdrop } from './MusicBackdrop';
+import { useQueueDrag } from './useQueueDrag';
 import { useWallDrag } from './useWallDrag';
 import '../../styles/radio.css';
 import '../../styles/music-scene.css';
@@ -206,7 +208,9 @@ function Playlist() {
   const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<'covers' | 'list'>('covers');
   const wall = useRef<HTMLOListElement>(null);
-  useWallDrag(wall, layout === 'covers');
+  const [sorting, setSorting] = useState(false);
+  useWallDrag(wall, layout === 'covers' && !sorting);
+  useQueueDrag(wall, sorting, model.moveTrack);
   const term = query.trim().toLocaleLowerCase();
   const entries = model.tracks
     .map((track, index) => ({ track, index }))
@@ -230,28 +234,36 @@ function Playlist() {
           placeholder="歌曲或歌手"
         />
       </label>
-      <div className="music-library-heading"><span>私人歌单 · {entries.length} 首</span><div role="group" aria-label="歌单视图"><button type="button" aria-label="封面视图" aria-pressed={layout === 'covers'} onClick={() => setLayout('covers')}><LayoutGrid size={17}/></button><button type="button" aria-label="列表视图" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={19}/></button></div></div>
-      <ol ref={wall} className="playlist-list radio-queue" aria-label="歌曲卡片" tabIndex={0}>
+      <div className="music-library-heading"><span>私人歌单 · {entries.length} 首</span><div role="group" aria-label="歌单视图"><button type="button" aria-label="封面视图" aria-pressed={layout === 'covers'} onClick={() => setLayout('covers')}><LayoutGrid size={17}/></button><button type="button" aria-label="列表视图" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={19}/></button><button type="button" className="queue-sort-toggle" aria-label="调整顺序" aria-pressed={sorting} onClick={() => setSorting(!sorting)}><ArrowDownUp size={15}/>{sorting ? '完成' : '调整顺序'}</button></div></div>
+      {sorting && <span className="queue-sort-hint">拖动歌曲调整顺序，也可聚焦歌曲后使用方向键。</span>}
+      <ol ref={wall} data-sorting={sorting || undefined} className="playlist-list radio-queue" aria-label="歌曲卡片" tabIndex={0}>
         {entries.map(({ track, index }) => {
           const current = track.id === model.track?.id;
           return (
-            <li key={track.id} className="music-playlist-row">
+            <li key={track.id} data-track-id={track.id} className="music-playlist-row">
               <button
                 type="button"
                 className="music-playlist-track"
                 aria-current={current ? 'true' : undefined}
                 onPointerEnter={(e) => {
-                  if (e.pointerType === 'mouse' && !e.buttons) model.prepareTrack(track.id);
+                  if (!sorting && e.pointerType === 'mouse' && !e.buttons) model.prepareTrack(track.id);
                 }}
                 onPointerLeave={() => model.prepareTrack()}
                 onPointerDown={(e) => {
-                  if (e.pointerType === 'mouse' && e.button === 0) model.prepareTrack(track.id, true);
+                  if (!sorting && e.pointerType === 'mouse' && e.button === 0) model.prepareTrack(track.id, true);
                 }}
                 onFocus={(e) => {
-                  if (e.currentTarget.matches(':focus-visible')) model.prepareTrack(track.id);
+                  if (!sorting && e.currentTarget.matches(':focus-visible')) model.prepareTrack(track.id);
                 }}
                 onBlur={() => model.prepareTrack()}
-                onClick={() => model.play(track.id)}
+                onKeyDown={e => {
+                  if (!sorting || !['ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.key)) return;
+                  e.preventDefault();
+                  const offset = ['ArrowUp','ArrowLeft'].includes(e.key) ? -1 : 1;
+                  const target = entries[entries.findIndex(entry => entry.track.id === track.id) + offset];
+                  if (target) model.moveTrack(track.id, target.track.id);
+                }}
+                onClick={() => { if (!sorting) model.play(track.id); }}
               >
                 <span>{String(index + 1).padStart(2, '0')}</span>
                 <Cover track={track} small={layout === 'list'} thumbnail={layout === 'list'} size={256} lazy />

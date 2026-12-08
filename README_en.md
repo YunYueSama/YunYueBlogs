@@ -1,6 +1,6 @@
 # YunYueBlogs
 
-A personal blog, music player and publishing studio in one Next.js application. Readers can browse articles, journals, projects, albums and an ACG bookshelf, switch between three character themes, and open Robin without leaving the page. The music room includes nine lyric layouts, five background modes, bilingual lyrics and a fullscreen player. [Live site](https://yunyuesama.cn) · [中文](README.md)
+A personal blog, music player and publishing studio in one Next.js application. Readers can browse articles, journals, projects, albums and an ACG bookshelf, switch between three character themes, and open Robin without leaving the page. The music room includes nine lyric layouts, five background modes, bilingual lyrics and a fullscreen player. Turn on playlist reordering to drag tracks into playback order. The browser remembers your queue. [Live site](https://yunyuesama.cn) · [中文](README.md)
 
 ## Run locally
 

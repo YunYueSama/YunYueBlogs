@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -16,6 +17,7 @@ import { coverImage } from './track-art';
 
 type PlayMode = 'loop' | 'single' | 'shuffle';
 type Phase = 'loading-playlist' | 'idle' | 'resolving-track' | 'playing' | 'error';
+const queueKey = 'yunyue:music-order:v1';
 const storageKey = 'yunyue:music-state:v2';
 type Model = {
   volume: number;
@@ -25,6 +27,7 @@ type Model = {
   toggleMute: () => void;
   changeMode: (mode: PlayMode) => void;
   tracks: PublicTrack[];
+  moveTrack: (from: string, to: string) => void;
   track?: PublicTrack;
   phase: Phase;
   message: string;
@@ -50,13 +53,40 @@ export function usePlayer() {
 }
 export function PlayerProvider({
   children,
-  tracks,
+  tracks: catalog,
   defaultQuality,
 }: {
   children: ReactNode;
   tracks: PublicTrack[];
   defaultQuality: Quality;
 }) {
+  const [order, setOrder] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(queueKey) || '[]');
+      if (Array.isArray(saved)) setOrder(saved.filter(id => typeof id === 'string'));
+    } catch { /* Storage is optional. */ }
+  }, []);
+  const tracks = useMemo(() => {
+    if (!order.length) return catalog;
+    const remaining = new Map(catalog.map(track => [track.id, track]));
+    const sorted: PublicTrack[] = [];
+    for (const id of order) {
+      const track = remaining.get(id);
+      if (track) { sorted.push(track); remaining.delete(id); }
+    }
+    return [...sorted, ...remaining.values()];
+  }, [catalog, order]);
+
+  const moveTrack = useCallback((from: string, to: string) => {
+    const ids = tracks.map(t => t.id);
+    const start = ids.indexOf(from), end = ids.indexOf(to);
+    if (start < 0 || end < 0 || start === end) return;
+    ids.splice(start, 1);
+    ids.splice(end, 0, from);
+    setOrder(ids);
+    try { localStorage.setItem(queueKey, JSON.stringify(ids)); } catch { /* Keep the session order. */ }
+  }, [tracks]);
   const audioRef = useRef<HTMLAudioElement>(null);
   const selected = useRef(tracks[0]?.id || '');
   const [id, setId] = useState(selected.current);
@@ -102,7 +132,7 @@ export function PlayerProvider({
       const saved = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
       const prior =
         typeof saved.songId === 'string' && saved.songId
-          ? tracks.find((row) => row.id === saved.songId || row.legacyKey === saved.songId)
+          ? catalog.find((row) => row.id === saved.songId || row.legacyKey === saved.songId)
           : undefined;
       if (prior) {
         selected.current = prior.id;
@@ -126,7 +156,7 @@ export function PlayerProvider({
     }
     setPhase('idle');
     function save() {
-      const current = tracks.find((t) => t.id === selected.current);
+      const current = catalog.find((t) => t.id === selected.current);
       if (!current) return;
       try {
         sessionStorage.setItem(
@@ -161,7 +191,7 @@ export function PlayerProvider({
       audio.removeEventListener('pause', save);
       audio.removeEventListener('timeupdate',saveProgress);
     };
-  }, [tracks]);
+  }, [catalog]);
 
   useEffect(() => {
     if (!musicPage || wantsPlayback.current || !track?.adjustable || selected.current !== track.id ||
@@ -457,6 +487,7 @@ export function PlayerProvider({
     setVolume,
     toggleMute,
     changeMode,
+    moveTrack,
     tracks,
     track,
     phase,

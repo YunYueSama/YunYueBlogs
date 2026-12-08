@@ -111,3 +111,51 @@ test('封面墙混排横竖方块，二维拖动不误播，切页签保留浏�
   await expect.poll(()=>wall.evaluate(el=>el.scrollLeft)).toBeGreaterThan(60);
   expect(media).toBe(0);
 });
+
+test('拖动调整歌单后保持当前播放、按新顺序切歌并跨刷新保存', async ({page}) => {
+  await page.route('**/api/music/*', route => route.fulfill({json: new URL(route.request().url()).searchParams.has('part')
+    ? {original:'[00:00.00]排序测试'} : {url:'/studio-audio/study-1.wav'}}));
+  await page.goto('/music');
+  await page.getByRole('tab',{name:'歌单',exact:true}).click();
+  await page.getByRole('button',{name:'列表视图'}).click();
+  const list = page.getByRole('list',{name:'歌曲卡片'});
+  const titles = list.locator('strong');
+  const [first, second, third] = await titles.allTextContents();
+  await list.locator('.music-playlist-track').first().click();
+  const audio = page.locator('audio');
+  await expect.poll(()=>audio.evaluate(a=>(a as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
+  const sort = page.getByRole('button',{name:'调整顺序'});
+  await sort.click();
+  await list.locator('li').nth(2).dragTo(list.locator('li').nth(1));
+  await expect(titles.nth(1)).toHaveText(third);
+  await expect(list.locator('[aria-current] strong')).toHaveText(first);
+  expect(await audio.evaluate(a=>(a as HTMLAudioElement).paused)).toBe(false);
+  await sort.click();
+  await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'下一首'}).click();
+  await expect(list.locator('[aria-current] strong')).toHaveText(third);
+  await page.reload();
+  await page.getByRole('tab',{name:'歌单',exact:true}).click();
+  await expect(titles.nth(1)).toHaveText(third);
+  await sort.click();
+  await list.locator('button').nth(2).press('ArrowLeft');
+  await expect(titles.nth(1)).toHaveText(second);
+});
+
+test('手机触摸拖动列表行调整顺序，全程不触发播放', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/music');
+  await page.getByRole('tab',{name:'歌单',exact:true}).click();
+  await page.getByRole('button',{name:'列表视图'}).click();
+  await page.getByRole('button',{name:'调整顺序'}).click();
+  const rows = page.locator('.music-playlist-row');
+  const title = await rows.first().locator('strong').innerText();
+  await rows.nth(1).scrollIntoViewIfNeeded();
+  const boxes = await Promise.all([rows.first().boundingBox(),rows.nth(1).boundingBox()]);
+  const [a,b] = boxes.map(box => ({x:box!.x+box!.width/2,y:box!.y+box!.height/2}));
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[a]});
+  await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[b]});
+  await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await expect(rows.nth(1).locator('strong')).toHaveText(title);
+  expect(await page.locator('audio').getAttribute('src')).toBe(null);
+});

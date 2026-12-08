@@ -6,6 +6,17 @@ import { ThemeSelect } from '@/components/ThemeSelect';
 import { Send, Trash2, Feather } from 'lucide-react';
 import { Dialog } from './Dialog';
 import dynamic from 'next/dynamic';
+import { preload } from 'react-dom';
+import smallPortrait from './robin-chat-small.webp';
+
+const portrait = '/images/robin/normal-2f9e8e7e.webp';
+const portraitSources = smallPortrait.src + ' 128w, ' + portrait + ' 420w';
+const portraitSizes = '(max-width: 767px) 62px, 210px';
+export function prepareRobinPortrait() {
+  if ((navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData) return;
+  preload(portrait, { as: 'image', imageSrcSet: portraitSources, imageSizes: portraitSizes });
+}
+
 const Quiz = dynamic(() => import('./RobinQuiz'), { loading: () => <p role="status">正在打开题库…</p> });
 
 type ChatTurn = {
@@ -110,7 +121,7 @@ export function Robin({
       <div className="robin-restored-layout">
         <aside className="robin-character" aria-label="Robin 原作形象">
           <div className="robin-character-art">
-            {tab==='chat'?<img src="/images/robin/normal-2f9e8e7e.webp" width={420} height={695} alt="日常剧情中的 Robin"/>:<>
+            {tab==='chat'?<img src={portrait} srcSet={portraitSources} sizes={portraitSizes} decoding="async" width={420} height={695} alt="日常剧情中的 Robin"/>:<>
               <img className="robin-quiz-bird" src="/images/robin/quiz-7d9f8753.webp" width={418} height={493} alt="小考中的 Robin"/>
               <img className="robin-quiz-alice" src="/images/robin/alice-quiz-c0d64ce9.webp" width={240} height={503} alt="小考中的久远寺有珠"/>
             </>}

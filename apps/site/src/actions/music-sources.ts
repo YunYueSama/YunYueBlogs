@@ -93,3 +93,17 @@ export async function tryMusicSource(_: { message: string; url: string }, form: 
     };
   }
 }
+
+export async function switchPreferredFile(id: string, on: boolean, _prior: ActionState) {
+  await requireAdmin();
+  const result = await prisma.siteSetting.updateMany({
+    where: { id: 'default', ...(on ? {} : { musicScriptId: id }) },
+    data: { musicProvider: on ? 'file' : 'deployment', musicScriptId: on ? id : null },
+  });
+  if (!result.count) return { ok: false, message: '策略已更新，请刷新后再试。' };
+  revalidateTag('music-source-policy');
+  revalidatePath('/admin/music');
+  revalidatePath('/api/music/[id]', 'page');
+  revalidatePath('/(public)', 'layout');
+  return { ok: true, message: on ? '已设为站点首选音源。' : '已恢复部署策略。' };
+}

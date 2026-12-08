@@ -1,14 +1,6 @@
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import {
-  ItemForm,
-  RecordDetails,
-  textField,
-  check,
-  lines,
-  unpack,
-  type ItemField,
-} from '@/components/admin/ItemForm';
+import { ItemForm, textField, check, lines, unpack, type ItemField } from '@/components/admin/ItemForm';
 const fields: ItemField[] = [
   {
     key: 'type',
@@ -28,6 +20,8 @@ const fields: ItemField[] = [
   lines('images', '图片链接（每行一张）'),
   check('published', '公开到生活页'),
 ];
+import { QuickJournal } from '@/components/admin/QuickJournal';
+import { Drawer, Visibility } from '@/components/admin/WorkControls';
 export default async function JournalPage() {
   await requireAdmin();
   const rows = await prisma.journalEntry.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] });
@@ -39,18 +33,37 @@ export default async function JournalPage() {
           <p>写下一个瞬间，或把故事展开成随笔。</p>
         </div>
       </header>
-      <RecordDetails title="添加手记">
-        <ItemForm kind="journal" fields={fields} />
-      </RecordDetails>
-      {rows.map((row) => (
-        <RecordDetails
-          key={row.id}
-          title={row.title || row.content.slice(0, 45)}
-          note={`${row.type === 'essay' ? '长随笔' : '短动态'} · ${row.published ? '已公开' : '草稿'}`}
-        >
-          <ItemForm kind="journal" fields={fields} item={{ ...row, images: unpack(row.images, '\n') }} />
-        </RecordDetails>
-      ))}
+      <QuickJournal />
+      <div className="studio-timeline">
+        {rows.map((row) => (
+          <article key={row.id} className="studio-panel">
+            <small>
+              {row.createdAt.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })} ·{' '}
+              {row.type === 'essay' ? '长随笔' : '短动态'}
+            </small>
+            {row.title && <h2>{row.title}</h2>}
+            <p className="line-clamp">{row.content}</p>
+            <div className="studio-links">
+              {unpack(row.images, '\n')
+                .split('\n')
+                .filter(Boolean)
+                .map((img, i) => (
+                  <img key={i} src={img} alt="" width="64" height="64" loading="lazy" />
+                ))}
+            </div>
+            <div className="studio-actions">
+              <Visibility kind="journal" id={row.id} value={row.published} label="公开" />
+              <Drawer title="编辑手记" label="编辑">
+                <ItemForm
+                  kind="journal"
+                  fields={fields}
+                  item={{ ...row, images: unpack(row.images, '\n') }}
+                />
+              </Drawer>
+            </div>
+          </article>
+        ))}
+      </div>
     </>
   );
 }

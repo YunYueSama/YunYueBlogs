@@ -1,8 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
+  KeyRound,
+  Search,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +21,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { setTheme, themes } from '../public/ThemeSwitcher';
 import { clearDrafts } from './drafts';
 
 const navigation = [
@@ -31,8 +34,15 @@ const navigation = [
   { href: '/admin/photowall', text: '相册管理', icon: ImageIcon },
   { href: '/admin/media', text: '素材库', icon: Library },
   { href: '/admin/settings', text: '站点设置', icon: Settings },
+  { href: '/admin/account', text: '账号与密码', icon: KeyRound },
 ];
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({
+  children,
+  recent = [],
+}: {
+  children: React.ReactNode;
+  recent?: { id: string; title: string }[];
+}) {
   const path = usePathname();
   const [compact, setCompact] = useState(false),
     [opened, setOpened] = useState(false),
@@ -40,6 +50,40 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const current = navigation.find((item) =>
     item.href === '/admin' ? path === item.href : path.startsWith(item.href),
   );
+  const menuButton = useRef<HTMLButtonElement>(null),
+    sidebar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!opened) return;
+    sidebar.current?.querySelector<HTMLElement>('a')?.focus();
+    return () => menuButton.current?.focus();
+  }, [opened]);
+  const search = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState('');
+  const commands = [
+    ...navigation,
+    { href: '/admin/posts/new', text: '写新文章' },
+    ...recent.map((p) => ({ href: '/admin/posts/' + p.id, text: p.title })),
+  ].filter((x) => x.text.toLowerCase().includes(query.trim().toLowerCase()));
+  function openSearch() {
+    setQuery('');
+    search.current?.showModal();
+  }
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpened(false);
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openSearch();
+      }
+      if (e.key === '\\') {
+        e.preventDefault();
+        setCompact((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
   async function logout() {
     if (!window.confirm('退出创作间将清理本机离线草稿。请先保存需要保留的修改。')) return;
     try {
@@ -55,6 +99,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <div className={`studio-layout ${compact ? 'is-compact' : ''} ${opened ? 'menu-open' : ''}`}>
       <button
         type="button"
+        ref={menuButton}
         className="studio-mobile-menu"
         aria-expanded={opened}
         aria-controls="studio-sidebar"
@@ -63,35 +108,65 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         {opened ? <X /> : <Menu />}
         {current?.text || '创作间'}
       </button>
+      {['/admin', '/admin/posts'].includes(path) && (
+        <Link className="mobile-write" href="/admin/posts/new">
+          写文章
+        </Link>
+      )}
       {opened && (
         <button
           type="button"
           className="studio-scrim"
-          aria-label="关闭导航"
+          aria-label="收起导航遮罩"
           onClick={() => setOpened(false)}
         />
       )}
-      <aside id="studio-sidebar" className="studio-sidebar">
+      <aside ref={sidebar} id="studio-sidebar" className="studio-sidebar">
         <Link prefetch={false} className="studio-brand" href="/admin" onClick={() => setOpened(false)}>
           <span>月</span>
           <b>云月创作间</b>
         </Link>
+        <button className="mobile-close" onClick={() => setOpened(false)}>
+          关闭导航
+        </button>
+        <button className="command-open" onClick={openSearch} aria-label="搜索创作间">
+          <Search size={16} />
+          <span>搜索创作间</span>
+          <kbd>⌘ K</kbd>
+        </button>
         <nav aria-label="创作间导航">
-          {navigation.map(({ href, text, icon: Icon }) => (
-            <Link
-              prefetch={false}
-              key={href}
-              href={href}
-              title={text}
-              aria-current={current?.href === href ? 'page' : undefined}
-              onClick={() => setOpened(false)}
-            >
-              <Icon size={18} />
-              <span>{text}</span>
-            </Link>
+          {navigation.map(({ href, text, icon: Icon }, i) => (
+            <Fragment key={href}>
+              {[1, 4, 8].includes(i) && (
+                <small className="nav-group">{i === 1 ? '创作' : i === 4 ? '收藏与媒体' : '站点'}</small>
+              )}
+              <Link
+                prefetch={false}
+                key={href}
+                href={href}
+                aria-label={text}
+                title={text}
+                aria-current={current?.href === href ? 'page' : undefined}
+                onClick={() => setOpened(false)}
+              >
+                <Icon size={18} />
+                <span>{text}</span>
+              </Link>
+            </Fragment>
           ))}
         </nav>
         <div className="studio-sidebar-foot">
+          <div className="theme-dots">
+            {themes.map((t) => (
+              <button
+                key={t.id}
+                style={{ background: t.swatches[2] }}
+                aria-label={'切换至' + t.name}
+                title={t.name}
+                onClick={() => setTheme(t.id)}
+              />
+            ))}
+          </div>
           <Link prefetch={false} href="/" title="返回前台">
             <Home size={18} />
             <span>返回前台</span>
@@ -110,7 +185,33 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="studio-main">
+      <dialog className="studio-command" aria-label="搜索创作间" ref={search}>
+        <input
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜索页面或最近文稿"
+          aria-label="搜索页面或最近文稿"
+        />
+        <nav>
+          {commands.map((x, i) => (
+            <Link
+              prefetch={false}
+              key={i}
+              href={x.href}
+              onClick={() => {
+                search.current?.close();
+                setOpened(false);
+              }}
+            >
+              {x.text}
+            </Link>
+          ))}
+          {!commands.length && <p>没有匹配的页面或文稿。</p>}
+        </nav>
+        <button onClick={() => search.current?.close()}>关闭</button>
+      </dialog>
+      <main inert={opened || undefined} className="studio-main">
         {error && <p role="alert">{error}</p>}
         {children}
       </main>

@@ -9,33 +9,57 @@ export function MediaUploader({ albumId, limitMb }: { albumId?: string; limitMb:
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [over, setOver] = useState(false);
-  async function upload(files: File[]) {
-    if (lock.current || files.length === 0) return;
+  const [items, setItems] = useState<{ file: File; status: string; failed: boolean }[]>([]);
+  async function upload(files: File[], retry = false) {
+    if (lock.current || !files.length) return;
     lock.current = true;
     setBusy(true);
-    let count = 0;
-    const errors: string[] = [];
-    try {
-      for (const file of files) {
+    const queue = files.map((file) => ({ file, status: '等待上传', failed: false }));
+    if (!retry) setItems(queue);
+    function update(file: File, status: string, failed = false) {
+      setItems((old) => old.map((item) => (item.file === file ? { file, status, failed } : item)));
+    }
+    let cursor = 0,
+      count = 0;
+    async function worker() {
+      while (cursor < files.length) {
+        const file = files[cursor++];
         if (file.size > limitMb * 1024 * 1024) {
-          errors.push(file.name + '：单张图片限 ' + limitMb + ' MB。');
+          update(file, '超过 ' + limitMb + ' MB', true);
           continue;
         }
-        setMessage(`上传中（${count + 1}/${files.length}）`);
-        const form = new FormData();
-        form.set('file', file);
-        if (albumId) form.set('albumId', albumId);
         try {
-          const res = await fetch('/api/upload', { method: 'POST', body: form });
-          const result = await res.json();
-          if (res.ok && result.url) count++;
-          else errors.push(file.name + '：' + (result.error || '上传未完成。'));
-        } catch {
-          errors.push(file.name + '：连接中断，请在素材库确认后重试。');
+          await new Promise<void>((resolve, reject) => {
+            const xhr = new XMLHttpRequest(),
+              form = new FormData();
+            form.set('file', file);
+            if (albumId) form.set('albumId', albumId);
+            xhr.open('POST', '/api/upload');
+            xhr.responseType = 'json';
+            xhr.upload.onprogress = (e) =>
+              update(
+                file,
+                e.lengthComputable ? '上传 ' + Math.round((e.loaded / e.total) * 100) + '%' : '正在上传',
+              );
+            xhr.upload.onload = () => update(file, '等待服务器处理');
+            xhr.onload = () =>
+              xhr.status === 201 && xhr.response?.url
+                ? resolve()
+                : reject(Error(xhr.response?.error || '上传未完成'));
+            xhr.onerror = () => reject(Error('连接中断，请先核对素材库。'));
+            xhr.send(form);
+          });
+          count++;
+          update(file, '已完成');
+        } catch (e) {
+          update(file, e instanceof Error ? e.message : '上传失败', true);
         }
       }
+    }
+    try {
+      await Promise.all([worker(), worker()]);
       if (count) router.refresh();
-      setMessage([`已上传 ${count} 张图片。`, ...errors].join(' '));
+      setMessage('已上传 ' + count + ' 张图片。');
     } finally {
       lock.current = false;
       setBusy(false);
@@ -72,6 +96,17 @@ export function MediaUploader({ albumId, limitMb }: { albumId?: string; limitMb:
           选择图片
         </button>
       </div>
+      {items.map((item, i) => (
+        <div className="studio-row" key={i}>
+          <span>{item.file.name}</span>
+          <small>{item.status}</small>
+          {item.failed && (
+            <button disabled={busy} onClick={() => upload([item.file], true)}>
+              重试
+            </button>
+          )}
+        </div>
+      ))}
       {message && <p role="status">{message}</p>}
     </div>
   );

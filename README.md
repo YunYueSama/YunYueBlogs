@@ -53,3 +53,7 @@ npm start
 界面与交互参考 [Folia-rust](https://github.com/Techuouo520/Folia-rust)、[spring_blogs](https://github.com/RRTiamo/spring_blogs) 和 [QWidgetSekai](https://github.com/Aegisir/QWidgetSekai)。洛雪接口参考 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop)。[第三方声明](services/password-verifier/THIRD_PARTY_NOTICES.md)
 
 仓库自有内容遵循 [CC BY-NC 4.0](LICENSE)。第三方代码、字体、图片和游戏素材各自适用原许可。《魔法使之夜》相关权利属于 TYPE-MOON 及相关权利人。
+
+## 云月创作间
+
+从页脚「站长登录」进入后台。按 Ctrl / ⌘ + K 查找页面或最近文稿，按 Ctrl / ⌘ + 反斜杠收起桌面侧栏。文稿发布设置支持自动生成拼音地址和摘要。音乐工作台分为曲库管理和音源管理与搜索，曲库内拖动把手会调整站点歌单顺序。相册上传逐张显示状态，失败文件可以单独重试。

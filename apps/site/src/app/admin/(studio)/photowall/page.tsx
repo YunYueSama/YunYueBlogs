@@ -1,14 +1,6 @@
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import {
-  ItemForm,
-  RecordDetails,
-  textField,
-  check,
-  lines,
-  orderField,
-  type ItemField,
-} from '@/components/admin/ItemForm';
+import { ItemForm, textField, check, lines, orderField, type ItemField } from '@/components/admin/ItemForm';
 import { MediaUploader } from '@/components/admin/MediaUploader';
 import { mediaUploadLimitMb } from '@/components/admin/media-storage';
 const albumFields = [
@@ -19,12 +11,31 @@ const albumFields = [
   orderField,
   check('featured', '首页精选相册'),
 ];
-export default async function PhotoMediaManager() {
+import Link from 'next/link';
+import { Drawer, Ordered, CoverButton } from '@/components/admin/WorkControls';
+import { editPhotoText } from '@/actions/content';
+import { StudioForm, Save } from '@/components/admin/Form';
+export default async function PhotoMediaManager({
+  searchParams,
+}: {
+  searchParams: Promise<{ album?: string }>;
+}) {
   await requireAdmin();
   const albums = await prisma.album.findMany({
-    include: { photos: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+    include: {
+      _count: { select: { photos: true } },
+      photos: { select: { imageUrl: true }, orderBy: [{ order: 'asc' }, { id: 'asc' }], take: 1 },
+    },
     orderBy: [{ order: 'asc' }, { id: 'asc' }],
   });
+  const requested = (await searchParams).album;
+  const album = albums.find((a) => a.id === requested);
+  const photos = album
+    ? await prisma.photo.findMany({
+        where: { albumId: album.id },
+        orderBy: [{ order: 'asc' }, { id: 'asc' }],
+      })
+    : [];
   const photoFields: ItemField[] = [
     {
       key: 'albumId',
@@ -46,30 +57,52 @@ export default async function PhotoMediaManager() {
           <p>按主题整理照片，设置相册和照片的展示顺序。</p>
         </div>
       </header>
-      <RecordDetails title="新建相册">
+      <Drawer title="新建相册">
         <ItemForm kind="albums" fields={albumFields} />
-      </RecordDetails>
-      {albums.map((album) => (
-        <RecordDetails key={album.id} title={album.title} note={album.photos.length + ' 张照片'}>
-          <h2>相册设置</h2>
-          <ItemForm kind="albums" fields={albumFields} item={album} />
-          <h2>添加照片</h2>
-          <MediaUploader albumId={album.id} limitMb={mediaUploadLimitMb()} />
-          <RecordDetails title="引用已有图片">
-            <ItemForm kind="photos" fields={photoFields} item={{ albumId: album.id }} />
-          </RecordDetails>
-          {album.photos.map((photo) => (
-            <RecordDetails
-              key={photo.id}
-              title={photo.title || '未命名照片'}
-              note={'排序 ' + photo.order}
-            >
-              <img className="studio-photo" src={photo.imageUrl} alt={photo.title} loading="lazy" />
-              <ItemForm kind="photos" fields={photoFields} item={photo} />
-            </RecordDetails>
+      </Drawer>
+      {!album ? (
+        <div className="album-grid">
+          {albums.map((a) => (
+            <Link key={a.id} className="album-tile" href={'?album=' + a.id}>
+              {(a.coverUrl || a.photos[0]) && (
+                <img src={a.coverUrl || a.photos[0].imageUrl} loading="lazy" alt="" />
+              )}
+              <strong>{a.title}</strong>
+              <small>{a._count.photos} 张照片</small>
+            </Link>
           ))}
-        </RecordDetails>
-      ))}
+        </div>
+      ) : (
+        <>
+          <div className="studio-links">
+            <Link href="/admin/photowall">← 全部相册</Link>
+            <h2>{album.title}</h2>
+            <Drawer title="相册设置">
+              <ItemForm kind="albums" fields={albumFields} item={album} />
+            </Drawer>
+            <Drawer title="引用已有图片">
+              <ItemForm kind="photos" fields={photoFields} item={{ albumId: album.id }} />
+            </Drawer>
+          </div>
+          <MediaUploader albumId={album.id} limitMb={mediaUploadLimitMb()} />
+          <div className="album-grid">
+            {photos.map((p) => (
+              <Ordered kind="photos" albumId={album.id} id={p.id} key={p.id}>
+                <img className="studio-photo" src={p.imageUrl} alt={p.title} loading="lazy" />
+                <StudioForm action={editPhotoText.bind(null, p.id)}>
+                  <input aria-label="照片标题" name="title" defaultValue={p.title} />
+                  <input aria-label="照片说明" name="caption" defaultValue={p.caption} />
+                  <Save>保存说明</Save>
+                </StudioForm>
+                <CoverButton albumId={album.id} id={p.id} />
+                <Drawer title="编辑照片">
+                  <ItemForm kind="photos" fields={photoFields} item={p} />
+                </Drawer>
+              </Ordered>
+            ))}
+          </div>
+        </>
+      )}
     </>
   );
 }

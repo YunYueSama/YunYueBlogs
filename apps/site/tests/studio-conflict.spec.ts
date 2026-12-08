@@ -10,6 +10,7 @@ test('两个页面同时修改同一文稿时保留服务器版本并允许逐�
   await page.getByLabel('文章标题').fill('并发编辑 · 初稿');
   await page.getByLabel('Markdown 正文').fill('最初正文');
   await page.getByRole('button', { name: '发布设置' }).click();
+  await page.getByText('高级选项（地址 / 摘要）').click();
   await page.getByLabel('文章地址标识').fill('qa-conflict');
   await page.getByRole('button', { name: '完成设置' }).click();
   await page.getByRole('button', { name: '保存草稿' }).click();

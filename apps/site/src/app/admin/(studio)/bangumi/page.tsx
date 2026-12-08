@@ -1,8 +1,7 @@
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { syncShelf, reviewShelf } from '@/actions/bangumi';
+import { syncShelf } from '@/actions/bangumi';
 import { StudioForm, Save } from '@/components/admin/Form';
-import { RecordDetails } from '@/components/admin/ItemForm';
 const labels: Record<string, string> = {
   wish: '想看',
   doing: '在看',
@@ -10,17 +9,26 @@ const labels: Record<string, string> = {
   on_hold: '搁置',
   dropped: '抛弃',
 };
+import { FilterBar, SearchInput } from '@/components/admin/WorkControls';
+import { shelfThumbnail } from '@/app/(public)/bangumi/Shelf';
+import { ShelfReview } from '@/components/admin/ShelfReview';
 export default async function BangumiManager({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; status?: string }>;
 }) {
   await requireAdmin();
-  const { q = '' } = await searchParams;
+  const { q = '', status = '' } = await searchParams;
   const [settings, items] = await Promise.all([
-    prisma.siteSetting.findUnique({ where: { id: 'default' }, select: { bangumiUsername: true, bangumiLastSyncedAt: true, bangumiSyncStatus: true } }),
+    prisma.siteSetting.findUnique({
+      where: { id: 'default' },
+      select: { bangumiUsername: true, bangumiLastSyncedAt: true, bangumiSyncStatus: true },
+    }),
     prisma.bangumiItem.findMany({
-      where: q ? { OR: [{ title: { contains: q } }, { originalTitle: { contains: q } }] } : {},
+      where: {
+        ...(status in labels ? { status } : {}),
+        ...(q ? { OR: [{ title: { contains: q } }, { originalTitle: { contains: q } }] } : {}),
+      },
       orderBy: [{ updatedAt: 'desc' }, { subjectId: 'asc' }],
     }),
   ]);
@@ -40,9 +48,7 @@ export default async function BangumiManager({
             '尚无同步记录'}
         </p>
         {settings?.bangumiSyncStatus?.startsWith('error') && (
-          <p role="status">
-            正在使用上次完整快照。{settings.bangumiSyncStatus.replace(/^error:\s*/, '')}
-          </p>
+          <p role="status">正在使用上次完整快照。{settings.bangumiSyncStatus.replace(/^error:\s*/, '')}</p>
         )}
         <StudioForm action={syncShelf}>
           <label>
@@ -52,35 +58,63 @@ export default async function BangumiManager({
           <Save>拉取并更新快照</Save>
         </StudioForm>
       </section>
-      <form className="studio-filters">
-        <input aria-label="查找书架条目" name="q" defaultValue={q} placeholder="搜索作品标题" />
-        <button>查找</button>
-      </form>
+      <FilterBar
+        active={Object.entries({ q, status })
+          .filter(([, v]) => v)
+          .map(([key, label]) => {
+            const params = new URLSearchParams({ q, status });
+            params.delete(key);
+            return { key, label, href: '?' + params };
+          })}
+      >
+        {' '}
+        <form className="studio-filters">
+          <SearchInput label="查找书架条目" value={q} />
+          <input type="hidden" name="status" value={status} />
+          <button>查找</button>
+        </form>
+      </FilterBar>
       {items.length === 0 && <p>没有匹配的作品。</p>}
-      {items.map((item) => (
-        <RecordDetails
-          key={item.id}
-          title={item.title}
-          note={(labels[item.status] || item.status) + ' · ' + item.score + ' 分'}
-        >
-          <StudioForm action={reviewShelf}>
-            <input type="hidden" name="id" value={item.id} />
-            <label>
-              评分
-              <input type="number" min="0" max="10" step="0.1" name="score" defaultValue={item.score} />
-            </label>
-            <label>
-              短评
-              <textarea name="comment" defaultValue={item.comment} />
-            </label>
-            <label className="studio-check">
-              <input type="checkbox" name="manualReview" defaultChecked={true} />
-              在下次同步时保留本地评价
-            </label>
-            <Save />
-          </StudioForm>
-        </RecordDetails>
-      ))}
+      <nav className="studio-links">
+        {Object.entries({ '': '全部', ...labels }).map(([key, label]) => (
+          <a
+            aria-current={status === key ? 'page' : undefined}
+            key={key}
+            href={'?' + new URLSearchParams({ status: key, q })}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+      <div className="studio-cards">
+        {items.map((item) => (
+          <article key={item.id} className="studio-panel">
+            <div className="shelf-summary">
+              {item.coverUrl && (
+                <img width="56" height="78" src={shelfThumbnail(item.coverUrl).src} alt="" loading="lazy" />
+              )}
+              <div>
+                <h2>{item.title}</h2>
+                <small>
+                  {item.originalTitle} · {labels[item.status]}
+                </small>
+                <p>
+                  {item.watchedEpisodes} / {item.totalEpisodes || '？'} 话{' '}
+                  {item.manualReview && ' · 已保留本地评价'}
+                </p>
+              </div>
+            </div>
+            <progress max={item.totalEpisodes || 1} value={item.watchedEpisodes} />
+            <ShelfReview
+              id={item.id}
+              status={item.status}
+              score={item.score}
+              comment={item.comment}
+              options={Object.entries(labels)}
+            />
+          </article>
+        ))}
+      </div>
     </>
   );
 }

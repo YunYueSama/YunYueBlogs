@@ -11,6 +11,7 @@ export function VerifyPublication() {
     try {
       const info = await verifyPublication();
       const urls = ['/', ...(info.slug ? ['/posts/' + encodeURIComponent(info.slug)] : [])];
+      const checks: string[] = [];
       const pages = await Promise.all(
         urls.map(async (url) => {
           const response = await fetch(url, {
@@ -18,6 +19,7 @@ export function VerifyPublication() {
             credentials: 'omit',
             headers: { Accept: 'text/html' },
           });
+          checks[urls.indexOf(url)] = url + ' · HTTP ' + response.status;
           if (!response.ok) throw new Error('公开页面暂未通过核验，请打开页面检查后重试。');
           return new DOMParser().parseFromString(await response.text(), 'text/html');
         }),
@@ -30,9 +32,11 @@ export function VerifyPublication() {
         return;
       }
       setMessage(
-        info.title
-          ? '已回读公开首页与最新文章《' + info.title + '》。'
-          : '已回读公开首页，当前没有公开文章。',
+        checks.join('　') +
+          '　' +
+          (info.title
+            ? '已回读公开首页与最新文章《' + info.title + '》。'
+            : '已回读公开首页，当前没有公开文章。'),
       );
     } catch {
       setMessage('公开页面核验未完成，请检查网络与前台页面后重试。');

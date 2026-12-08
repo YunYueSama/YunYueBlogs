@@ -8,7 +8,9 @@ test.describe('创作间原生表单', () => {
 
   test('脚本未加载时可纠正密码并进入后台，地址中仅保留固定错误标记', async ({ page, baseURL }) => {
     await page.goto('/');
-    const stationLogin = page.getByRole('navigation', { name: '页脚导航' }).getByRole('link', { name: '站长登录' });
+    const stationLogin = page
+      .getByRole('navigation', { name: '页脚导航' })
+      .getByRole('link', { name: '站长登录' });
     await stationLogin.click();
     await expect(page).toHaveURL(baseURL + '/admin/login');
     const submit = page.getByRole('button', { name: '登录创作间' });
@@ -39,7 +41,11 @@ test.describe('创作间原生表单', () => {
 test('登录客户端仍收到 JSON 错误与成功结果', async ({ request, baseURL }) => {
   const headers = { Origin: baseURL!, Accept: 'application/json' };
   const login = (password: string) =>
-    request.post('/api/auth/login', { form: { username: 'test-editor', password }, headers, maxRedirects: 0 });
+    request.post('/api/auth/login', {
+      form: { username: 'test-editor', password },
+      headers,
+      maxRedirects: 0,
+    });
   const invalid = await login('invalid-test-password');
   expect(invalid.status()).toBe(401);
   expect(await invalid.json()).toEqual({ error: '账号或密码有误，请重新填写。' });
@@ -84,7 +90,7 @@ test('新安装必须先改密，随后可单独改账号并撤销旧会话', as
   expect((await login('yunyue', changed)).ok()).toBe(true);
 
   await page.goto('/admin/settings');
-  await page.getByRole('link', { name: '管理账号与密码' }).click();
+  await page.getByRole('link', { name: '账号与密码', exact: true }).click();
   await page.getByLabel('站长账号').fill('renamed-editor');
   await page.getByLabel('当前密码').fill(changed);
   await page.getByRole('button', { name: '保存并重新登录' }).click();

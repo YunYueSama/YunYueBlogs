@@ -86,7 +86,8 @@ export async function saveItem(
           .filter(Boolean)
           .map((x) => address(x));
         const data = {
-          slug: slugField(form, 'slug'),
+          slug:
+            !id && !value('slug') ? 'moment-' + crypto.randomUUID().slice(0, 12) : slugField(form, 'slug'),
           type,
           title: title || null,
           content: required('content', 180000),
@@ -237,6 +238,90 @@ export async function removeItem(
     }
     refresh(kind, was.visible, [was.slug]);
     return { ok: true, message: '已删除。' };
+  } catch (error) {
+    return { ok: false, message: knownError(error) };
+  }
+}
+
+export async function setVisibility(
+  kind: 'projects' | 'music' | 'friends' | 'journal',
+  id: string,
+  value: boolean,
+) {
+  await requireAdmin();
+  let slug = '';
+  if (kind === 'projects') await prisma.project.update({ where: { id }, data: { featured: value } });
+  else if (kind === 'friends') await prisma.friendLink.update({ where: { id }, data: { active: value } });
+  else if (kind === 'music') {
+    const result = await prisma.track.updateMany({
+      where: { id, ...(value ? { OR: [{ sourceId: { not: null } }, { audioUrl: { not: '' } }] } : {}) },
+      data: { active: value },
+    });
+    if (!result.count) return { ok: false, message: '请先设置可播放的音源。' };
+  } else if (kind === 'journal')
+    slug = (
+      await prisma.journalEntry.update({
+        where: { id },
+        data: { published: value },
+        select: { slug: true },
+      })
+    ).slug;
+  else throw new Error('未知栏目');
+  refresh(kind, true, [slug]);
+  return { ok: true, message: '已保存。' };
+}
+export async function reorder(
+  kind: 'projects' | 'music' | 'photos',
+  from: string,
+  to: string,
+  albumId?: string,
+) {
+  await requireAdmin();
+  await prisma.$transaction(
+    async (tx) => {
+      const ordering = [{ order: 'asc' as const }, { id: 'asc' as const }];
+      const args = { select: { id: true }, orderBy: ordering };
+      const rows =
+        kind === 'projects'
+          ? await tx.project.findMany(args)
+          : kind === 'music'
+            ? await tx.track.findMany(args)
+            : kind === 'photos' && albumId
+              ? await tx.photo.findMany({ ...args, where: { albumId } })
+              : [];
+      const ids = rows.map((r) => r.id),
+        start = ids.indexOf(from),
+        end = ids.indexOf(to);
+      if (start < 0 || end < 0) throw new Error('列表已变化，请刷新重试。');
+      ids.splice(start, 1);
+      ids.splice(end, 0, from);
+      for (const [order, id] of ids.entries()) {
+        const update = { where: { id }, data: { order } };
+        if (kind === 'projects') await tx.project.update(update);
+        else if (kind === 'music') await tx.track.update(update);
+        else await tx.photo.update({ ...update, where: { id, albumId } });
+      }
+    },
+    { isolationLevel: 'Serializable' },
+  );
+  refresh(kind, true);
+}
+export async function usePhotoCover(albumId: string, id: string) {
+  await requireAdmin();
+  const photo = await prisma.photo.findFirstOrThrow({ where: { id, albumId }, select: { imageUrl: true } });
+  await prisma.album.update({ where: { id: albumId }, data: { coverUrl: photo.imageUrl } });
+  refresh('albums', true);
+}
+
+export async function editPhotoText(id: string, _prior: ActionState, form: FormData) {
+  await requireAdmin();
+  try {
+    await prisma.photo.update({
+      where: { id },
+      data: { title: field(form, 'title', 500), caption: field(form, 'caption', 4000) },
+    });
+    refresh('photos', true);
+    return { ok: true, message: '已保存。' };
   } catch (error) {
     return { ok: false, message: knownError(error) };
   }

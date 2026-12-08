@@ -1,8 +1,9 @@
 'use server';
+import { pinyin } from 'pinyin-pro';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import type { PostFields } from '@/components/admin/PostFields';
+import { editorFields, type PostFields } from '@/components/admin/PostFields';
 import {
   address,
   field,
@@ -17,10 +18,16 @@ export async function savePost(id: string | null, version: string, payload: Post
   await requireAdmin();
   try {
     const form = new FormData();
-    for (const [key, value] of Object.entries(payload))
-      if (typeof value === 'string') form.set(key, value);
+    for (const [key, value] of Object.entries(payload)) if (typeof value === 'string') form.set(key, value);
     const title = field(form, 'title', 300, true),
-      slug = slugField(form, 'slug'),
+      slug = field(form, 'slug')
+        ? slugField(form, 'slug')
+        : pinyin(title, { toneType: 'none', type: 'array', nonZh: 'consecutive' })
+            .join('-')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '')
+            .slice(0, 220) || 'post-' + crypto.randomUUID().slice(0, 8),
       content = rawText(form, 'content', 500000);
     if (payload.published && !content.trim()) throw new FormError('请先填写要公开的正文。');
     const category = field(form, 'category', 80),
@@ -78,7 +85,13 @@ export async function savePost(id: string | null, version: string, payload: Post
         title,
         slug,
         content,
-        excerpt: field(form, 'excerpt', 2000),
+        excerpt:
+          field(form, 'excerpt', 2000) ||
+          content
+            .replace(/[#*_>\x60]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 120),
         coverImage: address(field(form, 'coverImage', 2000)),
         hideCoverInDetail: payload.hideCoverInDetail === true,
         seriesName: field(form, 'seriesName', 160) || null,
@@ -141,4 +154,13 @@ export async function savePost(id: string | null, version: string, payload: Post
   } catch (error) {
     return { ok: false as const, message: knownError(error) };
   }
+}
+
+export async function togglePublished(id: string, version: string, value: boolean) {
+  await requireAdmin();
+  const row = await prisma.post.findUniqueOrThrow({
+    where: { id },
+    include: { tags: true, category: true },
+  });
+  return savePost(id, version, { ...editorFields(row), published: value });
 }

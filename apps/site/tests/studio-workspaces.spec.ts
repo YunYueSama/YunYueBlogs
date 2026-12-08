@@ -1,0 +1,99 @@
+import { test, expect } from './browser';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
+test('工作区导航、发布设置取消和手记快发', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/admin/login');
+  await page.getByLabel('站长账号').fill('test-editor');
+  await page.getByLabel('密码', { exact: true }).fill(process.env.YUNYUE_TEST_PASSWORD!);
+  await page.getByRole('button', { name: '登录创作间' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  const dir = process.env.STUDIO_CAPTURE_DIR;
+  async function capture(name: string) {
+    if (dir) {
+      await mkdir(dir, { recursive: true });
+      await page.screenshot({ path: join(dir, name + '.png'), animations: 'disabled' });
+    }
+  }
+  await capture('dashboard-desktop');
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: '搜索创作间' });
+  await palette.getByRole('textbox').fill('写新文章');
+  await palette.getByRole('link', { name: '写新文章' }).click();
+  await page.getByRole('button', { name: '发布设置' }).click();
+  await page.getByLabel('公开到博客').check();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('button', { name: '保存草稿', exact: true })).toBeVisible();
+  await page.goto('/admin/journal');
+  const text = '工作区快捷发布验收';
+  await page.getByLabel('手记正文').fill(text);
+  await page.getByLabel('手记正文').press('Control+Enter');
+  await expect(page.locator('.studio-timeline p.line-clamp').filter({ hasText: text })).toBeVisible();
+  await expect(
+    page.locator('.studio-timeline article').filter({ hasText: text }).getByRole('switch'),
+  ).toBeChecked();
+  await page.goto('/admin/music');
+  await expect(page.locator('.track-detail')).toHaveCount(1);
+  await page.getByRole('button', { name: '译文', exact: true }).click();
+  await expect(page.getByLabel('译文 LRC')).toBeVisible();
+  await expect(page.getByLabel('原文 LRC', { exact: true })).toBeHidden();
+  const lyricsBox = await page.getByLabel('译文 LRC').boundingBox();
+  const detailBox = await page.locator('.track-detail').boundingBox();
+  expect(lyricsBox!.width / detailBox!.width).toBeGreaterThan(0.8);
+  await capture('music-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/admin/posts/new');
+  await page.getByRole('button', { name: '发布设置' }).click();
+  const apply = page.getByRole('button', { name: '应用并保存' });
+  await expect(apply).toBeInViewport();
+  await capture('editor-mobile');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.locator('.studio-mobile-menu').click();
+  await page.getByRole('link', { name: '站点设置', exact: true }).click();
+  await page.getByRole('link', { name: '作者与关于' }).click();
+  await expect(page.getByLabel('站长昵称')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('项目排序、相册封面、书架短评与设置在刷新后保留', async ({ page }) => {
+  await page.goto('/admin/login');
+  await page.getByLabel('站长账号').fill('test-editor');
+  await page.getByLabel('密码', { exact: true }).fill(process.env.YUNYUE_TEST_PASSWORD!);
+  await page.getByRole('button', { name: '登录创作间' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto('/admin/projects');
+  const projects = page.locator('article[data-record]');
+  const moved = await projects.nth(1).getAttribute('data-record');
+  await projects.nth(1).locator('.order-grip').dragTo(projects.first());
+  await expect(projects.first()).toHaveAttribute('data-record', moved!);
+  await page.reload();
+  await expect(projects.first()).toHaveAttribute('data-record', moved!);
+  await page.goto('/admin/photowall');
+  await page.locator('.album-tile').first().click();
+  const photo = page.locator('article[data-record]').first();
+  await photo.getByLabel('照片说明', { exact: true }).fill('验收照片说明');
+  await photo.getByRole('button', { name: '保存说明' }).click();
+  await expect(photo.locator('form').first().getByRole('status')).toContainText('已保存');
+  await photo.getByRole('button', { name: '设为封面' }).click();
+  await expect(photo.getByText('已设为封面', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(photo.getByLabel('照片说明', { exact: true })).toHaveValue('验收照片说明');
+  await page.goto('/admin/bangumi');
+  const book = page.locator('.studio-cards article').first();
+  await book.getByLabel('短评').fill('验收本地短评');
+  await book.getByLabel('短评').press('Enter');
+  await expect(book.getByText('已保留本地评价。', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(book.getByLabel('短评')).toHaveValue('验收本地短评');
+  await page.goto('/admin/settings');
+  const siteName = await page.getByLabel('站点名', { exact: true }).inputValue();
+  await page.getByRole('link', { name: '作者与关于' }).click();
+  await page.getByLabel('作者简介').fill('验收作者简介');
+  await page.getByRole('button', { name: '保存站点设置' }).click();
+  await expect(page.getByText('已保存，公开站使用新的设置。')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('作者简介')).toHaveValue('验收作者简介');
+  await page.getByRole('link', { name: '书房与外观' }).click();
+  await expect(page.getByLabel('站点名', { exact: true })).toHaveValue(siteName);
+});

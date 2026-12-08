@@ -128,7 +128,7 @@ export async function syncBangumi(username: string, request: typeof fetch = fetc
       );
       const incoming = new Set(entries.map((item) => item.subjectId));
       for (const data of entries) {
-        const { score, comment, ...snapshot } = data;
+        const { score, comment, status, ...snapshot } = data;
         await tx.bangumiItem.upsert({
           where: { subjectId: data.subjectId },
           create: data,

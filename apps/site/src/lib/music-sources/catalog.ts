@@ -126,3 +126,22 @@ export async function searchCatalog(source: CatalogSource, query: string, useKug
     notice: notice || (source === 'kugou' ? '来自酷狗曲库' : '来自酷狗曲库，试听使用所选音源。'),
   };
 }
+
+export async function catalogLyrics(song: CatalogTrack) {
+  if (song.native) return '';
+  const { createRequest } = requireSdk('kugoumusicapi/util/request.js');
+  const lookup = requireSdk('kugoumusicapi/module/search_lyric.js');
+  const fetchLyric = requireSdk('kugoumusicapi/module/lyric.js');
+  const result = await lookup(
+    { hash: song.id, duration: song.durationMs, album_audio_id: song.albumAudioId },
+    createRequest,
+  );
+  const candidate = result.body?.candidates?.[0];
+  if (!candidate?.id || !candidate.accesskey) return '';
+  const response = await fetchLyric(
+    { id: candidate.id, accesskey: candidate.accesskey, fmt: 'lrc', decode: true },
+    createRequest,
+  );
+  const lyric = response.body?.decodeContent;
+  return typeof lyric === 'string' && lyric.length <= 140000 ? lyric : '';
+}

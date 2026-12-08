@@ -2,12 +2,18 @@ import { redirect } from 'next/navigation';
 import { getLoginSession } from '@/lib/auth';
 import { LoginForm } from '@/components/admin/LoginForm';
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; updated?: string }> }) {
+import { ClearAccountDrafts } from '@/components/admin/ClearAccountDrafts';
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; updated?: string }>;
+}) {
   const user = await getLoginSession();
   if (user) redirect(user.mustChangePassword ? '/admin/account' : '/admin');
   const query = await searchParams;
   return (
     <main className="studio-login">
+      {query.updated === '1' && <ClearAccountDrafts />}
       <section className="studio-login-art">
         <div>
           <span>云月创作间</span>

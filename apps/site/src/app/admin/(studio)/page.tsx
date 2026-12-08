@@ -2,13 +2,19 @@ import { requireAdmin } from '@/lib/auth';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { VerifyPublication } from '@/components/admin/VerifyPublication';
+import { OfflineList } from '@/components/admin/OfflineList';
+import { syncShelf } from '@/actions/bangumi';
+import { StudioForm, Save } from '@/components/admin/Form';
 export default async function Dashboard() {
   await requireAdmin();
   const [postGroups, tracks, albums, site, drafts, recent] = await Promise.all([
     prisma.post.groupBy({ by: ['published'], _count: { _all: true }, _sum: { views: true } }),
     prisma.track.count({ where: { active: true } }),
     prisma.album.count(),
-    prisma.siteSetting.findUnique({ where: { id: 'default' }, select: { bangumiLastSyncedAt: true, bangumiSyncStatus: true } }),
+    prisma.siteSetting.findUnique({
+      where: { id: 'default' },
+      select: { bangumiUsername: true, bangumiLastSyncedAt: true, bangumiSyncStatus: true },
+    }),
     prisma.post.findMany({
       where: { published: false },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
@@ -22,12 +28,12 @@ export default async function Dashboard() {
     }),
   ]);
   const posts = postGroups.reduce((sum, group) => sum + group._count._all, 0);
-  const publicCount = postGroups.find(group => group.published)?._count._all ?? 0;
+  const publicCount = postGroups.find((group) => group.published)?._count._all ?? 0;
   const views = postGroups.reduce((sum, group) => sum + (group._sum.views ?? 0), 0);
   const metrics = [
     ['文稿', posts, '/admin/posts'],
     ['公开文章', publicCount, '/admin/posts?state=public'],
-    ['文章浏览量', views, null],
+    ['文章浏览量', views, '/admin/posts?sort=views'],
     ['已上架曲目', tracks, '/admin/music'],
     ['相册', albums, '/admin/photowall'],
   ] as const;
@@ -43,25 +49,24 @@ export default async function Dashboard() {
         </Link>
       </header>
       <div className="studio-metrics">
-        {metrics.map(([label, n, href]) =>
-          href ? (
-            <Link prefetch={false} key={label} href={href}>
-              <small>{label}</small>
-              <strong>{n}</strong>
-            </Link>
-          ) : (
-            <div key={label}>
-              <small>{label}</small>
-              <strong>{n}</strong>
-            </div>
-          ),
-        )}
+        {metrics.map(([label, n, href]) => (
+          <Link prefetch={false} key={label} href={href}>
+            <small>{label}</small>
+            <strong>{n}</strong>
+          </Link>
+        ))}
       </div>
+      <nav className="studio-links">
+        <Link href="/admin/posts/new">写新文章 ↗</Link>
+        <Link href="/admin/journal">发生活动态 ↗</Link>
+        <Link href="/admin/media">上传图片 ↗</Link>
+      </nav>
       <div className="studio-dash-grid">
         <section className="studio-panel">
-          <h2>最近草稿</h2>
+          <h2>继续上次创作</h2>
+          <OfflineList />
           {drafts.length === 0 ? (
-            <p>还没有草稿。新文章会从这里继续。</p>
+            <p>服务器上还没有草稿。</p>
           ) : (
             drafts.map((draft) => (
               <Link
@@ -99,6 +104,12 @@ export default async function Dashboard() {
             : '尚未记录同步时间。'}{' '}
           {site?.bangumiSyncStatus.startsWith('error') ? '当前使用上次完整快照。' : ''}
         </p>
+        {site?.bangumiUsername && (
+          <StudioForm action={syncShelf}>
+            <input type="hidden" name="username" value={site.bangumiUsername} />
+            <Save>同步书架</Save>
+          </StudioForm>
+        )}
         <Link prefetch={false} href="/admin/bangumi">
           管理书架 →
         </Link>

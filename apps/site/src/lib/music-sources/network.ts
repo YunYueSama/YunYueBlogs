@@ -71,7 +71,7 @@ export async function sourceRequest(
       headers[name.toLowerCase()] = value;
   }
   const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET' && method !== 'POST') throw Error('method');
+  if (method !== 'GET' && method !== 'POST' && method !== 'HEAD') throw Error('method');
   const body = options.form ? new URLSearchParams(options.form).toString() : options.body;
   if (options.form) headers['content-type'] = 'application/x-www-form-urlencoded';
   if (body !== undefined && (typeof body !== 'string' || Buffer.byteLength(body) > 16384))
@@ -104,10 +104,10 @@ export async function sourceRequest(
             if (typeof value === 'string') responseHeaders.set(key, value);
           }
           done(
-            new Response(
-              [204, 205, 304].includes(status) ? null : new Uint8Array(Buffer.concat(parts)),
-              { status, headers: responseHeaders },
-            ),
+            new Response([204, 205, 304].includes(status) ? null : new Uint8Array(Buffer.concat(parts)), {
+              status,
+              headers: responseHeaders,
+            }),
           );
         });
       },

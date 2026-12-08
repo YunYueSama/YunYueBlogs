@@ -30,6 +30,7 @@ test('创作间保护文稿和素材写入，支持登录、发布、撤回和�
   await page.getByRole('button', { name: '恢复编辑' }).click();
   await expect(page.getByLabel('文章标题')).toHaveValue(title);
   await page.getByRole('button', { name: '发布设置' }).click();
+  await page.getByText('高级选项（地址 / 摘要）').click();
   await page.getByLabel('文章地址标识').fill('qa-reading-note');
   await page.getByRole('button', { name: '完成设置' }).click();
   await page.getByRole('button', { name: '保存草稿' }).click();

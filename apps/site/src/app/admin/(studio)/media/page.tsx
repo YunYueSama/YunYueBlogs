@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { MediaUploader } from '@/components/admin/MediaUploader';
 import { mediaUploadLimitMb } from '@/components/admin/media-storage';
 import { CopyLink } from '@/components/admin/Form';
+import { MediaTile } from '@/components/admin/WorkControls';
 export default async function MediaPage() {
   await requireAdmin();
   const files = await prisma.media.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] });
@@ -18,7 +19,7 @@ export default async function MediaPage() {
       <div className="studio-media-grid">
         {files.map((file) => (
           <article className="studio-media" key={file.id}>
-            <img src={file.url} alt={file.filename} loading="lazy" />
+            <MediaTile url={file.url} name={file.filename} />
             <strong>{file.filename}</strong>
             <span>{Math.ceil(file.size / 1024)} KB</span>
             <CopyLink url={file.url} />

@@ -14,19 +14,16 @@ export function StudioForm({
   className?: string;
 }) {
   const form = useRef<HTMLFormElement>(null);
-  const [state, submit, pending] = useActionState(
-    async (previous: typeof emptyState, data: FormData) => {
-      let result;
-      try {
-        result = await action(previous, data);
-      } catch {
-        return { ok: false, message: '保存未确认，请检查连接并刷新核对后重试。' };
-      }
-      if (result.ok && data.has('id') && !data.get('id')) form.current?.reset();
-      return result;
-    },
-    emptyState,
-  );
+  const [state, submit, pending] = useActionState(async (previous: typeof emptyState, data: FormData) => {
+    let result;
+    try {
+      result = await action(previous, data);
+    } catch {
+      return { ok: false, message: '保存未确认，请检查连接并刷新核对后重试。' };
+    }
+    if (result.ok && data.has('id') && !data.get('id')) form.current?.reset();
+    return result;
+  }, emptyState);
   return (
     <form
       ref={form}
@@ -35,7 +32,7 @@ export function StudioForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending || (confirm && !window.confirm(confirm))) return;
-        const data = new FormData(event.currentTarget);
+        const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
         startTransition(() => submit(data));
       }}
     >
@@ -51,13 +48,22 @@ export function StudioForm({
 export function Save({
   children = '保存',
   danger = false,
+  name,
+  value,
 }: {
   children?: React.ReactNode;
   danger?: boolean;
+  name?: string;
+  value?: string;
 }) {
   const pending = useContext(Pending);
   return (
-    <button disabled={pending} className={danger ? 'studio-danger' : 'studio-primary'}>
+    <button
+      name={name}
+      value={value}
+      disabled={pending}
+      className={danger ? 'studio-danger' : 'studio-primary'}
+    >
       {pending ? '正在处理…' : children}
     </button>
   );

@@ -16,7 +16,14 @@ export function recordingFor(track: TrackSource):
   | undefined {
   const key = track.sourceId || '';
   const mapped = track.sourcePlatform === 'netease' ? kugouRecordings[key] : undefined;
-  if (mapped) return { durationMs: mapped.durationMs, kugou: mapped };
+  if (mapped) {
+    const data = track.catalogRecording ? JSON.parse(track.catalogRecording) : null;
+    return {
+      durationMs: mapped.durationMs,
+      kugou: mapped,
+      ...(data?.id === key && data.channel === track.sourcePlatform && { provider: data.provider }),
+    };
+  }
   if (!track.catalogRecording) return;
   const data = JSON.parse(track.catalogRecording);
   // Editing the platform or ID invalidates the old search result's duration and hashes.

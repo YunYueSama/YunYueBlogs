@@ -15,7 +15,7 @@ const statuses: Record<string, string> = {
 };
 const pageSize = 24;
 
-function shelfThumbnail(value: string): { src: string; position?: string } {
+export function shelfThumbnail(value: string): { src: string; position?: string } {
   const source = usableImage(value);
   // Match the full upstream path so a replaced cover naturally uses its new image.
   const original =
@@ -50,7 +50,7 @@ export async function Shelf({ filters }: { filters: Query }) {
     skip: (page - 1) * pageSize,
     take: pageSize,
   });
-  const covers = items.map(item => shelfThumbnail(item.coverUrl));
+  const covers = items.map((item) => shelfThumbnail(item.coverUrl));
   const makeUrl = (s: string, p: number) => {
     const args = new URLSearchParams();
     if (q) args.set('q', q);
@@ -68,7 +68,13 @@ export async function Shelf({ filters }: { filters: Query }) {
   return (
     <div className="content-wrap collection-page">
       {covers[3]?.position && covers[3].src !== covers[0].src && (
-        <link rel="preload" as="image" fetchPriority="high" href={covers[3].src} media="(min-width:768px)" />
+        <link
+          rel="preload"
+          as="image"
+          fetchPriority="high"
+          href={covers[3].src}
+          media="(min-width:768px)"
+        />
       )}
       <PageTitle description="看过的故事、正在追的番，以及下一部期待。">ACG 书架</PageTitle>
       <p className="shelf-status">

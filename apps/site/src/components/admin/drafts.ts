@@ -8,10 +8,7 @@ function openStore() {
     req.onerror = () => reject(req.error);
   });
 }
-async function useStore<T>(
-  mode: IDBTransactionMode,
-  operation: (store: IDBObjectStore) => IDBRequest<T>,
-) {
+async function useStore<T>(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest<T>) {
   const db = await openStore();
   try {
     return await new Promise<T>((resolve, reject) => {
@@ -36,4 +33,9 @@ export async function removeDraft(key: string) {
 export async function clearDrafts() {
   active = false;
   await useStore('readwrite', (store) => store.clear());
+}
+
+export async function listPostDrafts() {
+  const drafts = (await useStore('readonly', (store) => store.getAll())) as LocalDraft<{ title: string }>[];
+  return drafts.filter((d) => d.key.startsWith('post:')).sort((a, b) => b.savedAt - a.savedAt);
 }

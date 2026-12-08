@@ -2,6 +2,7 @@ import { saveItem, removeItem, type CollectionKind } from '@/actions/content';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import { StudioForm, Save } from './Form';
 
+import { RepoImport } from './RepoImport';
 type Option = readonly [string, string];
 export type ItemField = {
   key: string;
@@ -66,8 +67,13 @@ export function ItemForm({
               >
                 {f.label}
                 {f.type === 'select' ? (
-                  <ThemeSelect label={f.label} name={f.key} defaultValue={value}
-                    required={f.required} options={f.options ?? []} />
+                  <ThemeSelect
+                    label={f.label}
+                    name={f.key}
+                    defaultValue={value}
+                    required={f.required}
+                    options={f.options ?? []}
+                  />
                 ) : f.type === 'multiline' ? (
                   <textarea
                     name={f.key}
@@ -89,6 +95,7 @@ export function ItemForm({
             );
           })}
         </div>
+        {kind === 'projects' && <RepoImport />}
         <Save>{item.id ? '保存修改' : '添加'}</Save>
       </StudioForm>
       {item.id && (

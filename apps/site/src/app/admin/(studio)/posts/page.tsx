@@ -2,20 +2,38 @@ import { requireAdmin } from '@/lib/auth';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
+import { FilterBar, SearchInput, PublishSwitch } from '@/components/admin/WorkControls';
 export default async function Posts({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; state?: string }>;
+  searchParams: Promise<{ q?: string; state?: string; series?: string; sort?: string }>;
 }) {
   await requireAdmin();
-  const { q = '', state = '' } = await searchParams;
+  const { q = '', state = '', series = '', sort = '' } = await searchParams;
+  const seriesList = await prisma.post.findMany({
+    where: { seriesName: { not: null } },
+    distinct: ['seriesName'],
+    select: { seriesName: true },
+    orderBy: { seriesName: 'asc' },
+  });
   const rows = await prisma.post.findMany({
     where: {
+      ...(series ? { seriesName: series } : {}),
       ...(q ? { OR: [{ title: { contains: q } }, { slug: { contains: q } }] } : {}),
       ...(state === 'draft' ? { published: false } : state === 'public' ? { published: true } : {}),
     },
-    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-    select: { id: true, title: true, published: true, updatedAt: true, seriesName: true },
+    orderBy: sort === 'views' ? [{ views: 'desc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      title: true,
+      views: true,
+      pinned: true,
+      featured: true,
+      slug: true,
+      published: true,
+      updatedAt: true,
+      seriesName: true,
+    },
   });
   return (
     <>
@@ -28,25 +46,68 @@ export default async function Posts({
           写文章
         </Link>
       </header>
-      <form className="studio-filters">
-        <input aria-label="搜索文稿" name="q" defaultValue={q} placeholder="搜索标题或地址" />
-        <ThemeSelect label="公开状态" name="state" defaultValue={state}
-          options={[[ '', '全部状态' ], ['draft', '草稿'], ['public', '已公开']]} />
-        <button>筛选</button>
-      </form>
+      <FilterBar
+        active={Object.entries({ q, series, state })
+          .filter(([, v]) => v)
+          .map(([key, label]) => {
+            const params = new URLSearchParams({ q, series, state });
+            params.delete(key);
+            return { key, label, href: '?' + params };
+          })}
+      >
+        {' '}
+        <form className="studio-filters">
+          <SearchInput value={q} label="搜索文稿" />
+          <input type="hidden" name="state" value={state} />
+          <ThemeSelect
+            label="文章系列"
+            name="series"
+            defaultValue={series}
+            options={[
+              ['', '全部系列'],
+              ...seriesList.flatMap((s) =>
+                s.seriesName ? [[s.seriesName, s.seriesName] as [string, string]] : [],
+              ),
+            ]}
+          />
+          <button>筛选</button>
+        </form>
+      </FilterBar>
+      <nav className="studio-segments">
+        {[
+          ['', '全部'],
+          ['public', '已公开'],
+          ['draft', '草稿'],
+        ].map(([v, l]) => (
+          <Link
+            aria-current={v === state ? 'page' : undefined}
+            key={v}
+            href={'?' + new URLSearchParams({ q, series, state: v, sort })}
+          >
+            {l}
+          </Link>
+        ))}
+      </nav>
       <div className="studio-list">
         {rows.length === 0 ? (
           <p>没有符合条件的文稿。</p>
         ) : (
           rows.map((row) => (
-            <Link prefetch={false} className="studio-row" href={`/admin/posts/${row.id}`} key={row.id}>
-              <span>
-                <strong>{row.title}</strong>
-                {row.seriesName && <small>{row.seriesName}</small>}
-              </span>
-              <span className="studio-status">{row.published ? '已公开' : '草稿'}</span>
+            <div className="studio-row" key={row.id}>
+              <Link prefetch={false} href={'/admin/posts/' + row.id}>
+                <span>
+                  <strong>
+                    {row.pinned ? '⌖ ' : row.featured ? '☆ ' : ''}
+                    {row.title}
+                  </strong>
+                  {row.seriesName && <small>{row.seriesName}</small>}
+                </span>
+              </Link>
+              <PublishSwitch id={row.id} version={row.updatedAt.toISOString()} value={row.published} />
+              {row.published && <Link href={'/posts/' + encodeURIComponent(row.slug)}>预览 ↗</Link>}
+              {sort === 'views' && <small>{row.views} 次浏览</small>}
               <time>{row.updatedAt.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time>
-            </Link>
+            </div>
           ))
         )}
       </div>

@@ -175,7 +175,7 @@ export async function storeAndRegister(
   }
   try {
     await register(url);
-  } catch {
+  } catch (error) {
     try {
       await store.remove(name);
     } catch {
@@ -183,6 +183,7 @@ export async function storeAndRegister(
         '素材登记和回收未完成，请让站长核查存储对象 uploads/' + name + ' 后再试。',
       );
     }
+    if (error instanceof MediaStorageError) throw error;
     throw new MediaStorageError('素材登记未完成，已回收上传文件，请刷新后重试。');
   }
   return url;

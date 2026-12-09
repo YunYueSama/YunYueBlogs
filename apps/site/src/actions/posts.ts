@@ -48,6 +48,8 @@ export async function savePost(id: string | null, version: string, payload: Post
       return { name, slug: name };
     }
     const result = await prisma.$transaction(async (tx) => {
+      const reserved = await tx.postRedirect.findUnique({ where: { slug } });
+      if (reserved && reserved.postId !== id) throw new FormError('此地址已用于另一篇文章的历史链接，请换一个地址。');
       const current = id
         ? await tx.post.findUnique({
             where: { id },
@@ -122,14 +124,19 @@ export async function savePost(id: string | null, version: string, payload: Post
           select: { id: true, updatedAt: true },
         });
       }
+      if (current?.published && current.slug !== slug) {
+        await tx.postRedirect.upsert({ where: { slug: current.slug }, create: { slug: current.slug, postId: post.id }, update: {} });
+      }
+      const redirects = await tx.postRedirect.findMany({ where: { postId: post.id }, select: { slug: true } });
       return {
         id: post.id,
         version: post.updatedAt.toISOString(),
         wasPublic: current?.published,
         previousSlug: current?.slug,
+        aliases: redirects.map(row => row.slug),
         tagSlugs: [...(current?.tags || []), ...tags].map((t) => t.slug),
       };
-    });
+    }, { isolationLevel: 'Serializable' });
     revalidatePath('/admin');
     revalidatePath('/admin/posts');
     if (result.wasPublic || payload.published) {
@@ -141,6 +148,7 @@ export async function savePost(id: string | null, version: string, payload: Post
         '/api/public-data',
         '/posts/' + encodeURIComponent(slug),
         ...result.tagSlugs.map((t) => '/tags/' + encodeURIComponent(t)),
+        ...result.aliases.map((t) => '/posts/' + encodeURIComponent(t)),
       ]);
       if (result.previousSlug) paths.add('/posts/' + encodeURIComponent(result.previousSlug));
       for (const path of paths) revalidatePath(path);
@@ -149,7 +157,7 @@ export async function savePost(id: string | null, version: string, payload: Post
       ok: true as const,
       id: result.id,
       version: result.version,
-      message: payload.published ? '已发布到公开站。' : '草稿已保存，仅站长可见。',
+      message: payload.published ? result.wasPublic ? '已更新公开文章。' : '已发布到公开站。' : '草稿已保存，仅站长可见。',
     };
   } catch (error) {
     return { ok: false as const, message: knownError(error) };
@@ -163,4 +171,48 @@ export async function togglePublished(id: string, version: string, value: boolea
     include: { tags: true, category: true },
   });
   return savePost(id, version, { ...editorFields(row), published: value });
+}
+
+export async function bulkUpdatePosts(
+  selection: { id: string; version: string }[],
+  change: { kind: 'category'; categoryId: string } | { kind: 'published'; published: boolean },
+) {
+  await requireAdmin();
+  try {
+    // A bulk form can outlive another tab's edits; reject the whole batch rather than partly overwrite it.
+    if (!selection.length || selection.length > 30 || new Set(selection.map(row => row.id)).size !== selection.length ||
+        selection.some(row => typeof row.id !== 'string' || !Number.isFinite(Date.parse(row.version))))
+      throw new FormError('请在当前页选择 1–30 篇文章。');
+    if (change.kind !== 'category' && change.kind !== 'published') throw new FormError('请选择整理方式。');
+    const rows = await prisma.$transaction(async tx => {
+      const rows = await tx.post.findMany({ where: { id: { in: selection.map(row => row.id) } },
+        select: { id: true, slug: true, content: true, published: true, publishedAt: true, updatedAt: true,
+          tags: { select: { slug: true } }, redirects: { select: { slug: true } } } });
+      if (rows.length !== selection.length || rows.some(row => row.updatedAt.toISOString() !== selection.find(item => item.id === row.id)?.version))
+        throw new FormError('选中文稿已有更新，请刷新后重新选择；本批未修改。');
+      if (change.kind === 'published' && (typeof change.published !== 'boolean' || (change.published && rows.some(row => !row.content.trim()))))
+        throw new FormError('公开前请为每篇文章填写正文；本批未修改。');
+      if (change.kind === 'category' && change.categoryId && !(await tx.category.count({ where: { id: change.categoryId } })))
+        throw new FormError('分类已变化，请刷新后重新选择。');
+      for (const row of rows) {
+        const data = change.kind === 'category' ? { categoryId: change.categoryId || null }
+          : { published: change.published, publishedAt: change.published ? row.publishedAt || new Date() : null };
+        const changed = await tx.post.updateMany({ where: { id: row.id, updatedAt: row.updatedAt },
+          data: { ...data, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)) } });
+        if (changed.count !== 1) throw new FormError('选中文稿已有更新，请刷新后重新选择；本批未修改。');
+      }
+      return rows;
+    }, { isolationLevel: 'Serializable' });
+    revalidatePath('/admin'); revalidatePath('/admin/posts');
+    if (rows.some(row => row.published) || change.kind === 'published' && change.published) {
+      const paths = new Set(['/', '/archive', '/explore', '/rss.xml', '/api/public-data']);
+      for (const row of rows) {
+        paths.add('/posts/' + encodeURIComponent(row.slug));
+        row.redirects.forEach(item => paths.add('/posts/' + encodeURIComponent(item.slug)));
+        row.tags.forEach(tag => paths.add('/tags/' + encodeURIComponent(tag.slug)));
+      }
+      paths.forEach(path => revalidatePath(path));
+    }
+    return { ok: true, message: `已更新 ${rows.length} 篇文章。` };
+  } catch (error) { return { ok: false, message: knownError(error) }; }
 }

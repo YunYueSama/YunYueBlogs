@@ -43,13 +43,14 @@ function NavPill() {
       aria-hidden="true"
       className="shell-nav-pill"
       layoutId="nav-pill"
-      transition={{ type: 'spring', stiffness: 520, damping: 42 }}
+      transition={{ duration: .18, ease: [.22, 1, .36, 1] }}
     />
   );
 }
 
 export function Header({ quote }: { quote: string }) {
   const path = usePathname();
+  const header = useRef<HTMLElement>(null);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [destination, setDestination] = useState(path);
@@ -86,6 +87,7 @@ export function Header({ quote }: { quote: string }) {
     if (!path.startsWith('/posts/')) return;
     let previous = window.scrollY;
     const scroll = () => {
+      if (header.current?.contains(document.activeElement) || header.current?.querySelector('dialog[open]')) { hide(false); previous = window.scrollY; return; }
       if (window.scrollY !== previous) hide(window.scrollY > 120 && window.scrollY > previous);
       previous = window.scrollY;
     };
@@ -93,7 +95,7 @@ export function Header({ quote }: { quote: string }) {
     return () => window.removeEventListener('scroll', scroll);
   }, [path]);
   return (
-    <header className={'shell-header' + (hidden && !drawer ? ' hide-on-read' : '')}>
+    <header ref={header} className={'shell-header' + (hidden && !drawer ? ' hide-on-read' : '')}>
       <div className="shell-header-inner">
         <Brand />
         <Hitokoto fallback={quote}/>

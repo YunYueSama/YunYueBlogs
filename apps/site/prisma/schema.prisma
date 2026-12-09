@@ -46,8 +46,18 @@ model Post {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   publishedAt       DateTime?
+  redirects         PostRedirect[]
 
   @@index([published, publishedAt, id])
+}
+
+// Old public slugs remain reserved for their original article after an address change.
+model PostRedirect {
+  slug   String @id
+  postId String
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
 }
 
 model Category {
@@ -180,6 +190,8 @@ model SiteSetting {
   bangumiSyncStatus   String    @default("")
   icpBeian            String    @default("")
   aboutContent        String    @default("")
+  githubUrl           String    @default("")
+  contactEmail        String    @default("")
   musicQuality        String    @default("high")
   musicSourceUrl      String    @default("")
   musicProvider       String    @default("deployment")

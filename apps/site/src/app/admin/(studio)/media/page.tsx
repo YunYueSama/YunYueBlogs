@@ -4,18 +4,27 @@ import { MediaUploader } from '@/components/admin/MediaUploader';
 import { mediaUploadLimitMb } from '@/components/admin/media-storage';
 import { CopyLink } from '@/components/admin/Form';
 import { MediaTile } from '@/components/admin/WorkControls';
-export default async function MediaPage() {
+import { SearchInput } from '@/components/admin/WorkControls';
+import { Pagination } from '@/components/admin/Pagination';
+import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
+export default async function MediaPage({searchParams}: {searchParams: Promise<{q?:string;page?:string}>}) {
   await requireAdmin();
-  const files = await prisma.media.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] });
+  const params = await searchParams, page=adminPage(params.page), q=(params.q||'').slice(0,160);
+  const where=q?{filename:{contains:q}}:{};
+  const [files,total] = await Promise.all([
+    prisma.media.findMany({where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],skip:(page-1)*ADMIN_PAGE_SIZE,take:ADMIN_PAGE_SIZE}),
+    prisma.media.count({where}),
+  ]);
   return (
     <>
       <header className="studio-heading">
         <div>
           <h1>素材库</h1>
-          <p>上传公开图片，复制地址后可插入文稿、相册或站点封面。</p>
+          <p>文章插图、封面与相册，共用一处图片库。</p>
         </div>
       </header>
       <MediaUploader limitMb={mediaUploadLimitMb()} />
+      <form className="studio-filters"><SearchInput label="搜索素材" value={q}/><button>搜索</button></form>
       <div className="studio-media-grid">
         {files.map((file) => (
           <article className="studio-media" key={file.id}>
@@ -27,6 +36,7 @@ export default async function MediaPage() {
         ))}
       </div>
       {files.length === 0 && <p>还没有上传素材。</p>}
+      <Pagination page={page} total={total} params={{q}}/>
     </>
   );
 }

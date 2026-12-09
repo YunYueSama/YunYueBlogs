@@ -46,6 +46,13 @@ export function Robin({
   const [spoilers, allow] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const messages = useRef<HTMLDivElement>(null);
+  const pendingText = useRef('');
+  useEffect(() => {
+    if (!open && controller.current) {
+      controller.current.abort(); controller.current = null;
+      setInput(pendingText.current); setBusy(false);
+    }
+  }, [open]);
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem('robin-chat-v1') || '[]');
@@ -80,6 +87,7 @@ export function Robin({
     const text = input.trim();
     if (!text || controller.current) return;
     const abort = new AbortController();
+    pendingText.current = text;
     controller.current = abort;
     setBusy(true);
     setFailure('');
@@ -110,8 +118,7 @@ export function Robin({
         setFailure(err instanceof Error ? err.message : '罗宾暂时无法回复，请重试。');
       }
     } finally {
-      controller.current = null;
-      setBusy(false);
+      if (controller.current === abort) { controller.current = null; setBusy(false); }
     }
   }
   return (

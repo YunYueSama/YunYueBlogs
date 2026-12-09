@@ -7,15 +7,9 @@ import { articleUrl, dateOfPost, dateText, realCover, type PostCard } from './da
 export function SeriesClusterCard({
   lead,
   companions,
-  ordinal,
-  summaries,
-  keywords,
 }: {
   lead: PostCard;
   companions: PostCard[];
-  ordinal: number;
-  summaries: Record<string, string>;
-  keywords: string[];
 }) {
   const cover = realCover(lead);
   return (
@@ -33,18 +27,15 @@ export function SeriesClusterCard({
                   {lead.seriesOrder != null && ' · 第 ' + lead.seriesOrder + ' 篇'}
                 </span>
               )}
+              <time dateTime={dateOfPost(lead).toISOString()}>{dateText(dateOfPost(lead))}</time>
               <span>
                 <Clock3 size={13} />
                 {lead.readingTime} 分钟
               </span>
             </div>
-            <p className="two-lines">{summaries[lead.id] || lead.excerpt}</p>
+            <p className="two-lines">{lead.excerpt}</p>
             <div className="content-tags">
-              {keywords.map((word) => (
-                <span key={word}>{word}</span>
-              ))}
               {lead.tags
-                .filter((tag) => tag.name !== lead.seriesName || !keywords.length)
                 .map((tag) => (
                   <Link key={tag.slug} href={'/tags/' + encodeURIComponent(tag.slug)}>
                     {tag.name}
@@ -60,13 +51,7 @@ export function SeriesClusterCard({
             >
               <img {...imageProps(cover, 480, '(max-width:767px) 24vw, 20vw')} alt="" />
             </Link>
-          ) : (
-            <div className="cluster-number" aria-label={'第 ' + ordinal + ' 篇公开记录'}>
-              <i aria-hidden="true" />
-              <strong>#{String(ordinal).padStart(3, '0')}</strong>
-              <span>{dateText(dateOfPost(lead))}</span>
-            </div>
-          )}
+          ) : null}
         </div>
       </article>
       <div className="home-radio-mobile">
@@ -85,7 +70,7 @@ export function SeriesClusterCard({
                 <h3>
                   <Link href={articleUrl(post.slug)}>{post.title}</Link>
                 </h3>
-                <p>{summaries[post.id] || post.excerpt}</p>
+                <p>{post.excerpt}</p>
                 <small>{post.readingTime} 分钟阅读</small>
               </div>
               <Link href={articleUrl(post.slug)} aria-label={'阅读' + post.title}>

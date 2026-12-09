@@ -1339,3 +1339,15 @@
   --shell-caption: color-mix(in srgb, var(--text-secondary) 50%, var(--text-primary));
   --shell-action: color-mix(in srgb, var(--accent) 35%, var(--text-primary));
 }
+.shell-header :is(a,button):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media(min-width:768px) and (max-width:1100px) {
+ .shell-header { height: 104px; }
+ .shell-header-inner { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: 52px 44px; align-content: start; gap: 0 20px; }
+ .shell-desktop-nav { grid-row: 2; grid-column: 1/-1; justify-content: center; gap: 8px; }
+ .shell-header-actions { grid-column: 3; grid-row: 1; }
+ .shell-brand > strong { display: block; }
+ .shell-desktop-nav > a { min-height: 40px; padding-inline: 10px; }
+ html { scroll-padding-top: 120px; }
+}
+.shell-recent-searches { display:flex; flex-wrap:wrap; gap:8px; padding:12px 0; }
+.shell-recent-searches button { background:var(--glass-control); border:1px solid var(--glass-line); padding:8px 12px; border-radius:8px; color:var(--text-primary); }

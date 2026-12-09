@@ -1,69 +1,29 @@
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { ItemForm, textField, check, lines, unpack, type ItemField } from '@/components/admin/ItemForm';
-const fields: ItemField[] = [
-  {
-    key: 'type',
-    label: '类型',
-    type: 'select',
-    default: 'moment',
-    options: [
-      ['moment', '短动态'],
-      ['essay', '长随笔'],
-    ],
-  },
-  textField('slug', '地址标识', true),
-  textField('title', '标题（长随笔必填）'),
-  textField('mood', '心情'),
-  lines('content', '正文', true),
-  lines('excerpt', '摘要'),
-  lines('images', '图片链接（每行一张）'),
-  check('published', '公开到生活页'),
-];
-import { QuickJournal } from '@/components/admin/QuickJournal';
-import { Drawer, Visibility } from '@/components/admin/WorkControls';
-export default async function JournalPage() {
+import { CollectionEditor } from '@/components/admin/CollectionEditor';
+import { Visibility, SearchInput } from '@/components/admin/WorkControls';
+import { Pagination } from '@/components/admin/Pagination';
+import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
+
+export default async function JournalPage({searchParams}: {searchParams: Promise<{q?:string;page?:string}>}) {
   await requireAdmin();
-  const rows = await prisma.journalEntry.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] });
-  return (
-    <>
-      <header className="studio-heading">
-        <div>
-          <h1>生活手记</h1>
-          <p>写下一个瞬间，或把故事展开成随笔。</p>
-        </div>
-      </header>
-      <QuickJournal />
-      <div className="studio-timeline">
-        {rows.map((row) => (
-          <article key={row.id} className="studio-panel">
-            <small>
-              {row.createdAt.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })} ·{' '}
-              {row.type === 'essay' ? '长随笔' : '短动态'}
-            </small>
-            {row.title && <h2>{row.title}</h2>}
-            <p className="line-clamp">{row.content}</p>
-            <div className="studio-links">
-              {unpack(row.images, '\n')
-                .split('\n')
-                .filter(Boolean)
-                .map((img, i) => (
-                  <img key={i} src={img} alt="" width="64" height="64" loading="lazy" />
-                ))}
-            </div>
-            <div className="studio-actions">
-              <Visibility kind="journal" id={row.id} value={row.published} label="公开" />
-              <Drawer title="编辑手记" label="编辑">
-                <ItemForm
-                  kind="journal"
-                  fields={fields}
-                  item={{ ...row, images: unpack(row.images, '\n') }}
-                />
-              </Drawer>
-            </div>
-          </article>
-        ))}
-      </div>
-    </>
-  );
+  const params=await searchParams, q=(params.q||'').slice(0,160), page=adminPage(params.page);
+  const where=q?{OR:[{title:{contains:q}},{content:{contains:q}}]}:{};
+  const [rows,total]=await Promise.all([
+    prisma.journalEntry.findMany({where,orderBy:[{createdAt:'desc'},{id:'asc'}],skip:(page-1)*ADMIN_PAGE_SIZE,take:ADMIN_PAGE_SIZE,
+      select:{id:true,title:true,type:true,excerpt:true,content:true,published:true,createdAt:true}}),
+    prisma.journalEntry.count({where}),
+  ]);
+  return <>
+    <header className="studio-heading"><div><h1>生活手记</h1><p>记下一个瞬间，或慢慢展开一段故事。</p></div><CollectionEditor kind="journal" title="写手记" label="写手记"/></header>
+    <form className="studio-filters"><SearchInput value={q} label="搜索手记"/><button>搜索</button></form>
+    <div className="studio-timeline">
+      {rows.map(row=><article key={row.id} className="studio-journal-row">
+        <div><small>{row.createdAt.toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})} · {row.type==='essay'?'长随笔':'短动态'}</small>
+          {row.title&&<h2>{row.title}</h2>}<p>{row.excerpt || row.content.slice(0,180)}</p></div>
+        <div className="studio-actions"><Visibility kind="journal" id={row.id} value={row.published} label="公开"/><CollectionEditor kind="journal" id={row.id} title="编辑手记"/></div>
+      </article>)}
+      {!rows.length&&<p>没有匹配的手记。可以清空搜索，或写下新的记录。</p>}
+    </div><Pagination page={page} total={total} params={{q}}/>
+  </>;
 }

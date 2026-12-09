@@ -3,8 +3,8 @@ import { test, expect } from './browser';
 const title = '项目实战-智能文档助手';
 const article = '/posts/post_1783409121';
 const views = [
-  { width: 1440, height: 900, header: 60, hero: 450 },
-  { width: 390, height: 844, header: 56, hero: 220 },
+  { width: 1440, height: 900, header: 60, hero: 387 },
+  { width: 390, height: 844, header: 56, hero: 250 },
 ];
 for (const { width, height, header, hero } of views) {
   test(`首页 ${width} 像素能看见同系列标题`, async ({ page }, info) => {

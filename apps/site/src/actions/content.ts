@@ -39,7 +39,7 @@ async function visibility(kind: CollectionKind, id: string) {
   }
   return { visible: true, slug: '' };
 }
-function refresh(kind: CollectionKind, visible: boolean, slugs: string[] = []) {
+function refresh(kind: CollectionKind, visible: boolean, slugs: string[] = [], musicCatalogChanged = true) {
   revalidatePath('/admin');
   revalidatePath(
     kind === 'friends'
@@ -56,8 +56,11 @@ function refresh(kind: CollectionKind, visible: boolean, slugs: string[] = []) {
     for (const slug of new Set(slugs.filter(Boolean)))
       revalidatePath('/chatter/' + encodeURIComponent(slug));
   if (kind === 'music') {
-    revalidatePath('/(public)', 'layout');
-    revalidatePath('/api/public-data');
+    // Global players read the catalog, but lyric-only edits do not change their payload.
+    if (musicCatalogChanged) {
+      revalidatePath('/(public)', 'layout');
+      revalidatePath('/api/public-data');
+    }
   }
 }
 export async function saveItem(
@@ -73,6 +76,7 @@ export async function saveItem(
     checked = (k: string) => form.get(k) === 'on',
     order = () => integer(form, 'order', 0, 999999);
   try {
+    let musicCatalogChanged = true;
     const was = await visibility(kind, id);
     switch (kind) {
       case 'journal': {
@@ -143,14 +147,32 @@ export async function saveItem(
           order: order(),
           active: checked('active'),
         };
-        if (id) await prisma.track.update({ where: { id }, data });
-        else await prisma.track.create({ data });
+        if (id) {
+          await prisma.$transaction(async tx => {
+            const current = await tx.track.findUniqueOrThrow({where:{id}});
+            let catalogRecording = current.catalogRecording;
+            if (form.has('provider')) {
+              const provider = value('provider');
+              const { validCatalogSource } = await import('@/lib/music-sources/catalog');
+              const { recordingFor } = await import('@/lib/music-sources/recording');
+              if(provider && !validCatalogSource(provider)) throw new FormError('请选择现有音源。');
+              if(provider.startsWith('file:') && !(await tx.musicSourceFile.count({where:{id:provider.slice(5)}}))) throw new FormError('音源已移除，请重新选择。');
+              if((current.catalogRecording||'') !== field(form,'catalogVersion',20000)) throw new FormError('曲目音源已更新，请刷新后再保存。');
+              const recording=recordingFor(current);
+              if(current.audioUrl || !recording || (!recording.kugou && provider !== current.sourcePlatform)) throw new FormError('该曲目仅支持原始渠道。');
+              catalogRecording=JSON.stringify({...JSON.parse(current.catalogRecording||'{}'),id:sourceId,channel:sourcePlatform,provider:provider||undefined});
+            }
+            musicCatalogChanged = (['title','album','artist','coverUrl','audioUrl','sourcePlatform','sourceId','quality','order','active'] as const).some(key=>current[key]!==data[key]) || catalogRecording!==current.catalogRecording;
+            await tx.track.update({where:{id},data:{...data,catalogRecording}});
+          });
+          revalidatePath('/api/music/' + encodeURIComponent(id));
+        } else await prisma.track.create({ data });
         break;
       }
       case 'albums': {
         const data = {
           title: required('title'),
-          slug: slugField(form, 'slug'),
+          slug: value('slug') ? slugField(form, 'slug') : required('title').replace(/[^\p{L}\p{N}._~-]+/gu, '-').slice(0,200) || 'album-' + crypto.randomUUID().slice(0,8),
           description: value('description', 4000),
           coverUrl: url('coverUrl'),
           featured: checked('featured'),
@@ -197,7 +219,7 @@ export async function saveItem(
         : kind === 'music' || kind === 'friends'
           ? checked('active')
           : true;
-    refresh(kind, was.visible || visible, [was.slug, value('slug')]);
+    refresh(kind, was.visible || visible, [was.slug, value('slug')], musicCatalogChanged);
     return { ok: true, message: '已保存。' };
   } catch (error) {
     return { ok: false, message: knownError(error) };
@@ -275,12 +297,13 @@ export async function reorder(
   from: string,
   to: string,
   albumId?: string,
+  expected: {id:string;order:number}[] = [],
 ) {
   await requireAdmin();
   await prisma.$transaction(
     async (tx) => {
       const ordering = [{ order: 'asc' as const }, { id: 'asc' as const }];
-      const args = { select: { id: true }, orderBy: ordering };
+      const args = { select: { id: true, order: true }, orderBy: ordering };
       const rows =
         kind === 'projects'
           ? await tx.project.findMany(args)
@@ -289,13 +312,21 @@ export async function reorder(
             : kind === 'photos' && albumId
               ? await tx.photo.findMany({ ...args, where: { albumId } })
               : [];
+      // A second window may have reordered these rows since the list was loaded.
+      if(expected.some(entry=>!rows.some(row=>row.id===entry.id&&row.order===entry.order)))
+        throw new Error('列表已变化，请刷新重试。');
       const ids = rows.map((r) => r.id),
         start = ids.indexOf(from),
         end = ids.indexOf(to);
       if (start < 0 || end < 0) throw new Error('列表已变化，请刷新重试。');
       ids.splice(start, 1);
       ids.splice(end, 0, from);
-      for (const [order, id] of ids.entries()) {
+      const uniqueOrders = new Set(rows.map(row=>row.order)).size === rows.length;
+      for (const [position, id] of ids.entries()) {
+        if(uniqueOrders && (position < Math.min(start,end) || position > Math.max(start,end))) continue;
+        // Imported lists can contain tied order values. Normalize those once to make dragging stable.
+        const order = uniqueOrders ? rows[position].order : position;
+        if(rows.find(row=>row.id===id)?.order === order) continue;
         const update = { where: { id }, data: { order } };
         if (kind === 'projects') await tx.project.update(update);
         else if (kind === 'music') await tx.track.update(update);

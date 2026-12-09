@@ -10,8 +10,10 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 /** Layout is prepared once; playback frames only paint the active line's existing nodes. */
 const SceneWords = memo(function SceneWords({ row, style, moving, motion, position, getPosition }: Props) {
   const root = useRef<HTMLDivElement>(null);
+  const timed = Boolean(row.line.words?.length);
   const prepared = useMemo(() => {
-    const characters = Array.from(row.line.text), timings = compileLyricCharacters(row.line, row.end);
+    const characters = Array.from(row.line.text);
+    const timings = row.line.words?.length ? compileLyricCharacters(row.line, row.end) : characters.map(() => ({ start: row.line.time, duration: .001 }));
     const words: {text:string; offset:number; start:number; end:number}[] = [];
     let offset = 0;
     for (const { segment } of new Intl.Segmenter('zh', {granularity:'word'}).segment(row.line.text)) {
@@ -26,6 +28,8 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
+    // Plain LRC has no word boundaries. Highlight the whole line without inventing timings.
+    if (!timed) return;
     const chars = [...el.querySelectorAll<HTMLElement>('[data-character]')];
     const words = [...el.querySelectorAll<HTMLElement>('[data-word]')];
     const lastPaint = new Float64Array(chars.length).fill(-1);
@@ -83,14 +87,14 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
     if (style === 'claddagh' && motion) resize.observe(el);
     paint(performance.now());
     return () => { cancelAnimationFrame(frame); resize.disconnect(); };
-  }, [prepared, style, moving, motion, position, getPosition]);
+  }, [prepared, style, moving, motion, position, getPosition, timed]);
   const character = (text: string, index: number) => <span key={index} data-character={index} className="lyric-karaoke-character sung-word" aria-hidden="true">{text === ' ' ? '\u00a0' : text}</span>;
   const word = (item: typeof prepared.words[number], index: number) => <span key={index} data-word={index} data-hero={index === prepared.hero || undefined} className="scene-word"
     style={{'--word-order':index,'--word-angle':((index % 3) - 1) * 2 + 'deg'} as CSSProperties}>
     {Array.from(item.text).map((text,i)=>character(text,item.offset+i))}
   </span>;
   const groupSize = Math.max(1, Math.ceil(prepared.words.length / (prepared.characters.length < 8 ? 2 : 3)));
-  return <div ref={root} className="scene-words" data-long={prepared.characters.length > 28 || undefined} aria-label={row.line.text}>
+  return <div ref={root} className={'scene-words' + (!timed ? ' line-timed' : '')} data-timing={timed ? 'word' : 'line'} data-long={prepared.characters.length > 28 || undefined} aria-label={row.line.text}>
     {style === 'claddagh' ? prepared.characters.map(character)
       : style === 'partita' || style === 'tilt'
         ? Array.from({length:Math.ceil(prepared.words.length/groupSize)},(_,i)=><span className="scene-word-row" key={i}>{prepared.words.slice(i*groupSize,(i+1)*groupSize).map((item,j)=>word(item,i*groupSize+j))}</span>)
@@ -144,7 +148,7 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
       if(style==='still' && Math.abs(delta)>1)return null;
       return <button key={row.line.time+':'+row.line.text} type="button" aria-current={selected || undefined} aria-label={[row.line.text,row.translation].filter(Boolean).join(' ')}
         className="scene-neighbor" data-distance={Math.abs(delta)} onClick={()=>seek(row.line.time)}>
-        {selected && style!=='still' ? <SceneWords row={row} style={style} moving={moving} motion={motion} position={position} getPosition={getPosition}/> : <span>{row.line.text}</span>}
+        {selected ? <SceneWords row={row} style={style} moving={moving} motion={motion && style!=='still'} position={position} getPosition={getPosition}/> : <span>{row.line.text}</span>}
         {row.translation && (selected || style === 'still') && <small>{row.translation}</small>}
       </button>;
     })}</div> : <>

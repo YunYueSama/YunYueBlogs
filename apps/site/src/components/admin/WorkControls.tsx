@@ -1,9 +1,11 @@
 'use client';
-import { useState, useRef, useTransition, useEffect } from 'react';
+import { createContext, useContext, useState, useRef, useTransition, useEffect } from 'react';
 import { togglePublished } from '@/actions/posts';
 import { useRouter } from 'next/navigation';
-import { Disc3, GripVertical, Pencil, X } from 'lucide-react';
+import { ArrowUp, ArrowDown, Disc3, GripVertical, Pencil, X } from 'lucide-react';
 import { setVisibility, reorder, usePhotoCover } from '@/actions/content';
+import { imageVariant } from '@/lib/image-variants';
+import { mediaReferences } from '@/actions/media-references';
 export function Drawer({
   title,
   label,
@@ -70,6 +72,10 @@ export function Visibility({
     </>
   );
 }
+const OrderContext = createContext<{id:string;order:number}[]>([]);
+export function OrderScope({entries,children}:{entries:{id:string;order:number}[];children:React.ReactNode}) {
+  return <OrderContext.Provider value={entries}>{children}</OrderContext.Provider>;
+}
 export function Ordered({
   kind,
   id,
@@ -83,6 +89,12 @@ export function Ordered({
 }) {
   const [pending, start] = useTransition(),
     [msg, setMsg] = useState('');
+  const entries=useContext(OrderContext);
+  const index=entries.findIndex(entry=>entry.id===id);
+  const move=(from:string,to:string)=>start(async()=>{
+    try { await reorder(kind,from,to,albumId,entries);setMsg('顺序已保存'); }
+    catch { setMsg('列表可能已变化，排序未保存，请刷新后重试。'); }
+  });
   return (
     <article
       className="order-card"
@@ -95,14 +107,7 @@ export function Ordered({
         const from = e.dataTransfer.getData('text/studio-order');
         if (from && from !== id) {
           e.preventDefault();
-          start(async () => {
-            try {
-              await reorder(kind, from, id, albumId);
-              setMsg('');
-            } catch {
-              setMsg('排序未保存，请刷新后重试。');
-            }
-          });
+          if(!pending) move(from,id);
         }
       }}
     >
@@ -114,6 +119,10 @@ export function Ordered({
       >
         <GripVertical size={16} />
       </span>
+      {index >= 0 && <span className="order-steps">
+        <button type="button" aria-label="上移" disabled={pending||index===0} onClick={()=>move(id,entries[index-1].id)}><ArrowUp size={14}/></button>
+        <button type="button" aria-label="下移" disabled={pending||index===entries.length-1} onClick={()=>move(id,entries[index+1].id)}><ArrowDown size={14}/></button>
+      </span>}
       {children}
       {msg && <small role="alert">{msg}</small>}
     </article>
@@ -171,6 +180,7 @@ export function SearchInput({
         const q = e.target.value;
         timer.current = setTimeout(() => {
           const url = new URL(location.href);
+          url.searchParams.delete('page');
           if (q) url.searchParams.set(name, q);
           else url.searchParams.delete(name);
           router.replace(url.pathname + url.search, { scroll: false });
@@ -180,22 +190,32 @@ export function SearchInput({
   );
 }
 export function MediaTile({ url, name }: { url: string; name: string }) {
+  const [opened,setOpened] = useState(false);
+  const [references,setReferences] = useState<Awaited<ReturnType<typeof mediaReferences>> | null>(null);
+  const [error,setError] = useState('');
+  const trigger = useRef<HTMLButtonElement>(null);
   const [size, setSize] = useState(''),
     d = useRef<HTMLDialogElement>(null);
+  async function loadReferences() {
+    setError('');
+    try { setReferences(await mediaReferences(url)); }
+    catch { setError('暂时无法核对引用，请重试。'); }
+  }
   return (
     <>
-      <button className="media-thumb" aria-label={'放大' + name} onClick={() => d.current?.showModal()}>
+      <button ref={trigger} className="media-thumb" aria-label={'放大' + name} onClick={() => {setOpened(true);d.current?.showModal();void loadReferences();}}>
         <img
           loading="lazy"
           alt={name}
-          src={url}
-          onLoad={(e) => setSize(e.currentTarget.naturalWidth + ' × ' + e.currentTarget.naturalHeight)}
+          src={imageVariant(url,480)}
         />
       </button>
-      <small>{size}</small>
-      <dialog className="studio-lightbox" ref={d} aria-label={name}>
+      <dialog className="studio-lightbox" ref={d} aria-label={name} onClose={()=>trigger.current?.focus()}>
         <button onClick={() => d.current?.close()}>关闭</button>
-        <img alt={name} src={url} loading="lazy" />
+        {opened && <><img alt={name} src={url} onLoad={event=>setSize(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight)}/><p>{size} · WebP</p>
+          <section className="media-references"><h3>含此地址的内容</h3>
+            {error?<p role="alert">{error}<button type="button" onClick={()=>void loadReferences()}>重试</button></p>:references?references.length?<ul>{references.map(reference=><li key={reference.key}><a href={reference.href}>{reference.label}</a></li>)}</ul>:<p>未找到直接引用，素材仍保留。</p>:<p role="status">正在核对引用…</p>}
+          </section></>}
       </dialog>
     </>
   );

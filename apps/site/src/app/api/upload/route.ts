@@ -89,12 +89,13 @@ export async function POST(request: Request) {
   } catch {
     return failure(400, '图片无法解码或尺寸过大，请更换文件。');
   }
-  const name = randomUUID() + '.webp',
+  const thumbnail = await sharp(bytes).resize({width:480,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:76}).toBuffer();
+  const name = randomUUID() + '.v2.webp',
     filename = file.name.split(/[\\/]/).pop()?.slice(0, 160) || name;
   let url;
   try {
-    url = await storeAndRegister(storage, name, bytes, (url) =>
-      prisma.$transaction(async (tx) => {
+    url = await storeAndRegister(storage, name, bytes, async (url) => {
+      await storeAndRegister(storage, name.replace(/\.webp$/,'.thumb.webp'), thumbnail, () => prisma.$transaction(async (tx) => {
         await tx.media.create({
           data: { filename, url, mimeType: 'image/webp', size: bytes.byteLength },
         });
@@ -109,7 +110,7 @@ export async function POST(request: Request) {
             },
           });
         }
-      }),
+      })); },
     );
   } catch (error) {
     if (error instanceof MediaStorageError) return failure(503, error.message);

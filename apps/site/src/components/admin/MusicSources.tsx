@@ -4,6 +4,7 @@ import type { CatalogSource } from '@/lib/music-sources/catalog';
 
 import { useActionState, useState } from 'react';
 import { ThemeSelect } from '../ThemeSelect';
+import { StudioAudio } from './StudioAudio';
 import { tryMusicSource } from '@/actions/music-sources';
 type Option = [string, string];
 
@@ -95,7 +96,7 @@ export function SourceTrial({ id, tracks }: { id: string; tracks: Option[] }) {
       </button>
       {state.message && <p role="status">{state.message}</p>}
       {state.url && (
-        <audio key={state.url} controls preload="none" src={state.url} aria-label="后台试播" />
+        <StudioAudio url={state.url} title="后台试播" autoPlay/>
       )}
     </form>
   );
@@ -122,7 +123,7 @@ export function CatalogTrial({
       </button>
       {state.message && <small role="status">{state.message}</small>}
       {state.url && (
-        <audio key={state.url} controls preload="none" src={state.url} aria-label="曲目试听" />
+        <StudioAudio url={state.url} title="曲目试听" autoPlay/>
       )}
     </form>
   );

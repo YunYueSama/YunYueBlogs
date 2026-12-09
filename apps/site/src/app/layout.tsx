@@ -26,6 +26,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         <meta name="theme-color" content={themeColors[site?.defaultTheme || 'aoko']} />
         <script dangerouslySetInnerHTML={{ __html: restoreTheme }} />
+        {/* Install before Next's history listener, which otherwise unmounts a dirty editor before it can cancel. */}
+        <script dangerouslySetInnerHTML={{ __html: "if(!window.navigation)window.addEventListener('popstate',e=>window.__studioTraverseGuard?.(e),true)" }} />
       </head>
       <body>
         <MotionSettings>{children}</MotionSettings>

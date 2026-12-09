@@ -49,7 +49,8 @@ export function Dialog({
       ref={element}
       className={'shell-dialog ' + className}
       aria-label={title}
-      onCancel={close}
+      onCancel={event => { event.preventDefault(); close(); }}
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } }}
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
       }}

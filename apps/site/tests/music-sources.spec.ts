@@ -71,7 +71,9 @@ test('站长导入私有音源、选择启用、核对公开取址、停用并�
   await page.getByRole('link', { name: '曲库管理' }).click();
   const added = page.locator('.track-list a').filter({ hasText: '月光原生结果' });
   await added.click();
+  await expect(page.locator('.track-detail h2')).toHaveText('月光原生结果');
   page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('.track-detail').getByText('删除曲目',{exact:true}).click();
   await page.locator('.track-detail').getByRole('button', { name: '删除此项' }).click();
   await expect(added).toHaveCount(0);
 });

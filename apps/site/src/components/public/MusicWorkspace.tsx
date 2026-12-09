@@ -29,7 +29,7 @@ import { Cover, PlayToggle } from './Player';
 import { coverImage } from './track-art';
 import { clock } from './lyrics';
 import { RadioLyrics } from './RadioLyrics';
-import { lyricStyles, musicBackgrounds, type LyricStyle, type MusicBackground } from './music-appearance';
+import { lyricStyles, musicBackgrounds, backgroundDefaults, boundedBackground, type BackgroundTuning, type LyricStyle, type MusicBackground } from './music-appearance';
 import { MusicBackdrop } from './MusicBackdrop';
 import { useQueueDrag } from './useQueueDrag';
 import { useWallDrag } from './useWallDrag';
@@ -60,10 +60,11 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next].focus();
 }
 
-function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appearance, setAppearance, background, setBackground }: {
+function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appearance, setAppearance, background, setBackground, tuning, setTuning }: {
   fullscreen: boolean; fullscreenAvailable: boolean; toggleFullscreen: () => void;
   appearance: LyricStyle; setAppearance: (value: LyricStyle) => void;
   background: MusicBackground; setBackground: (value: MusicBackground) => void;
+  tuning: BackgroundTuning; setTuning: (value: BackgroundTuning) => void;
 }) {
   const model = usePlayer();
   const { track, phase, time, duration } = model;
@@ -187,6 +188,11 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
             <span className={'music-background-preview ' + value} aria-hidden="true"/><span>{label}</span>
           </button>)}
         </div>}
+        {settingsTab === 'background' && <div className="music-background-tuning">
+          <label>背景浓度 <output>{Math.round(tuning.opacity*100)}%</output><input type="range" aria-label="背景浓度" min={10} max={60} value={Math.round(tuning.opacity*100)} onChange={event=>setTuning({...tuning,opacity:Number(event.target.value)/100})}/></label>
+          <label>柔焦 <output>{tuning.blur}</output><input type="range" aria-label="背景柔焦" min={4} max={64} step={2} value={tuning.blur} onChange={event=>setTuning({...tuning,blur:Number(event.target.value)})}/></label>
+          <button type="button" onClick={()=>setTuning(backgroundDefaults[background])}>恢复此背景默认值</button>
+        </div>}
       </div>
       {phase === 'error' && (
         <div className="music-error radio-state" role="status">
@@ -235,7 +241,7 @@ function Playlist() {
         />
       </label>
       <div className="music-library-heading"><span>私人歌单 · {entries.length} 首</span><div role="group" aria-label="歌单视图"><button type="button" aria-label="封面视图" aria-pressed={layout === 'covers'} onClick={() => setLayout('covers')}><LayoutGrid size={17}/></button><button type="button" aria-label="列表视图" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={19}/></button><button type="button" className="queue-sort-toggle" aria-label="调整顺序" aria-pressed={sorting} onClick={() => setSorting(!sorting)}><ArrowDownUp size={15}/>{sorting ? '完成' : '调整顺序'}</button></div></div>
-      {sorting && <span className="queue-sort-hint">拖动歌曲调整顺序，也可聚焦歌曲后使用方向键。</span>}
+      {sorting && <div className="queue-sort-hint">拖动歌曲调整顺序，也可聚焦歌曲后使用方向键。<button type="button" onClick={model.resetOrder}>恢复站点顺序</button></div>}
       <ol ref={wall} data-sorting={sorting || undefined} className="playlist-list radio-queue" aria-label="歌曲卡片" tabIndex={0}>
         {entries.map(({ track, index }) => {
           const current = track.id === model.track?.id;
@@ -291,6 +297,7 @@ export function MusicWorkspace() {
   const [fullscreenError, setFullscreenError] = useState('');
   const [appearance, selectAppearance] = useState<LyricStyle>('monet');
   const [background, selectBackground] = useState<MusicBackground>('latent');
+  const [tuningByMode, selectTuning] = useState(backgroundDefaults);
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wake = () => {
@@ -302,6 +309,8 @@ export function MusicWorkspace() {
     const style = localStorage.getItem('yunyue:lyric-style'), backdrop = localStorage.getItem('yunyue:music-background');
     const found = lyricStyles.find(([value]) => value === style); if (found) selectAppearance(found[0]);
     const bg = musicBackgrounds.find(([value]) => value === backdrop); if (bg) selectBackground(bg[0]);
+    const saved = JSON.parse(localStorage.getItem('yunyue:background-tuning') || '{}');
+    selectTuning(Object.fromEntries(musicBackgrounds.map(([mode])=>[mode,boundedBackground(saved?.[mode] || {},mode)])) as typeof backgroundDefaults);
   } catch {} }, []);
   const setAppearance = (value: LyricStyle) => { selectAppearance(value); try { localStorage.setItem('yunyue:lyric-style', value); } catch {} };
   useEffect(() => {
@@ -325,6 +334,7 @@ export function MusicWorkspace() {
     }
   };
   const setBackground = (value: MusicBackground) => { selectBackground(value); try { localStorage.setItem('yunyue:music-background',value); } catch {} };
+  const setTuning = (value: BackgroundTuning) => { const next={...tuningByMode,[background]:boundedBackground(value,background)};selectTuning(next);try{localStorage.setItem('yunyue:background-tuning',JSON.stringify(next));}catch{} };
   const cover = coverImage(track);
   const status =
     phase === 'resolving-track'
@@ -342,7 +352,7 @@ export function MusicWorkspace() {
       </header>
       <section ref={stage} className="music-page-stage radio-deck" aria-label="播放器" data-tab={tab} data-appearance={appearance} data-idle={idle}
         onPointerMove={wake} onPointerDown={wake} onKeyDown={wake} onFocusCapture={wake}>
-        <MusicBackdrop mode={background} cover={cover} playing={phase === 'playing'} />
+        <MusicBackdrop mode={background} tuning={tuningByMode[background]} cover={cover} playing={phase === 'playing'} />
         <div className="music-page-grid">
           <div className="music-page-console">
             <div className="music-disc" data-playing={phase === 'playing'}>
@@ -406,7 +416,7 @@ export function MusicWorkspace() {
           </section>
         </div>
         <div className="music-transport">
-          <TrackControls fullscreen={fullscreen} fullscreenAvailable={fullscreenAvailable} toggleFullscreen={toggleFullscreen} appearance={appearance} setAppearance={setAppearance} background={background} setBackground={setBackground} />
+          <TrackControls fullscreen={fullscreen} fullscreenAvailable={fullscreenAvailable} toggleFullscreen={toggleFullscreen} appearance={appearance} setAppearance={setAppearance} background={background} setBackground={setBackground} tuning={tuningByMode[background]} setTuning={setTuning} />
           {fullscreenError && <p className="music-fullscreen-error" role="status">{fullscreenError}</p>}
         </div>
       </section>

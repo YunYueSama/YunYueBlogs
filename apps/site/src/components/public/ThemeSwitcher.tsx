@@ -104,7 +104,6 @@ export function useTheme() {
 export function ThemeSwitcher() {
   const [open, setOpen] = useState(false);
   const [primed, setPrimed] = useState(false);
-  const [ready, setReady] = useState(0);
   const theme = useTheme();
   useEffect(() => {
     // Decode the small bundled portraits in idle time, before a first tap on touch screens.
@@ -128,7 +127,7 @@ export function ThemeSwitcher() {
       >
         <Palette />
       </button>
-      <Dialog open={open && ready >= themes.length} close={() => setOpen(false)} title="角色主题" className="theme-dialog">
+      <Dialog open={open} close={() => setOpen(false)} title="角色主题" className="theme-dialog">
         <div className="theme-options">
           {themes.map((t) => (
             <button
@@ -147,8 +146,6 @@ export function ThemeSwitcher() {
                   width={40}
                   height={44}
                   decoding="sync"
-                  onLoad={() => setReady((count) => count + 1)}
-                  onError={() => setReady((count) => count + 1)}
                   alt=""
                 />
               )}

@@ -23,6 +23,10 @@ Existing accounts remain active on upgrade. Run `npm run db:migrate` before rebu
 
 ## Deployment and development
 
+The studio has six workspaces: Overview, Writing, Music, Bookshelf, Media and Site. Lists use server pagination; editors, media pickers and Markdown previews load on demand. Articles support local drafts, version conflict resolution, page-scoped bulk changes and redirects for previous public URLs. Track metadata, source selection and lyrics save together. The public music room uses compact square cover cards and remembers bounded opacity/blur settings per background. Word highlighting requires real timing data; plain LRC remains line-synchronized.
+
+The December 9 migrations add public author links and article redirects. Back up and verify recovery before migration. Application rollback keeps the additive fields and redirect table; never replace production data with a development database. The release staging command excludes local settings, backups, test outputs and private documentation. Local Noto Serif SC subsets retain their OFL license.
+
 The current application lives in [apps/site](apps/site). Local installations use SQLite by default. Vercel deployments require persistent PostgreSQL. Media storage can use a local persistent directory, Vercel Blob or R2. The studio can import private LX-compatible sources and preview a track before switching providers. Supported music CDNs deliver audio directly; an optional Cloudflare relay handles account-backed playback. [Site operations](apps/site/README.md) · [Environment variables](apps/site/.env.example) · [Folia adaptations](apps/site/FOLIA-REFERENCE.md)
 
 Run `npm test` in `apps/site` for unit tests. After a production build use `npm run test:e2e` for Chrome tests with an isolated database. The legacy console, Windows manager and compatibility services remain in their own directories.

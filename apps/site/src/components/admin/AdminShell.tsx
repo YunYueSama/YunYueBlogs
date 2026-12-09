@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyRound,
   Search,
@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { setTheme, themes } from '../public/ThemeSwitcher';
 import { clearDrafts } from './drafts';
+import { useUnsavedNavigation } from './useUnsavedNavigation';
 
 const navigation = [
   { href: '/admin', text: '概览工作台', icon: LayoutDashboard },
@@ -36,6 +37,14 @@ const navigation = [
   { href: '/admin/settings', text: '站点设置', icon: Settings },
   { href: '/admin/account', text: '账号与密码', icon: KeyRound },
 ];
+const workspaces = [
+  { text: '工作台', icon: LayoutDashboard, paths: ['/admin'] },
+  { text: '创作', icon: Feather, paths: ['/admin/posts', '/admin/journal', '/admin/projects'] },
+  { text: '音乐', icon: Music2, paths: ['/admin/music'] },
+  { text: '书架', icon: Clapperboard, paths: ['/admin/bangumi'] },
+  { text: '素材', icon: ImageIcon, paths: ['/admin/media', '/admin/photowall'] },
+  { text: '站点', icon: Settings, paths: ['/admin/settings', '/admin/account'] },
+];
 export function AdminShell({
   children,
   recent = [],
@@ -44,12 +53,15 @@ export function AdminShell({
   recent?: { id: string; title: string }[];
 }) {
   const path = usePathname();
+  useUnsavedNavigation(false);
   const [compact, setCompact] = useState(false),
     [opened, setOpened] = useState(false),
     [error, setError] = useState('');
   const current = navigation.find((item) =>
     item.href === '/admin' ? path === item.href : path.startsWith(item.href),
   );
+  const workspace = workspaces.find((item) => item.paths.includes(current?.href || ''));
+  const editing = path.startsWith('/admin/posts/');
   const menuButton = useRef<HTMLButtonElement>(null),
     sidebar = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -96,7 +108,7 @@ export function AdminShell({
     }
   }
   return (
-    <div className={`studio-layout ${compact ? 'is-compact' : ''} ${opened ? 'menu-open' : ''}`}>
+    <div className={`studio-layout ${compact ? 'is-compact' : ''} ${opened ? 'menu-open' : ''} ${editing ? 'studio-writing' : ''}`}>
       <button
         type="button"
         ref={menuButton}
@@ -135,24 +147,19 @@ export function AdminShell({
           <kbd>⌘ K</kbd>
         </button>
         <nav aria-label="创作间导航">
-          {navigation.map(({ href, text, icon: Icon }, i) => (
-            <Fragment key={href}>
-              {[1, 4, 8].includes(i) && (
-                <small className="nav-group">{i === 1 ? '创作' : i === 4 ? '收藏与媒体' : '站点'}</small>
-              )}
+          {workspaces.map(({ paths, text, icon: Icon }) => (
               <Link
                 prefetch={false}
-                key={href}
-                href={href}
+                key={text}
+                href={paths[0]}
                 aria-label={text}
                 title={text}
-                aria-current={current?.href === href ? 'page' : undefined}
+                aria-current={workspace?.text === text ? 'page' : undefined}
                 onClick={() => setOpened(false)}
               >
                 <Icon size={18} />
                 <span>{text}</span>
               </Link>
-            </Fragment>
           ))}
         </nav>
         <div className="studio-sidebar-foot">
@@ -213,6 +220,13 @@ export function AdminShell({
       </dialog>
       <main inert={opened || undefined} className="studio-main">
         {error && <p role="alert">{error}</p>}
+        {!editing && workspace && workspace.paths.length > 1 && (
+          <nav className="studio-workspace-nav" aria-label={workspace.text + '工作区'}>
+            {navigation.filter(item => workspace.paths.includes(item.href)).map(item => (
+              <Link key={item.href} prefetch={false} href={item.href} aria-current={current?.href === item.href ? 'page' : undefined}>{item.text}</Link>
+            ))}
+          </nav>
+        )}
         {children}
       </main>
     </div>

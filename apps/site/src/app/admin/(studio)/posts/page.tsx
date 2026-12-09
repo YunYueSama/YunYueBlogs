@@ -2,30 +2,41 @@ import { requireAdmin } from '@/lib/auth';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
-import { FilterBar, SearchInput, PublishSwitch } from '@/components/admin/WorkControls';
+import { FilterBar, SearchInput } from '@/components/admin/WorkControls';
+import { PostList } from '@/components/admin/PostList';
+import type { Prisma } from '@prisma/client';
+import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
+import { Pagination } from '@/components/admin/Pagination';
 export default async function Posts({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; state?: string; series?: string; sort?: string }>;
+  searchParams: Promise<{ q?: string; state?: string; series?: string; category?: string; tag?: string; sort?: string; page?: string }>;
 }) {
   await requireAdmin();
-  const { q = '', state = '', series = '', sort = '' } = await searchParams;
+  const params = await searchParams;
+  const { q = '', state = '', series = '', category = '', tag = '', sort = '' } = params;
+  const filters = { q, state, series, category, tag, sort };
+  const page = adminPage(params.page);
   const seriesList = await prisma.post.findMany({
     where: { seriesName: { not: null } },
     distinct: ['seriesName'],
     select: { seriesName: true },
     orderBy: { seriesName: 'asc' },
   });
-  const rows = await prisma.post.findMany({
-    where: {
+  const where: Prisma.PostWhereInput = {
+      ...(category ? { categoryId: category } : {}),
+      ...(tag ? { tags: { some: { id: tag } } } : {}),
       ...(series ? { seriesName: series } : {}),
       ...(q ? { OR: [{ title: { contains: q } }, { slug: { contains: q } }] } : {}),
       ...(state === 'draft' ? { published: false } : state === 'public' ? { published: true } : {}),
-    },
+    };
+  const [rows, total, categories, tags] = await Promise.all([prisma.post.findMany({
+    where, skip: (page-1)*ADMIN_PAGE_SIZE, take: ADMIN_PAGE_SIZE,
     orderBy: sort === 'views' ? [{ views: 'desc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'asc' }],
     select: {
       id: true,
       title: true,
+      coverImage: true,
       views: true,
       pinned: true,
       featured: true,
@@ -34,7 +45,9 @@ export default async function Posts({
       updatedAt: true,
       seriesName: true,
     },
-  });
+  }), prisma.post.count({where}),
+    prisma.category.findMany({select:{id:true,name:true},orderBy:{name:'asc'}}),
+    prisma.tag.findMany({select:{id:true,name:true},orderBy:{name:'asc'}})]);
   return (
     <>
       <header className="studio-heading">
@@ -47,18 +60,19 @@ export default async function Posts({
         </Link>
       </header>
       <FilterBar
-        active={Object.entries({ q, series, state })
+        active={Object.entries({ q, series, state, category, tag })
           .filter(([, v]) => v)
           .map(([key, label]) => {
-            const params = new URLSearchParams({ q, series, state });
+            const params = new URLSearchParams(filters);
             params.delete(key);
-            return { key, label, href: '?' + params };
+            return { key, label: key === 'category' ? categories.find(row=>row.id===label)?.name || label : key === 'tag' ? tags.find(row=>row.id===label)?.name || label : label, href: '?' + params };
           })}
       >
         {' '}
         <form className="studio-filters">
           <SearchInput value={q} label="搜索文稿" />
           <input type="hidden" name="state" value={state} />
+          <input type="hidden" name="sort" value={sort} />
           <ThemeSelect
             label="文章系列"
             name="series"
@@ -70,6 +84,8 @@ export default async function Posts({
               ),
             ]}
           />
+          <ThemeSelect label="文章分类" name="category" defaultValue={category} options={[["","全部分类"],...categories.map(row=>[row.id,row.name] as [string,string])]}/>
+          <ThemeSelect label="文章标签" name="tag" defaultValue={tag} options={[["","全部标签"],...tags.map(row=>[row.id,row.name] as [string,string])]}/>
           <button>筛选</button>
         </form>
       </FilterBar>
@@ -82,35 +98,14 @@ export default async function Posts({
           <Link
             aria-current={v === state ? 'page' : undefined}
             key={v}
-            href={'?' + new URLSearchParams({ q, series, state: v, sort })}
+            href={'?' + new URLSearchParams({ ...filters, state: v })}
           >
             {l}
           </Link>
         ))}
       </nav>
-      <div className="studio-list">
-        {rows.length === 0 ? (
-          <p>没有符合条件的文稿。</p>
-        ) : (
-          rows.map((row) => (
-            <div className="studio-row" key={row.id}>
-              <Link prefetch={false} href={'/admin/posts/' + row.id}>
-                <span>
-                  <strong>
-                    {row.pinned ? '⌖ ' : row.featured ? '☆ ' : ''}
-                    {row.title}
-                  </strong>
-                  {row.seriesName && <small>{row.seriesName}</small>}
-                </span>
-              </Link>
-              <PublishSwitch id={row.id} version={row.updatedAt.toISOString()} value={row.published} />
-              {row.published && <Link href={'/posts/' + encodeURIComponent(row.slug)}>预览 ↗</Link>}
-              {sort === 'views' && <small>{row.views} 次浏览</small>}
-              <time>{row.updatedAt.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time>
-            </div>
-          ))
-        )}
-      </div>
+      <PostList key={JSON.stringify(filters)+':'+page} rows={rows.map(({updatedAt,...row})=>({...row,version:updatedAt.toISOString()}))} categories={categories.map(row=>[row.id,row.name])} showViews={sort==='views'}/>
+      <Pagination page={page} total={total} params={filters}/>
     </>
   );
 }

@@ -8,10 +8,12 @@ export async function saveSite(_old: ActionState, form: FormData) {
   const user = await requireAdmin();
   try {
     if (form.get('section') === 'author') {
+      const contactEmail = field(form, 'contactEmail', 254);
+      if (contactEmail && !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(contactEmail)) throw new FormError('请填写有效的公开联系邮箱，或留空隐藏入口。');
       await prisma.$transaction([
         prisma.siteSetting.update({
           where: { id: 'default' },
-          data: { aboutContent: field(form, 'aboutContent', 90000) },
+          data: { aboutContent: field(form, 'aboutContent', 90000), githubUrl: address(field(form,'githubUrl',2000),{external:true}), contactEmail },
         }),
         prisma.user.update({
           where: { id: user.id },
@@ -40,7 +42,8 @@ export async function saveSite(_old: ActionState, form: FormData) {
       };
       await prisma.siteSetting.update({ where: { id: 'default' }, data });
     }
-    revalidatePath('/(public)', 'layout');
+    if (form.get('section') === 'author') revalidatePath('/about');
+    else revalidatePath('/(public)', 'layout');
     revalidatePath('/rss.xml');
     revalidatePath('/api/public-data');
     revalidatePath('/admin/settings');

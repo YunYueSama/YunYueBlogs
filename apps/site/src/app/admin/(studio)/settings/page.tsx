@@ -3,16 +3,9 @@ import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { checkFriend, saveSite } from '@/actions/settings';
 import { StudioForm, Save } from '@/components/admin/Form';
-import { ItemForm, textField, check, lines, orderField, unpack } from '@/components/admin/ItemForm';
-const friendFields = [
-  textField('name', '站点名称', true),
-  textField('url', '站点 HTTPS 地址', true),
-  textField('avatar', '头像地址'),
-  lines('description', '站点介绍'),
-  orderField,
-  check('active', '审核通过并展示'),
-];
-import { Drawer, Visibility } from '@/components/admin/WorkControls';
+import { unpack } from '@/components/admin/content-options';
+import { Visibility } from '@/components/admin/WorkControls';
+import { CollectionEditor } from '@/components/admin/CollectionEditor';
 import { ImageChoice, Quotes } from '@/components/admin/SettingFields';
 export default async function SettingsManager({
   searchParams,
@@ -21,14 +14,13 @@ export default async function SettingsManager({
 }) {
   const current = await requireAdmin();
   const tab = (await searchParams).tab || 'appearance';
-  const [site, user, friends, files] = await Promise.all([
-    prisma.siteSetting.findUniqueOrThrow({ where: { id: 'default' } }),
-    prisma.user.findUniqueOrThrow({
+  const [site, user, friends] = await Promise.all([
+    prisma.siteSetting.findUniqueOrThrow({ where: { id: 'default' }, select: { siteName:true, subtitle:true, desktopHeroImg:true, mobileHeroImg:true, defaultTheme:true, icpBeian:true, quotesJson:true, aboutContent:tab==='author', githubUrl:tab==='author', contactEmail:tab==='author' } }),
+    tab === 'author' ? prisma.user.findUniqueOrThrow({
       where: { id: current.id },
       select: { nickname: true, avatar: true, bio: true },
-    }),
-    prisma.friendLink.findMany({ orderBy: [{ order: 'asc' }, { id: 'asc' }] }),
-    prisma.media.findMany({ select: { filename: true, url: true }, orderBy: { createdAt: 'desc' } }),
+    }) : null,
+    tab === 'friends' ? prisma.friendLink.findMany({ orderBy: [{ order: 'asc' }, { id: 'asc' }] }) : [],
   ]);
   return (
     <>
@@ -69,14 +61,12 @@ export default async function SettingsManager({
                     label="桌面书房插画"
                     name="desktopHeroImg"
                     initial={site.desktopHeroImg}
-                    files={files}
                   />
                   <ImageChoice
                     required
                     label="手机版书房插画"
                     name="mobileHeroImg"
                     initial={site.mobileHeroImg}
-                    files={files}
                   />
                   <fieldset className="studio-wide">
                     <legend>默认主题</legend>
@@ -109,13 +99,15 @@ export default async function SettingsManager({
                 <>
                   <label>
                     站长昵称
-                    <input name="nickname" defaultValue={user.nickname} required />
+                    <input name="nickname" defaultValue={user?.nickname} required />
                   </label>
-                  <ImageChoice name="avatar" label="头像地址" initial={user.avatar} files={files} />
+                  <ImageChoice name="avatar" label="头像地址" initial={user?.avatar || ''} />
                   <label className="studio-wide">
                     作者简介
-                    <textarea name="bio" defaultValue={user.bio} />
+                    <textarea name="bio" defaultValue={user?.bio} />
                   </label>
+                  <label>GitHub 主页<input name="githubUrl" type="url" placeholder="https://github.com/…" defaultValue={site.githubUrl}/></label>
+                  <label>公开联系邮箱<input name="contactEmail" type="email" defaultValue={site.contactEmail}/><small>留空时隐藏写信入口。</small></label>
                   <label className="studio-wide">
                     关于页正文（Markdown）
                     <textarea name="aboutContent" defaultValue={site.aboutContent} rows={7} />
@@ -128,9 +120,7 @@ export default async function SettingsManager({
         </section>
       ) : (
         <>
-          <Drawer title="添加友链">
-            <ItemForm kind="friends" fields={friendFields} />
-          </Drawer>
+          <CollectionEditor kind="friends" title="添加友链" label="添加友链"/>
           <div className="studio-cards">
             {friends.map((item) => (
               <article className="studio-panel" key={item.id}>
@@ -145,9 +135,7 @@ export default async function SettingsManager({
                 </StudioForm>
                 <div className="studio-actions">
                   <Visibility kind="friends" id={item.id} value={item.active} label="展示" />
-                  <Drawer title="编辑友链">
-                    <ItemForm kind="friends" fields={friendFields} item={item} />
-                  </Drawer>
+                  <CollectionEditor kind="friends" id={item.id} title="编辑友链"/>
                 </div>
               </article>
             ))}

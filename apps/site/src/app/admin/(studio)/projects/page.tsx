@@ -1,16 +1,8 @@
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { ItemForm, textField, check, lines, orderField, unpack } from '@/components/admin/ItemForm';
-const fields = [
-  textField('name', '项目名', true),
-  orderField,
-  lines('description', '介绍'),
-  textField('techStack', '技术栈（以逗号分隔）'),
-  textField('repoUrl', '仓库链接'),
-  textField('demoUrl', '演示链接'),
-  check('featured', '设为精选'),
-];
-import { Drawer, Ordered, Visibility } from '@/components/admin/WorkControls';
+import { unpack } from '@/components/admin/content-options';
+import { Ordered, Visibility, OrderScope } from '@/components/admin/WorkControls';
+import { CollectionEditor } from '@/components/admin/CollectionEditor';
 export default async function ProjectsPage() {
   await requireAdmin();
   const rows = await prisma.project.findMany({ orderBy: [{ order: 'asc' }, { id: 'asc' }] });
@@ -22,10 +14,8 @@ export default async function ProjectsPage() {
           <p>维护作品介绍、技术栈与访问入口。</p>
         </div>
       </header>
-      <Drawer title="添加项目">
-        <ItemForm kind="projects" fields={fields} />
-      </Drawer>
-      <div className="studio-cards">
+      <CollectionEditor kind="projects" title="添加项目" label="添加项目"/>
+      <OrderScope entries={rows.map(({id,order})=>({id,order}))}><div className="studio-cards project-manager">
         {rows.map((row) => (
           <Ordered key={row.id} kind="projects" id={row.id}>
             <h2>{row.name}</h2>
@@ -44,17 +34,11 @@ export default async function ProjectsPage() {
             </div>
             <div className="studio-actions">
               <Visibility kind="projects" id={row.id} value={row.featured} label="首页精选" />
-              <Drawer title={row.name} label="编辑">
-                <ItemForm
-                  kind="projects"
-                  fields={fields}
-                  item={{ ...row, techStack: unpack(row.techStack, '，') }}
-                />
-              </Drawer>
+              <CollectionEditor kind="projects" id={row.id} title={row.name}/>
             </div>
           </Ordered>
         ))}
-      </div>
+      </div></OrderScope>
     </>
   );
 }

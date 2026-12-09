@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { Article } from '@/components/content/Article';
 import { realCover, articleUrl } from '@/components/content/data';
@@ -16,8 +16,16 @@ export async function generateMetadata({ params }: Props) {
   return post ? { title: post.title, description: post.excerpt } : {};
 }
 export default async function Page({ params }: Props) {
-  const post = await lookup((await params).slug);
-  if (!post) notFound();
+  const slug = (await params).slug;
+  const post = await lookup(slug);
+  if (!post) {
+    const alias = await prisma.postRedirect.findFirst({
+      where: { slug: { in: segmentCandidates(slug) }, post: { published: true } },
+      select: { post: { select: { slug: true } } },
+    });
+    if (alias) permanentRedirect(articleUrl(alias.post.slug));
+    notFound();
+  }
   return (
     <Article
       kind="post"

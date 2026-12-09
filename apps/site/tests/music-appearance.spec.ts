@@ -49,14 +49,14 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
           const pair = el.parentElement.getBoundingClientRect();
           const line = el.getBoundingClientRect();
           const style = el.closest('.lyric-scene')?.getAttribute('data-style');
-          const [min,max] = style === 'tilt' ? [17,25] : style === 'claddagh' ? [11,53] : [6,13];
+          const [min,max] = style === 'claddagh' ? [19,21] : [13,23];
           return gap >= min && gap <= max && Math.abs(line.left + line.width/2 - pair.left - pair.width/2) < 2;
         })).toBe(true);
       }
     }
   }
   await settings.getByRole('tab',{name:'背景类型',exact:true}).click();
-  for(const [id,name,layer] of [['monet','莫奈','.backdrop-field'],['nomand','漫游','.backdrop-texture'],['latent','隐现','.latent-dither'],['common','通用','.backdrop-field'],['sora','空','.backdrop-field']]){
+  for(const [id,name,layer] of [['monet','莫奈','.backdrop-field'],['nomand','漫游','.backdrop-texture'],['latent','隐现','.latent-mesh'],['common','通用','.backdrop-field'],['sora','空','.backdrop-field']]){
     await settings.getByRole('group',{name:'背景类型'}).getByRole('button',{name,exact:true}).click();
     await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background',id);
     if (id === 'latent') await expect(player.locator('.latent-mesh')).toBeVisible();
@@ -80,7 +80,7 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
   await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background','sora');
 });
 
-test('封面墙混排横竖方块，二维拖动不误播，切页签保留浏览位置', async ({page})=>{
+test('平铺小封面下方显示标题，横向拖动不误播，切页签保留位置', async ({page})=>{
   await page.setViewportSize({width:1440,height:900});
   let media=0;
   page.on('request',r=>{if(r.resourceType()==='media')media++;});
@@ -88,20 +88,22 @@ test('封面墙混排横竖方块，二维拖动不误播，切页签保留浏�
   await page.goto('/music');
   await page.getByRole('tab',{name:'歌单',exact:true}).click();
   const wall=page.getByRole('list',{name:'歌曲卡片'});
-  const box=(await wall.boundingBox())!;
   expect((await wall.locator('button').first().boundingBox())!.width).toBeLessThan(160);
-  const tiles=await wall.locator('button').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {w:r.width,h:r.height};}));
-  expect(tiles.some(r=>r.w/r.h>1.7)).toBe(true);
-  expect(tiles.some(r=>r.h/r.w>1.7)).toBe(true);
-  expect(tiles.some(r=>r.w>tiles[0].w*1.8 && r.h>tiles[0].h*1.8)).toBe(true);
-  expect(await wall.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
-  await page.mouse.move(box.x+box.width*.45,box.y+box.height*.8);await page.mouse.down();
-  await page.mouse.move(box.x+box.width*.45,box.y+30,{steps:10});await page.mouse.up();
-  await expect.poll(()=>wall.evaluate(el=>el.scrollTop)).toBeGreaterThan(50);
+  const covers=await wall.locator('.radio-cover').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {w:r.width,h:r.height};}));
+  expect(covers.every(cover=>cover.w>=96&&cover.w<=120&&Math.abs(cover.w-cover.h)<1)).toBe(true);
+  const first=wall.locator('button').first();
+  expect((await first.locator('.music-tile-copy').boundingBox())!.y).toBeGreaterThanOrEqual((await first.locator('.radio-cover').boundingBox())!.y+covers[0].h);
+  // The fixture now fits on a wide screen; use a tablet viewport to exercise actual overflow.
+  await page.setViewportSize({width:768,height:900});
+  const box=(await wall.boundingBox())!;
+  expect(await wall.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+  await page.mouse.move(box.x+box.width*.75,box.y+70);await page.mouse.down();
+  await page.mouse.move(box.x+40,box.y+70,{steps:10});await page.mouse.up();
+  await expect.poll(()=>wall.evaluate(el=>el.scrollLeft)).toBeGreaterThan(50);
   expect(media).toBe(0);
   await page.getByRole('tab',{name:'歌词',exact:true}).click();
   await page.getByRole('tab',{name:'歌单',exact:true}).click();
-  expect(await wall.evaluate(el=>el.scrollTop)).toBeGreaterThan(50);
+  expect(await wall.evaluate(el=>el.scrollLeft)).toBeGreaterThan(50);
   await page.setViewportSize({width:390,height:844});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   expect((await wall.locator('button').first().boundingBox())!.width).toBeLessThan(120);

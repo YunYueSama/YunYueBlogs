@@ -4,7 +4,7 @@ import { mediaDirectory } from '@/components/admin/media-storage';
 export const runtime = 'nodejs';
 export async function GET(_request: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
-  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.webp$/.test(name))
+  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}(?:\.v2(?:\.thumb)?)?\.webp$/.test(name))
     return new Response(null, { status: 404 });
   try {
     const dir = mediaDirectory();

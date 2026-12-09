@@ -6,11 +6,15 @@ export function StudioForm({
   action,
   children,
   confirm,
+  onSaved,
+  onChange,
   className = 'studio-stack',
 }: {
   action: FormAction;
   children: React.ReactNode;
   confirm?: string;
+  onSaved?: () => void;
+  onChange?: () => void;
   className?: string;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -22,6 +26,7 @@ export function StudioForm({
       return { ok: false, message: '保存未确认，请检查连接并刷新核对后重试。' };
     }
     if (result.ok && data.has('id') && !data.get('id')) form.current?.reset();
+    if (result.ok) onSaved?.();
     return result;
   }, emptyState);
   return (
@@ -29,6 +34,7 @@ export function StudioForm({
       ref={form}
       action={submit}
       className={className}
+      onChange={onChange}
       onSubmit={(event) => {
         event.preventDefault();
         if (pending || (confirm && !window.confirm(confirm))) return;

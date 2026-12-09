@@ -10,3 +10,12 @@ export const musicBackgrounds = [
   ['common', '通用'], ['monet', '莫奈'], ['nomand', '漫游'], ['latent', '隐现'], ['sora', '空'],
 ] as const;
 export type MusicBackground = typeof musicBackgrounds[number][0];
+export type BackgroundTuning = { opacity: number; blur: number };
+export const backgroundDefaults: Record<MusicBackground, BackgroundTuning> = {
+  common: { opacity: .24, blur: 28 }, monet: { opacity: .36, blur: 14 },
+  nomand: { opacity: .28, blur: 40 }, latent: { opacity: .18, blur: 56 }, sora: { opacity: .22, blur: 48 },
+};
+export function boundedBackground(value: Partial<BackgroundTuning>, mode: MusicBackground): BackgroundTuning {
+  return { opacity: typeof value.opacity === 'number' && Number.isFinite(value.opacity) ? Math.max(.1,Math.min(.6,value.opacity)) : backgroundDefaults[mode].opacity,
+    blur: typeof value.blur === 'number' && Number.isFinite(value.blur) ? Math.max(4,Math.min(64,value.blur)) : backgroundDefaults[mode].blur };
+}

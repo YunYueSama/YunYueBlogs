@@ -184,7 +184,23 @@ export function lineAt(lines: LyricLine[], time: number) {
   }
   return start - 1;
 }
+
+export function isInstrumentalLyrics(lines: LyricLine[]) {
+  const label = /^纯音乐(?:[，,]\s*请欣赏)?[。！!.]?$/;
+  return lines.some(line => label.test(line.text)) && lines.every(line => label.test(line.text) || /^(?:作曲|编曲|制作人|演奏)\s*[:：]/.test(line.text));
+}
 export function clock(seconds: number) {
   const whole = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
   return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+}
+
+export function alignTranslations(lines: LyricLine[], translated: LyricLine[]) {
+  const byLine = new Map<LyricLine,string>();
+  for (const entry of translated) {
+    const i=lineAt(lines,entry.time), before=lines[i], after=lines[i+1];
+    const row=before && (!after || entry.time-before.time<=after.time-entry.time) ? before : after;
+    if(!row || Math.abs(row.time-entry.time)>.4)continue;
+    byLine.set(row,[byLine.get(row),entry.text].filter(Boolean).join('\n'));
+  }
+  return byLine;
 }

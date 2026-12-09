@@ -42,7 +42,6 @@ export async function Article({
           <ChevronLeft size={15} />
           {kind === 'post' ? '文章归档' : '生活手记'}
         </Link>
-        {kind === 'post' && <p className="article-eyebrow">Research note / {dateText(date)}</p>}
         <h1>{title}</h1>
         {excerpt && <p>{excerpt}</p>}
         <div className="content-meta">
@@ -62,7 +61,7 @@ export async function Article({
   return (
     <div className={"content-wrap article-page" + (kind === 'post' ? ' legacy-article' : '')}>
       {kind !== 'post' && header}
-      <Reader headings={headings} title={title} url={url} slug={slug} header={kind === 'post' ? header : undefined} overview={kind === 'post' ? excerpt || '一篇来自个人知识库的公开记录。' : undefined}>
+      <Reader headings={headings} title={title} url={url} slug={slug} header={kind === 'post' ? header : undefined}>
         {usableImage(cover) && (
           <img
             className="article-cover"

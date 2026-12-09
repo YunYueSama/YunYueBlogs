@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import Link from '@/components/SiteLink';
 import { ArrowDown, ArrowUpRight, FolderGit2 } from 'lucide-react';
 import { imageProps } from '@/lib/image-variants';
@@ -20,7 +19,7 @@ import {
 import '@/styles/content.css';
 
 export default async function Home() {
-  const [settings, posts, total, projects, journal, albums] = await Promise.all([
+  const [settings, posts, projects, journal, albums] = await Promise.all([
     getPublicSettings(),
     prisma.post.findMany({
       where: { published: true },
@@ -28,7 +27,6 @@ export default async function Home() {
       orderBy: [{ pinned: 'desc' }, { featured: 'desc' }, ...newest],
       take: 3,
     }),
-    prisma.post.count({ where: { published: true } }),
     prisma.project.findMany({
       orderBy: [{ featured: 'desc' }, { order: 'asc' }, { id: 'asc' }],
       take: 2,
@@ -47,71 +45,11 @@ export default async function Home() {
     prisma.album.findMany({ orderBy: [{ featured: 'desc' }, { order: 'asc' }, { id: 'asc' }], take: 3 }),
   ]);
   const lead = posts[0];
-  const relatedRows =
-    lead?.seriesName || lead?.coverImage
-      ? await prisma.post.findMany({
-          where: {
-            published: true,
-            id: { not: lead.id },
-            OR: [
-              ...(lead.seriesName ? [{ seriesName: lead.seriesName }] : []),
-              ...(lead.coverImage ? [{ coverImage: lead.coverImage }] : []),
-            ],
-          },
-          orderBy: newest,
-          take: 2,
-          select: postCardFields,
-        })
-      : [];
-  const other = [
-    ...new Map([...relatedRows, ...posts.slice(1)].map((post) => [post.id, post])).values(),
-  ];
-  const related = lead
-    ? other.filter((post) =>
-        Boolean(
-          (lead.seriesName && lead.seriesName === post.seriesName) ||
-          (lead.coverImage && lead.coverImage === post.coverImage),
-        ),
-      )
-    : [];
-  const companions = [...related, ...other.filter((post) => !related.includes(post))].slice(0, 2);
-  const group = lead ? [lead, ...companions] : [];
-  // Older imports only describe the series/day in their excerpt. Read a short prefix of those three records to distinguish their contents.
-  const generic = group.filter((p) => !p.excerpt || /Day\s*\d+\s*学习笔记/i.test(p.excerpt));
-  const snippets = generic.length
-    ? await prisma.$queryRaw<{ id: string; intro: string }[]>(
-        Prisma.sql`SELECT "id",substr("content",1,1800) AS "intro" FROM "Post" WHERE "published" = ${true} AND "id" IN (${Prisma.join(generic.map((p) => p.id))})`,
-      )
-    : [];
-  const summaries = Object.fromEntries(
-    snippets.map((p) => {
-      const quoted = p.intro
-        .split('\n')
-        .filter((line) => line.trim().startsWith('>'))
-        .map((line) => line.trim().replace(/^>\s*/, ''))
-        .find((line) => line.length > 12 && !/^(日期|主题|进度|作者|时间)[：:]/.test(line));
-      const sections = [...p.intro.matchAll(/^##(?!#)\s+(.+)$/gm)].map((m) =>
-        m[1]
-          .replace(/[*_`]/g, '')
-          .replace(/^[一二三四五六七八九十]+、/, '')
-          .trim(),
-      );
-      return [p.id, (quoted || sections.slice(0, 2).join(' · ')).replace(/[*_`]/g, '')];
-    }),
-  );
-  const source = snippets.find((p) => p.id === lead?.id)?.intro || '';
-  const keywords = [
-    'RAG',
-    'ReAct',
-    'Function Calling',
-    'Tool Calling',
-    'LangChain',
-    'Python',
-    'TypeScript',
-    'SQL',
-  ]
-    .filter((word) => new RegExp('\\b' + word + '\\b', 'i').test(source))
-    .slice(0, 3);
+  const relatedRows = lead?.seriesName ? await prisma.post.findMany({
+    where: { published: true, id: { not: lead.id }, seriesName: lead.seriesName },
+    orderBy: newest, take: 2, select: postCardFields,
+  }) : [];
+  const companions = [...new Map([...relatedRows, ...posts.slice(1)].map(post => [post.id, post])).values()].slice(0, 2);
   return (
     <div className="content-wrap home-content">
       <section className="study-hero" aria-labelledby="study-title">
@@ -158,9 +96,6 @@ export default async function Home() {
           <SeriesClusterCard
             lead={lead}
             companions={companions}
-            ordinal={total}
-            summaries={summaries}
-            keywords={keywords}
           />
         ) : (
           <>

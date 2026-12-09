@@ -28,6 +28,7 @@ type Model = {
   changeMode: (mode: PlayMode) => void;
   tracks: PublicTrack[];
   moveTrack: (from: string, to: string) => void;
+  resetOrder: () => void;
   track?: PublicTrack;
   phase: Phase;
   message: string;
@@ -488,6 +489,7 @@ export function PlayerProvider({
     toggleMute,
     changeMode,
     moveTrack,
+    resetOrder: () => {setOrder([]);try{localStorage.removeItem(queueKey);}catch{}},
     tracks,
     track,
     phase,

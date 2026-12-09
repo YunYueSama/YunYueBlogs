@@ -41,7 +41,6 @@ export function Reader({
   children,
   slug,
   header,
-  overview,
 }: {
   title: string;
   url: string;
@@ -49,7 +48,6 @@ export function Reader({
   children: ReactNode;
   slug?: string;
   header?: ReactNode;
-  overview?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const toc = useRef<HTMLDialogElement>(null);
@@ -66,6 +64,7 @@ export function Reader({
     window.addEventListener('yunyue:bookmarks', read);
     window.addEventListener('storage', read);
     try {
+      setFocus(localStorage.getItem('yunyue:reading-focus') === 'true');
       const stored = localStorage.getItem('yunyue:reading-size');
       setSize(
         stored === 'larger' ? 'large' : choices.some((row) => row.value === stored) ? stored! : 'normal',
@@ -150,9 +149,14 @@ export function Reader({
         : '浏览器未允许保存收藏。',
     );
   }
+  const sectionDepth = Math.min(...headings.map(heading => heading.depth));
+  const activeIndex = headings.findIndex(heading => heading.id === active);
+  let parentIndex = activeIndex;
+  while (parentIndex > 0 && headings[parentIndex].depth > sectionDepth) parentIndex--;
+  const shownHeadings = headings.filter((heading,index) => heading.depth === sectionDepth || (heading.depth <= sectionDepth + 1 && index > parentIndex && !headings.slice(parentIndex + 1,index).some(row => row.depth === sectionDepth)));
   const contents = (drawer: boolean) => (
     <nav aria-label={drawer ? '移动端文章目录' : '文章目录'}>
-      {headings.map((h) => (
+      {shownHeadings.map((h) => (
         <a
           key={h.id}
           data-depth={h.depth}
@@ -198,7 +202,7 @@ export function Reader({
               </button>
             ))}
           </div>
-          <button onClick={() => setFocus(!focus)} aria-pressed={focus}>
+          <button onClick={() => {setFocus(!focus);try{localStorage.setItem('yunyue:reading-focus',String(!focus));}catch{}}} aria-pressed={focus}>
             <Focus />
             专注
           </button>
@@ -224,9 +228,8 @@ export function Reader({
       </article>
       {!focus && !!headings.length && (
         <aside className="reader-side">
-          {overview !== undefined && <section className="reader-overview"><h2>关于这篇记录</h2><p>{overview}</p></section>}
           <section className="reader-directory"><strong>本文目录</strong>{contents(false)}</section>
-          {overview !== undefined && <section className="reader-explore"><h2>继续探索</h2><a href="/archive">返回文章归档 →</a></section>}
+          <a className="reader-explore" href="/archive">返回文章归档 →</a>
         </aside>
       )}
       <dialog

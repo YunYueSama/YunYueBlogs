@@ -1,12 +1,16 @@
 'use client';
+import { useUnsavedNavigation } from './useUnsavedNavigation';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { savePost } from '@/actions/posts';
-import { ThemeSelect } from '../ThemeSelect';
+import { MediaPicker } from './MediaPicker';
+import { MarkdownTools } from './MarkdownTools';
 import { CodeCopy } from '@/components/content/CodeCopy';
 import { fieldLabels, type PostFields } from './PostFields';
 import { readDraft, removeDraft, writeDraft, type LocalDraft } from './drafts';
+const MarkdownPreview = dynamic(() => import('./MarkdownPreview'), { loading: () => <p>正在准备阅读预览…</p> });
 
 type Props = {
   options: Awaited<ReturnType<typeof import('./editor-options').editorOptions>>;
@@ -18,6 +22,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
   const router = useRouter(),
     key = 'post:' + (id || 'new');
   const [draft, setDraft] = useState(fields),
+    [serverFields, setServerFields] = useState(fields),
     [base, setBase] = useState(version),
     [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(''),
@@ -27,7 +32,8 @@ export function PostEditor({ id, version, fields, options }: Props) {
     [localStatus, setLocalStatus] = useState('');
   const [html, setHtml] = useState(''),
     [previewStatus, setPreviewStatus] = useState(''),
-    [tab, setTab] = useState('split');
+    [tab, setTab] = useState('edit'),
+    [verifiedSource, setVerifiedSource] = useState<string | null>(null);
   const [remote, setRemote] = useState<{ fields: PostFields; version: string } | null>(null);
   const lastStored = useRef<PostFields | null>(null);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -118,41 +124,34 @@ export function PostEditor({ id, version, fields, options }: Props) {
       backup();
     };
   }, []);
+  useUnsavedNavigation(dirty, persist, true);
   useEffect(() => {
-    if (!dirty) return;
-    const leave = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        document.querySelector<HTMLFormElement>('#post-editor')?.requestSubmit();
+      }
     };
-    window.addEventListener('beforeunload', leave);
-    return () => window.removeEventListener('beforeunload', leave);
-  }, [dirty]);
-  useEffect(() => {
-    if (tab === 'edit') return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
+  async function verifyPreview() {
+    const source = draft.content;
+    setPreviewStatus('正在核对发布效果…');
       try {
         const res = await fetch('/api/admin/preview', {
           method: 'POST',
-          signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: draft.content }),
+          body: JSON.stringify({ source }),
         });
         if (!res.ok) throw new Error();
         const preview = await res.json();
-        if (!controller.signal.aborted) {
-          setHtml(preview.html);
-          setPreviewStatus('');
-        }
+        setHtml(preview.html); setVerifiedSource(source);
+        setPreviewStatus('已核对服务器渲染效果');
       } catch {
-        if (!controller.signal.aborted) setPreviewStatus('预览暂时无法更新，正文仍可编辑。');
+        setPreviewStatus('发布效果暂时无法核对，可重试。正文仍可编辑。');
       }
-    }, 300);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [draft.content, tab]);
+  }
   function change<K extends keyof PostFields>(name: K, value: PostFields[K]) {
     setDraft((v) => ({ ...v, [name]: value }));
     setDirty(true);
@@ -160,6 +159,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy || uploading || local) return;
     if (!draft.title.trim()) {
       setSaved('请填写标题。');
       drawer.current?.showModal();
@@ -181,6 +181,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
       }
       latest.current = async () => {};
       setDirty(false);
+      setServerFields(draft);
       setBase(result.version);
       setLocalStatus('已与服务器同步');
       await removeDraft(key).catch(() => {});
@@ -242,7 +243,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
         <div className="studio-actions">
           <button onClick={openSettings}>发布设置</button>
           <button disabled={busy || uploading || !!local} form="post-editor" className="studio-primary">
-            {busy ? '正在保存…' : draft.published ? '保存并公开' : '保存草稿'}
+            {busy ? '正在保存…' : draft.published ? serverFields.published ? '更新文章' : '保存并公开' : serverFields.published ? '撤回为草稿' : '保存草稿'}
           </button>
         </div>
       </header>
@@ -316,37 +317,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
             预览
           </button>
         </div>
-        {tab !== 'preview' && (
-          <div className="studio-actions md-tools">
-            {[
-              ['加粗', '**', '**'],
-              ['代码块', '~~~\n', '\n~~~'],
-              ['引用', '> ', ''],
-              ['提示', '> [!NOTE]\n> ', ''],
-            ].map(([label, l, r]) => (
-              <button
-                disabled={!!local || busy || uploading}
-                type="button"
-                key={label}
-                onClick={() => insert(l, r)}
-              >
-                {label}
-              </button>
-            ))}
-            <label>
-              插图
-              <input
-                type="file"
-                accept="image/*"
-                disabled={uploading || busy || !!local}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void upload(f);
-                }}
-              />
-            </label>
-          </div>
-        )}
+        {tab !== 'preview' && <MarkdownTools insert={insert} disabled={!!local || busy || uploading}/>}
         {slash && (
           <div className="studio-actions">
             {[
@@ -398,13 +369,13 @@ export function PostEditor({ id, version, fields, options }: Props) {
               spellCheck={false}
             />
           </label>
-          <section className="studio-preview">
-            <h2>阅读预览</h2>
+          {tab !== 'edit' && <section className="studio-preview">
+            <div className="preview-heading"><h2>阅读预览</h2><button type="button" onClick={verifyPreview}>核对发布效果</button></div>
             {previewStatus && <p role="status">{previewStatus}</p>}
-            <CodeCopy>
+            {verifiedSource === draft.content ? <CodeCopy>
               <article className="reader-prose prose" dangerouslySetInnerHTML={{ __html: html }} />
-            </CodeCopy>
-          </section>
+            </CodeCopy> : <MarkdownPreview source={draft.content}/>}
+          </section>}
         </div>
       </form>
       <div className="studio-editor-status" role="status">
@@ -421,6 +392,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
           <details>
             <summary>高级选项（地址 / 摘要）</summary>
             {text('slug', '文章地址标识', '例如 agent-day-7')}
+            {serverFields.published && draft.slug !== serverFields.slug && <p className="studio-banner">原地址 /posts/{serverFields.slug} 将自动跳转到新地址。收藏与外部链接继续有效；撤回文章后两处地址均停止公开。</p>}
             <label>
               摘要
               <textarea
@@ -492,33 +464,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
               );
             })}
           </div>
-          <ThemeSelect
-            label="从素材库选封面"
-            value={draft.coverImage}
-            onValueChange={(v) => {
-              change('coverImage', v);
-              if (!v) change('hideCoverInDetail', true);
-            }}
-            options={[
-              ['', '无封面'],
-              ...(draft.coverImage && !options.files.some((f) => f.url === draft.coverImage)
-                ? [[draft.coverImage, '当前封面'] as [string, string]]
-                : []),
-              ...options.files.map((f) => [f.url, f.filename] as [string, string]),
-            ]}
-          />
-          <label>
-            上传封面
-            <input
-              type="file"
-              accept="image/*"
-              disabled={uploading}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void upload(f, true);
-              }}
-            />
-          </label>
+          <div className="studio-actions"><MediaPicker label="从素材库选封面" onSelect={url => change('coverImage', url)}/>{draft.coverImage && <button type="button" onClick={()=>change('coverImage','')}>移除封面</button>}</div>
           {draft.coverImage && <img alt="封面预览" className="studio-photo" src={draft.coverImage} />}
           {text('coverImage', '封面地址', 'HTTPS 或站内素材路径')}
           {check('hideCoverInDetail', '详情页隐藏封面')}

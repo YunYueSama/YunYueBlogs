@@ -24,8 +24,8 @@ try {
           if (!entry.hadRecentInput) window.siteVitals.cls += entry.value;
       }).observe({ type: 'layout-shift', buffered: true });
     });
+    const page = await context.newPage();
     for (const cache of ['cold', 'warm']) {
-      const page = await context.newPage();
       const cdp = await context.newCDPSession(page);
       await cdp.send('Network.enable');
       const requests = new Map();
@@ -98,6 +98,7 @@ try {
         firstPartyKiB: Number((firstPartyBytes / 1024).toFixed(1)),
         thirdPartyKiB: Number(((buckets.external || 0) / 1024).toFixed(1)),
         thirdPartyRequests: rows.filter((r) => r.origin !== endpoint.origin).length,
+        unexpectedThirdPartyRequests: rows.filter(r => r.origin !== endpoint.origin && r.origin !== 'https://v1.hitokoto.cn').length,
         failed: rows.filter((r) => r.failure || r.status >= 400).length,
         speculativeOrMedia: unexpected.length,
         bytesByType: buckets,
@@ -105,8 +106,9 @@ try {
       summary.push(entry);
       if (cache === 'cold')
         await page.screenshot({ path: resolve(directory, 'home-' + viewport.width + '.png') });
-      await page.close();
+      await cdp.detach();
     }
+    await page.close();
     await context.close();
   }
 } finally {
@@ -122,10 +124,10 @@ for (const sample of summary) {
     sample.failed ||
     sample.pending ||
     sample.speculativeOrMedia ||
-    sample.thirdPartyRequests
+    sample.unexpectedThirdPartyRequests
   ) {
     console.error(
-      `首页 ${sample.viewport}px ${sample.cache} 超出验收范围（同源 ${limitKiB} KiB，第三方与后台预取为零）；详见 homepage.json。`,
+      `首页 ${sample.viewport}px ${sample.cache} 超出验收范围（同源 ${limitKiB} KiB，无媒体下载或导航预取；第三方仅允许导航一言）；详见 homepage.json。`,
     );
     process.exitCode = 1;
   }

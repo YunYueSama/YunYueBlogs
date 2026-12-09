@@ -26,6 +26,12 @@ const env = {
   BLOB_READ_WRITE_TOKEN: '',
   BLOB_STORE_ID: '',
   DEEPSEEK_API_KEY: '',
+  ROBIN_AI_API_KEY: '',
+  ROBIN_CHAT_SERVICE_URL: '',
+  KUGOU_MUSIC_COOKIE_JSON: '',
+  MUSIC_PLAYBACK_PROVIDER: 'account',
+  MUSIC_DELIVERY_KEY: '',
+  MUSIC_STREAM_ORIGIN: '',
 };
 // A test publish invalidates ISR pages on disk. Never share that cache with the reader preview.
 env.YUNYUE_TEST_DIST = '.cache/e2e-' + randomBytes(6).toString('hex');

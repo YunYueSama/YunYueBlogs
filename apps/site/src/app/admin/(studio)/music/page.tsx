@@ -1,18 +1,12 @@
 import { searchCatalog, type CatalogSource } from '@/lib/music-sources/catalog';
 import { recordingFor } from '@/lib/music-sources/recording';
-import { addCatalogTrack, chooseTrackSource } from '@/actions/music-catalog';
+import { addCatalogTrack } from '@/actions/music-catalog';
 import { requireAdmin } from '@/lib/auth';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import { prisma } from '@/lib/prisma';
-import {
-  ItemForm,
-  textField,
-  check,
-  lines,
-  orderField,
-  qualityOptions,
-  type ItemField,
-} from '@/components/admin/ItemForm';
+import { qualityOptions } from '@/components/admin/content-options';
+import { Pagination } from '@/components/admin/Pagination';
+import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
 import { saveMusicSettings } from '@/actions/settings';
 import { Save, StudioForm } from '@/components/admin/Form';
 import { CatalogTrial, SourceChoice, SourceTrial, SourceUpload } from '@/components/admin/MusicSources';
@@ -24,20 +18,29 @@ import {
 } from '@/actions/music-sources';
 import { kugouRecordings } from '@/components/public/kugou-recordings';
 import Link from 'next/link';
-import { TrackThumb, Ordered, Visibility, SearchInput } from '@/components/admin/WorkControls';
-import { TrackAudition } from '@/components/admin/TrackAudition';
+import { TrackThumb, Ordered, Visibility, SearchInput, OrderScope } from '@/components/admin/WorkControls';
+import { TrackEditor } from '@/components/admin/TrackEditor';
 export default async function MusicWorkbench({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; channel?: string; tab?: string; track?: string; find?: string }>;
+  searchParams: Promise<{ q?: string; channel?: string; tab?: string; track?: string; find?: string; status?: string; page?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
   const q = String(params.q || '')
     .trim()
     .slice(0, 100);
+  const external = Boolean(q);
+  const sources = params.tab === 'sources' || external;
+  const page = adminPage(params.page), find = (params.find || '').trim().slice(0, 100);
+  const status = ['active', 'hidden'].includes(params.status || '') ? params.status! : '';
+  const libraryWhere = {
+    ...(find ? { OR: [{ title: { contains: find } }, { artist: { contains: find } }] } : {}),
+    ...(status ? { active: status === 'active' } : {}),
+  };
+  const libraryParams = { find, status, page: String(page) };
   const [settings, files, trialTracks] = await Promise.all([
-    prisma.siteSetting.findUnique({
+    sources ? prisma.siteSetting.findUnique({
       where: { id: 'default' },
       select: {
         musicScriptId: true,
@@ -46,12 +49,12 @@ export default async function MusicWorkbench({
         musicAccountFallback: true,
         musicSourceUrl: true,
       },
-    }),
+    }) : null,
     prisma.musicSourceFile.findMany({
       select: { id: true, name: true, hosts: true, platforms: true },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     }),
-    prisma.track.findMany({
+    sources ? prisma.track.findMany({
       where: {
         active: true,
         OR: [
@@ -61,7 +64,7 @@ export default async function MusicWorkbench({
       },
       select: { id: true, title: true },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
-    }),
+    }) : [],
   ]);
   const searchOptions: [CatalogSource, string][] = [
     ['xinghai', '星海'],
@@ -69,9 +72,7 @@ export default async function MusicWorkbench({
     ['kugou', '酷狗音乐'],
   ];
   const channel = searchOptions.find(([key]) => key === params.channel)?.[0] || 'xinghai';
-  const external = Boolean(q);
   const matches = external ? await searchCatalog(channel, q).catch(() => null) : null;
-  const sources = params.tab === 'sources' || external;
   const rows = external
     ? await prisma.track.findMany({
         where: {
@@ -89,16 +90,16 @@ export default async function MusicWorkbench({
         },
       })
     : [];
-  const library = sources
-    ? []
-    : await prisma.track.findMany({
-        where: params.find
-          ? { OR: [{ title: { contains: params.find } }, { artist: { contains: params.find } }] }
-          : {},
-        select: { id: true, title: true, artist: true, coverUrl: true, active: true },
+  const [library, libraryTotal] = sources
+    ? [[], 0] as const
+    : await Promise.all([prisma.track.findMany({
+        where: libraryWhere,
+        skip: (page - 1) * ADMIN_PAGE_SIZE,
+        take: ADMIN_PAGE_SIZE,
+        select: { id: true, title: true, artist: true, coverUrl: true, active: true, order: true },
         orderBy: [{ order: 'asc' }, { id: 'asc' }],
-      });
-  const id = library.find((t) => t.id === params.track)?.id || library[0]?.id;
+      }), prisma.track.count({ where: libraryWhere })]);
+  const id = params.track || library[0]?.id;
   const track = id ? await prisma.track.findUnique({ where: { id } }) : null;
   const selected = settings?.musicScriptId
     ? 'file:' + settings.musicScriptId
@@ -112,27 +113,6 @@ export default async function MusicWorkbench({
     ...files.map((f): [string, string] => ['file:' + f.id, f.name]),
   ];
   const accountReady = Boolean(process.env.KUGOU_MUSIC_COOKIE_JSON);
-  const fields: ItemField[] = [
-    textField('title', '曲名', true),
-    textField('artist', '歌手'),
-    textField('album', '专辑'),
-    orderField,
-    textField('coverUrl', '封面链接'),
-    textField('audioUrl', '音频地址'),
-    textField('sourcePlatform', '曲目平台'),
-    textField('sourceId', '平台曲目编号'),
-    {
-      key: 'quality',
-      label: '曲目音质',
-      type: 'select',
-      options: qualityOptions,
-      default: settings?.musicQuality || 'high',
-    },
-    check('active', '上架到歌单', true),
-    lines('lrcText', '原文 LRC'),
-    lines('translationText', '译文 LRC'),
-    lines('romajiText', '罗马音 LRC'),
-  ];
   return (
     <>
       <header className="studio-heading">
@@ -151,6 +131,61 @@ export default async function MusicWorkbench({
       </nav>
       {sources && (
         <>
+          <form className="studio-filters studio-music-search">
+            <input type="hidden" name="tab" value="sources" />
+            <ThemeSelect label="搜索音源" name="channel" defaultValue={channel} options={searchOptions} />
+            <input
+              type="search"
+              name="q"
+              aria-label="歌曲关键词"
+              placeholder="输入曲名或歌手"
+              maxLength={100}
+              defaultValue={q}
+            />
+            <button>搜索</button>
+          </form>
+          {external &&
+            (matches === null ? (
+              <p role="status">渠道暂时无法返回结果，请重试或切换渠道。</p>
+            ) : matches.songs.length === 0 ? (
+              <p>没有找到歌曲，请更换关键词。</p>
+            ) : (
+              <>
+                {' '}
+                <p className="studio-status">
+                  {searchOptions.find(([key]) => key === channel)?.[1]} · {matches.notice}
+                </p>
+                <ul className="catalog-results">
+                  {matches.songs.map((song) => {
+                    const saved = rows.find(
+                      (row) =>
+                        row.sourcePlatform === (song.native ? channel : 'kugou') &&
+                        row.sourceId === song.id,
+                    );
+                    return (
+                      <li key={song.id}>
+                        <div>
+                          <strong>{song.title}</strong>
+                          <small>{[song.artist, song.album].filter(Boolean).join(' · ')}</small>
+                        </div>
+                        <div className="catalog-actions">
+                          <CatalogTrial source={channel} query={q} id={song.id} native={!!song.native} />
+                          {saved && (saved.audioUrl || recordingFor(saved)?.provider === channel) ? (
+                            <span>{saved.active ? '已在歌单' : '已下架'}</span>
+                          ) : (
+                            <StudioForm
+                              action={addCatalogTrack.bind(null, channel, q, song.id, !!song.native)}
+                            >
+                              <Save>{saved ? '改用此音源' : '加入歌单'}</Save>
+                            </StudioForm>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ))}
           <section className="studio-panel source-policy">
             <h2>音源管理</h2>
             <small>{options.find(([v]) => v === selected)?.[1]}</small>
@@ -217,71 +252,22 @@ export default async function MusicWorkbench({
               </section>
             ))}
           </div>
-          <form className="studio-filters studio-music-search">
-            <input type="hidden" name="tab" value="sources" />
-            <ThemeSelect label="搜索音源" name="channel" defaultValue={channel} options={searchOptions} />
-            <input
-              type="search"
-              name="q"
-              aria-label="歌曲关键词"
-              placeholder="输入曲名或歌手"
-              maxLength={100}
-              defaultValue={q}
-            />
-            <button>搜索</button>
-          </form>
-          {external &&
-            (matches === null ? (
-              <p role="status">渠道暂时无法返回结果，请重试或切换渠道。</p>
-            ) : matches.songs.length === 0 ? (
-              <p>没有找到歌曲，请更换关键词。</p>
-            ) : (
-              <>
-                {' '}
-                <p className="studio-status">
-                  {searchOptions.find(([key]) => key === channel)?.[1]} · {matches.notice}
-                </p>
-                <ul className="catalog-results">
-                  {matches.songs.map((song) => {
-                    const saved = rows.find(
-                      (row) =>
-                        row.sourcePlatform === (song.native ? channel : 'kugou') &&
-                        row.sourceId === song.id,
-                    );
-                    return (
-                      <li key={song.id}>
-                        <div>
-                          <strong>{song.title}</strong>
-                          <small>{[song.artist, song.album].filter(Boolean).join(' · ')}</small>
-                        </div>
-                        <div className="catalog-actions">
-                          <CatalogTrial source={channel} query={q} id={song.id} native={!!song.native} />
-                          {saved && (saved.audioUrl || recordingFor(saved)?.provider === channel) ? (
-                            <span>{saved.active ? '已在歌单' : '已下架'}</span>
-                          ) : (
-                            <StudioForm
-                              action={addCatalogTrack.bind(null, channel, q, song.id, !!song.native)}
-                            >
-                              <Save>{saved ? '改用此音源' : '加入歌单'}</Save>
-                            </StudioForm>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            ))}
+
         </>
       )}
       {!sources && (
-        <div className="master-detail">
+        <OrderScope entries={library.map(({id,order})=>({id,order}))}><div className={"master-detail " + (params.track ? "detail-open" : "")}>
           <section className="studio-panel track-list">
-            <SearchInput name="find" label="筛选曲库" value={params.find} />
+            <form className="studio-stack">
+              <SearchInput name="find" label="筛选曲库" value={find} />
+              <ThemeSelect name="status" label="上架状态" defaultValue={status} options={[["", "全部曲目"], ["active", "已上架"], ["hidden", "未上架"]]}/>
+              <button>筛选</button>
+            </form>
+            <small>当前页调整的是站点歌单顺序。</small>
             {library.map((t) => (
               <Ordered kind="music" id={t.id} key={t.id}>
                 <Link
-                  href={'?' + new URLSearchParams({ track: t.id, find: params.find || '' })}
+                  href={'?' + new URLSearchParams({ ...libraryParams, track: t.id })}
                   aria-current={track?.id === t.id ? 'page' : undefined}
                 >
                   <TrackThumb key={t.coverUrl} url={t.coverUrl} />
@@ -294,27 +280,16 @@ export default async function MusicWorkbench({
               </Ordered>
             ))}
             {!library.length && <p>没有匹配的曲目。</p>}
+            <Pagination page={page} total={libraryTotal} params={{ find, status }}/>
           </section>
           {track && (
             <section className="studio-panel track-detail" key={track.id}>
               <h2>{track.title}</h2>
-              {!track.audioUrl && recordingFor(track)?.kugou && (
-                <StudioForm action={chooseTrackSource.bind(null, track.id)}>
-                  <ThemeSelect
-                    name="provider"
-                    label="曲目首选音源"
-                    defaultValue={recordingFor(track)?.provider || ''}
-                    options={[['', '跟随站点'], ...searchOptions]}
-                  />
-                  <Save>保存曲目音源</Save>
-                </StudioForm>
-              )}
-              <TrackAudition id={track.id}>
-                <ItemForm kind="music" fields={fields} item={track} />
-              </TrackAudition>
+              <Link className="track-back" href={'?' + new URLSearchParams(libraryParams)}>← 返回曲库</Link>
+              <TrackEditor track={track} options={searchOptions} provider={recordingFor(track)?.provider || ''} canChoose={!track.audioUrl && !!recordingFor(track)?.kugou}/>
             </section>
           )}
-        </div>
+        </div></OrderScope>
       )}
     </>
   );

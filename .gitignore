@@ -97,3 +97,4 @@ services/**/generated/
 
 # 本地设计资料与验收截图
 /docs/
+/.playwright-cli/

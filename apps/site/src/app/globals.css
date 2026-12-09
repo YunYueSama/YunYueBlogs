@@ -1,21 +1,6 @@
 @import 'tailwindcss';
-@import '../styles/generated-fonts.css';
+@import '../styles/reading-fonts.css';
 @source not "../../public";
-@font-face {
-  font-family: 'YunYue Study UI';
-  src: url('/type/study-ui.9cd4ce223a25.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'YunYue Shelf UI';
-  src: url('/type/shelf-ui.bb1a5ead2e5d.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
 :root,
 [data-theme='aoko'] {
   color-scheme: light;
@@ -96,11 +81,9 @@
   --glass-depth: rgb(72 66 42 / 9%);
 }
 :root {
-  --font-main:
-    'YunYue Reading', 'LXGW WenKai Screen', '霞鹜文楷屏幕阅读版', 'Noto Sans SC', 'PingFang SC',
-    sans-serif;
-  --font-serif: Georgia, 'Newsreader', serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-main: 'YunYue Serif', 'Noto Serif SC', '思源宋体', serif;
+  --font-serif: var(--font-main);
+  --font-sans: var(--font-main);
   --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --glass-shadow: inset 0 1px 0 var(--glass-rim), 0 4px 18px var(--glass-depth);
@@ -142,16 +125,6 @@ body::before {
     ),
     radial-gradient(ellipse at 0% 50%, var(--scene-west), transparent 65%),
     radial-gradient(ellipse at 100% 5%, var(--scene-east), transparent 68%), var(--bg-base);
-}
-body:has(.home-content) {
-  --font-main:
-    'YunYue Reading UI', 'YunYue Study UI', 'LXGW WenKai Screen', 'PingFang SC', 'Microsoft YaHei',
-    sans-serif;
-}
-body:has(.shelf-grid) {
-  --font-main:
-    'YunYue Reading UI', 'YunYue Study UI', 'YunYue Shelf UI', 'LXGW WenKai Screen', 'PingFang SC',
-    'Microsoft YaHei', sans-serif;
 }
 body::after {
   content: '';

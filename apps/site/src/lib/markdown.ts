@@ -41,7 +41,7 @@ const literal = (value: string) => ({ type: 'text' as const, value });
 // The editor serializes these same transforms to HTML. Opaque HTML in Markdown is never executed.
 export function markdownTransforms(headings: Heading[]) {
   const decorate: Plugin<[], Root> = () => async (tree) => {
-    async function visit(node: RootContent): Promise<RootContent> {
+    async function visit(node: RootContent, insideLink = false): Promise<RootContent> {
       if (node.type !== 'element') return node;
       if (node.tagName === 'a' && typeof node.properties.href === 'string')
         node.properties.href = defaultUrlTransform(node.properties.href);
@@ -55,6 +55,9 @@ export function markdownTransforms(headings: Heading[]) {
           node.properties.dataOriginalSrc = source;
         }
         node.properties.loading = 'lazy';
+        node.properties.dataOriginalSrc = source;
+        if (insideLink) return node;
+        return element('button', {type:'button',className:['reader-image'],dataImageOpen:true,ariaLabel:'查看图片：'+String(node.properties.alt || '文章配图')}, [node]);
       }
       if (/^h[1-4]$/.test(node.tagName) && node.properties.id) {
         headings.push({
@@ -97,7 +100,7 @@ export function markdownTransforms(headings: Heading[]) {
       }
       // Traverse in document order so the table of contents keeps the author's sequence.
       for (let i = 0; i < node.children.length; i++)
-        node.children[i] = (await visit(node.children[i])) as Element['children'][number];
+        node.children[i] = (await visit(node.children[i], insideLink || node.tagName === 'a')) as Element['children'][number];
       return node;
     }
     for (let i = 0; i < tree.children.length; i++) tree.children[i] = await visit(tree.children[i]);

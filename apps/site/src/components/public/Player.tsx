@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/components/SiteLink';
 import { ArrowUpRight, LoaderCircle, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
@@ -10,13 +10,17 @@ import { coverImage } from './track-art';
 
 export function Cover({ track, small = false, thumbnail = false, lazy = false, size = 480 }: { track?: PublicTrack; small?: boolean; thumbnail?: boolean; lazy?: boolean; size?: 96 | 256 | 480 }) {
   const [failed, setFailed] = useState('');
+  const picture = useRef<HTMLImageElement>(null);
   // Home and floating controls keep their network-free record. The open playlist uses real thumbnails.
   const src = small && !thumbnail ? '' : coverImage(track, thumbnail ? 96 : size);
+  // A blocked or cached failed image can finish before React attaches onError during hydration.
+  useEffect(() => { if (src && picture.current?.complete && !picture.current.naturalWidth) setFailed(src); }, [src]);
   const tone = [...(track?.title || '')].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
   return (
     <span className={'radio-cover' + (small ? ' small' : '')} data-tone={tone}>
       {src && failed !== src ? (
         <img
+          ref={picture}
           src={src}
           alt={thumbnail ? '' : (track?.title || '') + ' 封面'}
           width={thumbnail ? 96 : 480}

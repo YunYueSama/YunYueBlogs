@@ -1,7 +1,6 @@
 body:has(#music-room) {
   /* Live lyrics can contain any Han character. Select a full device family before shaping the line. */
-  --font-music: 'LXGW WenKai GB Screen', 'LXGW WenKai Screen', 'Noto Serif SC', 'Source Han Serif SC',
-    'Noto Serif CJK SC', 'Songti SC', 'SimSun', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', serif;
+  --font-music: 'YunYue Serif', 'Noto Serif SC', '思源宋体', serif;
   --font-main: var(--font-music);
   font-synthesis: none;
 }

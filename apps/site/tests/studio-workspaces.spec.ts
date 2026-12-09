@@ -27,20 +27,23 @@ test('工作区导航、发布设置取消和手记快发', async ({ page }) => 
   await expect(page.getByRole('button', { name: '保存草稿', exact: true })).toBeVisible();
   await page.goto('/admin/journal');
   const text = '工作区快捷发布验收';
-  await page.getByLabel('手记正文').fill(text);
-  await page.getByLabel('手记正文').press('Control+Enter');
-  await expect(page.locator('.studio-timeline p.line-clamp').filter({ hasText: text })).toBeVisible();
+  await page.getByRole('button',{name:'写手记',exact:true}).click();
+  const journal=page.getByRole('dialog',{name:'写手记',exact:true});
+  await journal.getByLabel('手记正文').fill(text);
+  await journal.getByLabel('公开到生活页').check();
+  await journal.getByRole('button',{name:'添加',exact:true}).click();
+  await expect(page.locator('.studio-timeline p').filter({ hasText: text })).toBeVisible();
   await expect(
     page.locator('.studio-timeline article').filter({ hasText: text }).getByRole('switch'),
   ).toBeChecked();
   await page.goto('/admin/music');
   await expect(page.locator('.track-detail')).toHaveCount(1);
-  await page.getByRole('button', { name: '译文', exact: true }).click();
+  await page.getByRole('button', { name: '歌词', exact: true }).click();
   await expect(page.getByLabel('译文 LRC')).toBeVisible();
-  await expect(page.getByLabel('原文 LRC', { exact: true })).toBeHidden();
+  await expect(page.getByLabel('原文 LRC', { exact: true })).toBeVisible();
   const lyricsBox = await page.getByLabel('译文 LRC').boundingBox();
   const detailBox = await page.locator('.track-detail').boundingBox();
-  expect(lyricsBox!.width / detailBox!.width).toBeGreaterThan(0.8);
+  expect(lyricsBox!.width / detailBox!.width).toBeGreaterThan(0.35);
   await capture('music-desktop');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/admin/posts/new');
@@ -50,7 +53,7 @@ test('工作区导航、发布设置取消和手记快发', async ({ page }) => 
   await capture('editor-mobile');
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await page.locator('.studio-mobile-menu').click();
-  await page.getByRole('link', { name: '站点设置', exact: true }).click();
+  await page.getByRole('link', { name: '站点', exact: true }).click();
   await page.getByRole('link', { name: '作者与关于' }).click();
   await expect(page.getByLabel('站长昵称')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

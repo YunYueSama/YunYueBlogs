@@ -12,25 +12,28 @@ const labels: Record<string, string> = {
 import { FilterBar, SearchInput } from '@/components/admin/WorkControls';
 import { shelfThumbnail } from '@/app/(public)/bangumi/Shelf';
 import { ShelfReview } from '@/components/admin/ShelfReview';
+import { Pagination } from '@/components/admin/Pagination';
+import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
 export default async function BangumiManager({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; page?: string }>;
 }) {
   await requireAdmin();
-  const { q = '', status = '' } = await searchParams;
-  const [settings, items] = await Promise.all([
+  const params=await searchParams;
+  const { q = '', status = '' } = params;
+  const page=adminPage(params.page);
+  const where={...(status in labels ? { status } : {}),...(q ? { OR: [{ title: { contains: q } }, { originalTitle: { contains: q } }] } : {})};
+  const [settings, items, total] = await Promise.all([
     prisma.siteSetting.findUnique({
       where: { id: 'default' },
       select: { bangumiUsername: true, bangumiLastSyncedAt: true, bangumiSyncStatus: true },
     }),
     prisma.bangumiItem.findMany({
-      where: {
-        ...(status in labels ? { status } : {}),
-        ...(q ? { OR: [{ title: { contains: q } }, { originalTitle: { contains: q } }] } : {}),
-      },
+      where,skip:(page-1)*ADMIN_PAGE_SIZE,take:ADMIN_PAGE_SIZE,
       orderBy: [{ updatedAt: 'desc' }, { subjectId: 'asc' }],
     }),
+    prisma.bangumiItem.count({where}),
   ]);
   return (
     <>
@@ -40,8 +43,7 @@ export default async function BangumiManager({
           <p>同步公开收藏，单独维护作品评分与短评。</p>
         </div>
       </header>
-      <section className="studio-panel">
-        <h2>同步公开书架</h2>
+      <details className="studio-panel shelf-sync"><summary>同步公开书架 · {settings?.bangumiLastSyncedAt?.toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}) || '尚未同步'}</summary>
         <p>
           快照更新于{' '}
           {settings?.bangumiLastSyncedAt?.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) ||
@@ -57,7 +59,7 @@ export default async function BangumiManager({
           </label>
           <Save>拉取并更新快照</Save>
         </StudioForm>
-      </section>
+      </details>
       <FilterBar
         active={Object.entries({ q, status })
           .filter(([, v]) => v)
@@ -115,6 +117,7 @@ export default async function BangumiManager({
           </article>
         ))}
       </div>
+      <Pagination page={page} total={total} params={{q,status}}/>
     </>
   );
 }

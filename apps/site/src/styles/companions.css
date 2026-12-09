@@ -145,3 +145,20 @@
  .robin-character-art .robin-quiz-alice { height:50px; }
  .robin-character-art .robin-quiz-bird { height:38px; }
 }
+.robin-dialog.shell-dialog { width: min(400px,calc(100vw - 32px)); height: min(650px,calc(100dvh - 48px)); }
+.robin-dialog .robin-restored-layout { display: flex; flex-direction: column; }
+.robin-dialog .robin-character { display: flex; flex: 0 0 76px; flex-direction: row; justify-content: flex-start; padding: 6px 22px; gap: 16px; }
+.robin-dialog .robin-character::before { display: none; }
+.robin-dialog .robin-character-art { width: 58px; height: 64px; flex-shrink: 0; }
+.robin-dialog .robin-character-art:has(.robin-quiz-alice) { width: 94px; }
+.robin-dialog .robin-character-art .robin-quiz-bird { width: 38px; height: 46px; }
+.robin-dialog .robin-character-art .robin-quiz-alice { width: 38px; height: 64px; }
+.robin-dialog .robin-character-caption { text-align: left; }
+.robin-dialog .robin-character-caption :is(strong,small) { display: none; }
+.robin-dialog .robin-character-caption p { margin: 0; font-size: 13px; }
+.robin-dialog .robin-character-caption br { display: none; }
+.robin-dialog .robin-content { flex: 1; min-height: 0; }
+.robin-dialog .robin-title small { font-size: 12px; }
+@media(min-width:768px) and (max-width:1100px) { .shell-header .restored-hitokoto { display:flex; max-width:none; font-size:13px; } }
+@media(max-width:767px) { .robin-dialog.shell-dialog { width: calc(100vw - 24px); height: min(650px,calc(100dvh - 24px)); } }
+@media(max-height:560px) { .robin-dialog .robin-character { display:none; } .robin-dialog.shell-dialog {height:calc(100dvh - 16px);} }

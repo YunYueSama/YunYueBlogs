@@ -1828,3 +1828,17 @@ html:has(.toc-sheet[open]) {
     display: none;
   }
 }
+.study-hero { height: clamp(360px,43vh,420px); }
+.cluster-body:not(:has(.cluster-cover)) { grid-template-columns: minmax(0,1fr); }
+.cluster-number { display: none; }
+.cluster-siblings .series-day { font-size: 13px; }
+@media(max-width:767px) {
+ .study-hero { height: 250px; }
+ .study-intro { max-width: 92%; padding: 24px; }
+ .study-intro h1 { font-size: 27px; line-height: 1.4; }
+ .study-intro p { font-size: 14px; margin-top: 10px; }
+ .study-actions { margin-top: 16px; gap: 18px; }
+}
+.reader-prose button.reader-image { display: block; width: fit-content; max-width: 100%; margin: 1.5em auto; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.reader-prose button.reader-image img { display: block; margin: 0; max-width: 100%; }
+.reader-prose button.reader-image:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }

@@ -45,6 +45,7 @@ export function knownError(error: unknown) {
   if (error && typeof error === 'object' && 'code' in error) {
     if (error.code === 'P2002') return '名称或地址标识已存在，请调整后重试。';
     if (error.code === 'P2025' || error.code === 'P2003') return '关联内容已变更。请刷新后再试。';
+    if (error.code === 'P2034') return '内容正在被其他操作更新，本次未保存，请刷新核对后重试。';
   }
   throw error;
 }

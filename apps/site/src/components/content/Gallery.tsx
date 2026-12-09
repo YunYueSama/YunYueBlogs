@@ -1,4 +1,5 @@
 'use client';
+import { imageVariant } from '@/lib/image-variants';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Minus, Plus, X } from 'lucide-react';
 export type ImageItem = { url: string; caption: string; thumbnail?: string; preview?: string };
@@ -6,14 +7,20 @@ export function Gallery({
   images,
   label,
   compact = false,
+  previewOnly = false,
+  initialIndex = 0,
+  onClose,
 }: {
   images: ImageItem[];
   label: string;
   compact?: boolean;
+  previewOnly?: boolean;
+  initialIndex?: number;
+  onClose?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [opened, setOpened] = useState(false);
-  const [index, setIndex] = useState(0),
+  const [opened, setOpened] = useState(previewOnly);
+  const [index, setIndex] = useState(initialIndex),
     [zoom, setZoom] = useState(false);
   const pos = useRef<number | null>(null);
   const select = (next: number) => {
@@ -26,6 +33,7 @@ export function Gallery({
     dialog.current?.showModal();
   };
   const item = images[index];
+  useEffect(()=>{if(previewOnly)dialog.current?.showModal();},[previewOnly]);
   useEffect(
     () => () => {
       dialog.current?.close();
@@ -35,23 +43,23 @@ export function Gallery({
   if (!item) return null;
   return (
     <>
-      <div className={compact ? 'moment-gallery' : 'photo-grid'}>
+      {!previewOnly && <div className={compact ? 'moment-gallery' : 'photo-grid'}>
         {images.map((image, i) => (
           <figure key={image.url + i}>
             <button
               aria-label={'预览' + (image.caption || label) + '，第' + (i + 1) + '张'}
               onClick={() => show(i)}
             >
-              <img loading="lazy" alt={image.caption || label} src={image.thumbnail || image.url} />
+              <img loading="lazy" alt={image.caption || label} src={image.thumbnail || imageVariant(image.url,480)} />
             </button>
             {!compact && image.caption && <figcaption>{image.caption}</figcaption>}
           </figure>
         ))}
-      </div>
+      </div>}
       <dialog
         ref={dialog}
         className="image-lightbox"
-        onClose={() => setOpened(false)}
+        onClose={() => {setOpened(false);onClose?.();}}
         aria-label={label + ' · 大图预览'}
         onKeyDown={(event) => {
           if (event.key === 'ArrowRight') {

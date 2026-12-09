@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import type { MusicBackground } from './music-appearance';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { backgroundDefaults, type MusicBackground, type BackgroundTuning } from './music-appearance';
 
 // Six averaged cover regions survive cross-origin artwork: draw only, never read pixels back.
 function LatentMesh({ cover }: { cover: string }) {
@@ -58,7 +58,7 @@ function WatercolorFilter() {
     </filter></defs></svg>;
 }
 
-export function MusicBackdrop({ mode, cover, playing }: { mode: MusicBackground; cover: string; playing: boolean }) {
+export function MusicBackdrop({ mode, cover, playing, tuning = backgroundDefaults[mode] }: { mode: MusicBackground; cover: string; playing: boolean; tuning?: BackgroundTuning }) {
   const root = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -75,7 +75,7 @@ export function MusicBackdrop({ mode, cover, playing }: { mode: MusicBackground;
     document.addEventListener('visibilitychange', update);
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', update); };
   }, []);
-  return <div ref={root} className="music-backdrop" data-background={mode} data-moving={(playing || previewing) && visible} aria-hidden="true">
+  return <div ref={root} className="music-backdrop" data-background={mode} data-moving={(playing || previewing) && visible} style={{'--background-alpha':tuning.opacity,'--background-blur':tuning.blur+'px'} as CSSProperties} aria-hidden="true">
     {mode === 'latent' && <LatentMesh key={cover} cover={cover}/>}
     {mode === 'monet' && <WatercolorFilter/>}
     {cover && (mode === 'monet' || mode === 'nomand') && <img src={cover} alt="" decoding="async" referrerPolicy="no-referrer"/>}

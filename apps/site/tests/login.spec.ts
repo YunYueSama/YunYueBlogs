@@ -31,7 +31,7 @@ test.describe('创作间原生表单', () => {
     expect(result.request().method()).toBe('POST');
     expect(result.status()).toBe(303);
     await expect(page).toHaveURL(baseURL + '/admin');
-    await expect(page.getByRole('heading', { name: '概览工作台' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible();
     await page.goto('/');
     await stationLogin.click();
     await expect(page).toHaveURL(baseURL + '/admin');
@@ -84,7 +84,7 @@ test('新安装必须先改密，随后可单独改账号并撤销旧会话', as
   await expect(dialog.getByRole('alert')).toContainText('两次输入的新密码不一致');
   await fillFirst(changed);
   await expect(page).toHaveURL(baseURL + '/admin');
-  await expect(page.getByRole('heading', { name: '概览工作台' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible();
   expect((await request.get('/admin/account', { maxRedirects: 0 })).status()).toBe(307);
   expect((await login('yunyue', '123456')).status()).toBe(401);
   expect((await login('yunyue', changed)).ok()).toBe(true);

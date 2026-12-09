@@ -1,58 +1,27 @@
 'use client';
 import { useState } from 'react';
-import { ThemeSelect } from '../ThemeSelect';
+import { MediaPicker } from './MediaPicker';
 export function ImageChoice({
   name,
   label,
   initial,
-  files,
   required = false,
+  onChange,
 }: {
   name: string;
   label: string;
   initial: string;
-  files: { filename: string; url: string }[];
   required?: boolean;
+  onChange?: () => void;
 }) {
-  const [url, setUrl] = useState(initial),
-    [msg, setMsg] = useState('');
+  const [url, setUrl] = useState(initial);
+  function change(value: string) { setUrl(value); onChange?.(); }
   return (
     <div className="image-choice">
       {url && <img src={url} loading="lazy" alt={label + '预览'} />}
-      <label>
-        {label}
-        <input value={url} name={name} required={required} onChange={(e) => setUrl(e.target.value)} />
-      </label>
-      <ThemeSelect
-        label={'选择' + label}
-        value={url}
-        onValueChange={setUrl}
-        options={[['', '从素材库选择'], ...files.map((f) => [f.url, f.filename] as [string, string])]}
-      />
-      <label>
-        上传图片
-        <input
-          type="file"
-          accept="image/*"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            const fd = new FormData();
-            fd.set('file', f);
-            setMsg('上传中…');
-            try {
-              const res = await fetch('/api/upload', { method: 'POST', body: fd });
-              const d = await res.json();
-              if (!res.ok) throw Error(d.error);
-              setUrl(d.url);
-              setMsg('已上传，保存后生效。');
-            } catch {
-              setMsg('上传失败，请重试。');
-            }
-          }}
-        />
-      </label>
-      <small role="status">{msg}</small>
+      <strong>{label}</strong>
+      <div className="studio-actions"><MediaPicker label={'选择' + label} onSelect={change}/>{url && !required && <button type="button" onClick={()=>change('')}>移除</button>}</div>
+      <details><summary>使用图片地址</summary><label>{label}<input value={url} name={name} aria-required={required} onChange={e=>change(e.target.value)}/></label></details>
     </div>
   );
 }

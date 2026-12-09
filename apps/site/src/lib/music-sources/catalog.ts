@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
+import { parseLyrics } from '@/components/public/lyrics';
 
 export type CatalogSource = 'xinghai' | 'kugou' | `file:${string}`;
 export function validCatalogSource(source: unknown): source is CatalogSource {
@@ -138,10 +139,17 @@ export async function catalogLyrics(song: CatalogTrack) {
   );
   const candidate = result.body?.candidates?.[0];
   if (!candidate?.id || !candidate.accesskey) return '';
-  const response = await fetchLyric(
-    { id: candidate.id, accesskey: candidate.accesskey, fmt: 'lrc', decode: true },
-    createRequest,
-  );
-  const lyric = response.body?.decodeContent;
-  return typeof lyric === 'string' && lyric.length <= 140000 ? lyric : '';
+  // LRC discards the word timing available in KRC. Keep the provider's true timing;
+  // recordings without a usable karaoke file still get their ordinary synced lyrics.
+  for (const fmt of ['krc', 'lrc']) {
+    const response = await fetchLyric(
+      { id: candidate.id, accesskey: candidate.accesskey, fmt, decode: true },
+      createRequest,
+    ).catch(() => null);
+    const lyric = response?.body?.decodeContent;
+    if (typeof lyric !== 'string' || lyric.length > 140000) continue;
+    const lines = parseLyrics(lyric);
+    if (fmt === 'krc' ? lines.some(line => line.words?.length) : lines.length) return lyric;
+  }
+  return '';
 }

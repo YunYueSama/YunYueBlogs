@@ -5,13 +5,19 @@ import { backgroundDefaults, type MusicBackground, type BackgroundTuning } from 
 // Six averaged cover regions survive cross-origin artwork: draw only, never read pixels back.
 function LatentMesh({ cover }: { cover: string }) {
   const colors = useRef<HTMLCanvasElement>(null);
+  const echo = useRef<HTMLCanvasElement>(null);
   const texture = useRef<HTMLCanvasElement>(null);
   const art = useRef<HTMLImageElement>(null);
   const sample = () => {
-    const img = art.current, ctx = colors.current?.getContext('2d');
-    if (!img?.naturalWidth || !ctx) return;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, 3, 2);
+    const img = art.current;
+    if (!img?.naturalWidth) return;
+    // Both drifting fields reuse six cover samples; no palette requests or frame-by-frame sampling.
+    for (const canvas of [colors.current, echo.current]) {
+      const ctx = canvas?.getContext('2d');
+      if (!ctx) continue;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, 3, 2);
+    }
   };
   useEffect(sample, [cover]);
   useEffect(() => {
@@ -40,6 +46,7 @@ function LatentMesh({ cover }: { cover: string }) {
     return () => resize.disconnect();
   }, []);
   return <><canvas ref={colors} width={3} height={2} className="latent-mesh"/>
+    <canvas ref={echo} width={3} height={2} className="latent-mesh latent-echo"/>
     <canvas ref={texture} width={256} height={144} className="latent-dither"/>
     {cover && <img key={cover} ref={art} hidden src={cover} alt="" decoding="async" referrerPolicy="no-referrer" onLoad={sample}/>}</>;
 }

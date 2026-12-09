@@ -185,7 +185,7 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
           </button>)}
         </div> : <div className="music-appearance" role="group" aria-label="背景类型">
           {musicBackgrounds.map(([value,label]) => <button type="button" key={value} aria-label={label} aria-pressed={background === value} onClick={() => setBackground(value)}>
-            <span className={'music-background-preview ' + value} aria-hidden="true"/><span>{label}</span>
+            <span className={'music-background-preview ' + value} aria-hidden="true">{value === 'latent' && coverImage(track) && <img src={coverImage(track)} alt="" decoding="async" referrerPolicy="no-referrer"/>}</span><span>{label}</span>
           </button>)}
         </div>}
         {settingsTab === 'background' && <div className="music-background-tuning">

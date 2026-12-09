@@ -59,8 +59,11 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
   for(const [id,name,layer] of [['monet','莫奈','.backdrop-field'],['nomand','漫游','.backdrop-texture'],['latent','隐现','.latent-mesh'],['common','通用','.backdrop-field'],['sora','空','.backdrop-field']]){
     await settings.getByRole('group',{name:'背景类型'}).getByRole('button',{name,exact:true}).click();
     await expect(player.locator('.music-backdrop')).toHaveAttribute('data-background',id);
-    if (id === 'latent') await expect(player.locator('.latent-mesh')).toBeVisible();
-    const transform = () => player.locator(layer).evaluate(el => getComputedStyle(el).transform);
+    if (id === 'latent') {
+      await expect(player.locator('.latent-mesh')).toHaveCount(2);
+      for (const field of await player.locator('.latent-mesh').all()) await expect(field).toBeVisible();
+    }
+    const transform = () => player.locator(layer).first().evaluate(el => getComputedStyle(el).transform);
     const start = await transform();
     await expect.poll(transform).not.toBe(start);
   }

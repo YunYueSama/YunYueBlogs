@@ -1,5 +1,6 @@
 /* Folia composition uses the existing character palette and glass surfaces. */
 .music-page-stage.radio-deck { background:var(--glass-panel); box-shadow:inset 0 1px 0 var(--glass-line),var(--glass-shadow); }
+.music-page-stage.radio-deck:has(> [data-background='latent']) { background:color-mix(in srgb,var(--glass-panel) 52%,transparent); }
 .music-library-heading { display:flex; align-items:center; justify-content:space-between; color:var(--music-muted); font-size:12px; }
 .music-library-heading > div { display:flex; gap:4px; }
 .music-library-heading button { display:grid; place-items:center; width:36px; height:36px; border:0; border-radius:9px; background:transparent; color:inherit; cursor:pointer; }
@@ -71,10 +72,10 @@
     color-mix(in srgb,var(--bg-base) var(--edge-wash),transparent),
     color-mix(in srgb,var(--bg-base) var(--reading-wash),transparent) 55%); }
 }
-[data-background='latent'] { background:linear-gradient(145deg,var(--scene-west),var(--scene-east) 64%,var(--accent)); --reading-wash:51%; --edge-wash:35%; }
+[data-background='latent'] { --reading-wash:14%; --edge-wash:4%; }
 .latent-mesh,.latent-dither { position:absolute; inset:-8%; width:116%; height:116%; }
 .latent-mesh { opacity:.72; animation:mesh-drift 13s ease-in-out -5s infinite alternate; }
-[data-background='latent'] .backdrop-field { background:radial-gradient(ellipse at 12% 66%,var(--scene-east),transparent 58%),radial-gradient(ellipse at 76% 26%,var(--accent),transparent 55%); opacity:.52; }
+[data-background='latent'] .backdrop-field { display:none; }
 .latent-dither { z-index:1; mix-blend-mode:soft-light; opacity:.18; image-rendering:pixelated; animation:mesh-drift 19s ease-in-out -6s infinite alternate-reverse; }
 [data-background='latent'] .backdrop-wash { z-index:2; }
 [data-background='monet'] { --monet-shadow:var(--text-primary); --monet-light:var(--bg-base); background:var(--bg-base); }
@@ -146,8 +147,8 @@
 .music-background-preview.sora::before{background:radial-gradient(circle,var(--accent) 1px,transparent 2px);background-size:17px 19px;}
 .music-background-preview.common::before{inset:20%;clip-path:polygon(50% 0,100% 100%,0 100%);background:var(--accent-soft);}
 .music-background-preview.monet::before{opacity:.8;background:radial-gradient(ellipse at 22% 38%,var(--accent-soft),transparent 58%),linear-gradient(135deg,var(--scene-west),var(--scene-east) 46%,var(--bg-base) 86%);}
-.music-background-preview.latent::before{opacity:.8;background:radial-gradient(ellipse at 26% 22%,var(--accent),transparent 62%),radial-gradient(ellipse at 70% 71%,var(--scene-west),var(--scene-east));}
-.music-background-preview.latent::after{content:'';position:absolute;inset:0;background:radial-gradient(var(--music-ink) .6px,transparent .9px) 0 0/4px 4px;opacity:.18;}
+.music-background-preview.latent::before{display:none;}
+.music-background-preview.latent img{width:100%;height:100%;object-fit:cover;filter:blur(10px);opacity:.32;transform:scale(1.2);}
 @media(max-width:680px) {#music-room [data-layout='covers'] .playlist-list{grid-template-columns:repeat(6,100px);grid-auto-rows:100px;gap:6px;}.music-settings{bottom:96px;max-height:calc(100dvh - 120px);}.music-appearance{max-height:280px;}.music-page-reading{height:clamp(310px,45svh,420px);}.music-page-stage[data-tab='playlist'] .music-page-console{top:29px;right:18px;max-width:calc(100% - 215px);}.music-page-stage[data-tab='playlist'] .music-page-reading{height:clamp(386px,56svh,510px);}}
 @media(prefers-reduced-motion:reduce) {.music-backdrop *{animation:none!important;}}
 @media(prefers-reduced-transparency:reduce),(forced-colors:active) {.music-backdrop{display:none;}}
@@ -183,10 +184,10 @@
 [data-background='monet'] .backdrop-field { animation-duration: 28s; }
 [data-background='nomand'] > img { animation: poster-drift 36s ease-in-out -8s infinite; }
 [data-background='nomand'] .backdrop-texture { opacity: .22; }
-[data-background='latent'] .latent-mesh { filter: blur(var(--background-blur,56px)); animation: latent-reveal 14s ease-in-out infinite alternate; opacity: .8; }
-[data-background='latent'] .backdrop-field { filter: blur(var(--background-blur,56px)); animation: latent-reveal 14s ease-in-out -14s infinite alternate; }
-.latent-dither { opacity: .05; animation: none; }
-@keyframes latent-reveal { from { opacity: .3; transform: translate(-2%,1%) scale(1.03); } to { opacity: 1; transform: translate(2%,-1%) scale(1.08); } }
+[data-background='latent'] .latent-mesh { filter: blur(var(--background-blur,56px)) saturate(1.12); animation: latent-reveal 16s ease-in-out -6s infinite alternate; opacity: .7; }
+[data-background='latent'] .latent-echo { rotate:180deg; animation-delay:-22s; mask-image:linear-gradient(110deg,transparent 12%,#000 90%); }
+.latent-dither { opacity: .025; animation: none; }
+@keyframes latent-reveal { from { opacity: .25; transform: translate(-2%,1%) scale(1.03); } to { opacity: .85; transform: translate(2%,-1%) scale(1.08); } }
 [data-background='common'] .backdrop-field { filter: blur(var(--background-blur,28px)); }
 [data-background='sora'] .backdrop-field { background: radial-gradient(ellipse at 22% 24%,var(--accent),transparent 56%),radial-gradient(ellipse at 74% 72%,var(--scene-west),transparent 60%); background-size: auto; filter: blur(var(--background-blur,48px)); opacity: .8; animation-duration: 30s; }
 .music-backdrop:not([data-moving='true']) :is(img,canvas,.backdrop-field,.backdrop-texture) { animation-play-state: paused; }
@@ -195,3 +196,4 @@
   #music-room [data-layout='covers'] .radio-cover { width: 104px; height: 104px; }
 }
 @media(prefers-reduced-motion:reduce) { .music-backdrop * { animation: none!important; } }
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) { .music-page-stage.radio-deck:has(> [data-background='latent']) { background:var(--bg-surface); } }

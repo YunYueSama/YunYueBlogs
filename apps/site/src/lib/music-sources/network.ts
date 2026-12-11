@@ -38,7 +38,7 @@ export function sourceHosts(raw: string) {
 export type SourceRequest = {
   method?: string;
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | Record<string, unknown> | unknown[];
   form?: Record<string, string>;
 };
 
@@ -72,8 +72,12 @@ export async function sourceRequest(
   }
   const method = (options.method || 'GET').toUpperCase();
   if (method !== 'GET' && method !== 'POST' && method !== 'HEAD') throw Error('method');
-  const body = options.form ? new URLSearchParams(options.form).toString() : options.body;
+  let body = options.form ? new URLSearchParams(options.form).toString() : options.body;
   if (options.form) headers['content-type'] = 'application/x-www-form-urlencoded';
+  // LX sources can pass a JSON object directly (for example Molan's resolve
+  // request). Apply the same byte limit after serialization, before sending it.
+  if (body !== null && typeof body === 'object' && /^application\/json(?:\s*;|$)/i.test(headers['content-type'] || ''))
+    body = JSON.stringify(body);
   if (body !== undefined && (typeof body !== 'string' || Buffer.byteLength(body) > 16384))
     throw Error('body');
   return new Promise<Response>((done, fail) => {

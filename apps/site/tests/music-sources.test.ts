@@ -1,9 +1,68 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
+import https from 'node:https';
+import { Resolver } from 'node:dns/promises';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { runLx } from '../src/lib/music-sources/runtime';
 import { sourceHosts, sourceRequest } from '../src/lib/music-sources/network';
 
 const init = "lx.send('inited',{sources:{wy:{actions:['musicUrl'],qualitys:['320k']}}});";
+
+function mockMetadata(t: TestContext) {
+  const sent: { path: string; headers: Record<string, string>; body: unknown }[] = [];
+  t.mock.method(Resolver.prototype, 'resolve4', async () => ['1.1.1.1']);
+  t.mock.method(https, 'request', (options: { path: string; headers: Record<string, string> }, callback: (response: unknown) => void) => {
+    const request = Object.assign(new EventEmitter(), {
+      end(body: unknown) {
+        sent.push({ path: options.path, headers: options.headers, body });
+        queueMicrotask(() => {
+          const response = Object.assign(new PassThrough(), { statusCode: 200, headers: { 'content-type': 'application/json' } });
+          callback(response);
+          response.end(JSON.stringify({ url: 'https://media.example/full.mp3' }));
+        });
+      },
+      destroy(error: Error) { this.emit('error', error); },
+    });
+    return request;
+  });
+  return sent;
+}
+
+test('LX JSON object requests reach the metadata service without losing Chinese song names', async (t) => {
+  const sent = mockMetadata(t);
+  const code = init + `lx.on('request',()=>new Promise((resolve,reject)=>lx.request(
+    'https://metadata.example/resolve',
+    {method:'POST',headers:{'Content-Type':'application/json'},body:{title:'主角',quality:'320k'}},
+    (error,response)=>error?reject(error):resolve(response.body.url))));`;
+  const result = await runLx(code, { hosts: ['metadata.example'], input: {} });
+  assert.equal(result.url, 'https://media.example/full.mp3');
+  assert.deepEqual(JSON.parse(String(sent[0].body)), { title: '主角', quality: '320k' });
+  assert.equal(sent[0].headers['content-type'], 'application/json');
+  await assert.rejects(sourceRequest(new URL('https://metadata.example/resolve'), {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: { text: 'x'.repeat(16385) },
+  }, AbortSignal.timeout(1000), 1024), /body/);
+  assert.equal(sent.length, 1, 'oversized JSON must not be transmitted');
+});
+
+test('startup probes leave room for token and address requests while runaway request loops stay bounded', async (t) => {
+  const sent = mockMetadata(t);
+  const code = init + `
+    const get=path=>new Promise((resolve,reject)=>lx.request('https://metadata.example/'+path,{},
+      (error,response)=>error?reject(error):resolve(response.body.url)));
+    const ready=Promise.all(['probe-a','probe-b','probe-c','probe-d','probe-e'].map(get));
+    lx.on('request',async()=>{await ready;await get('token');await get('profile');await get('catalog');return get('url');});`;
+  const result = await runLx(code, { hosts: ['metadata.example'], input: {} });
+  assert.equal(result.url, 'https://media.example/full.mp3');
+  assert.equal(sent.at(-1)?.path, '/url');
+  sent.length = 0;
+  const runaway = init + `lx.on('request',async()=>{
+    while(true) await new Promise((resolve,reject)=>lx.request('https://metadata.example/again',{},error=>error?reject(error):resolve()));
+  });`;
+  await assert.rejects(runLx(runaway, { hosts: ['metadata.example'], input: {} }));
+  assert.equal(sent.length, 16, 'one invocation remains limited to 16 metadata requests');
+});
 test('imports a source offline and passes the selected song to its musicUrl handler', async () => {
   const code = init + "lx.on('request',({info})=>'https://music.example/'+info.musicInfo.id);";
   assert.deepEqual((await runLx(code)).platforms, ['wy']);

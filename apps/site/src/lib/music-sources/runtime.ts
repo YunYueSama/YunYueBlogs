@@ -85,7 +85,10 @@ export async function runLx(code: string, run?: Run) {
           if (/^[a-z0-9.-]{1,253}$/.test(url.hostname)) missingHost = url.hostname;
           throw Error('host');
         }
-        if (++networkRequests > 8) throw Error('network budget');
+        // Xinghai starts five connectivity probes alongside its token lookup.
+        // Leave room for the address and fallback requests, still within the
+        // same 7.5-second deadline and bounded response sizes/connections.
+        if (++networkRequests > 16) throw Error('network budget');
         const res = await sourceRequest(url, job.options || {}, stop, 131072);
         let body: unknown = await res.text();
         try {

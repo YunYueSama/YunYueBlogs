@@ -107,3 +107,15 @@ export async function switchPreferredFile(id: string, on: boolean, _prior: Actio
   revalidatePath('/(public)', 'layout');
   return { ok: true, message: on ? '已设为站点首选音源。' : '已恢复部署策略。' };
 }
+
+export async function refreshMusicMembership(_: ActionState) {
+  await requireAdmin();
+  const { ensureKugouMembership, hasSvip, membershipMessage } = await import('@/lib/music-sources/kugou-membership');
+  try {
+    const result = await ensureKugouMembership(true);
+    revalidatePath('/admin/music');
+    return { ok: hasSvip(result) && result.row?.rewardType === 'svip', message: membershipMessage(result) };
+  } catch {
+    return { ok: false, message: '核实未完成，请稍后刷新重试。已提交但未确认的领取不会重复发送。' };
+  }
+}

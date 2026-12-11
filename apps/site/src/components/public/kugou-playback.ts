@@ -36,12 +36,27 @@ async function resolve(track: (typeof kugouRecordings)[string], credential: stri
   const request = (config: Record<string, unknown>) => createRequest({ ...config, cookie: { ...cookie, ...(config.cookie as object) } });
   // The published map already identifies the 320-tier resource. Account entitlement is
   // still checked by song_url on every fresh lookup; a catalogue read adds no authorization.
-  const response = await song({ hash: track.highHash, quality: '320', free_part: false,
+  const lookup = () => song({ hash: track.highHash, quality: '320', free_part: false,
     album_id: track.highAlbumId, album_audio_id: track.highAlbumAudioId, cookie }, request);
-  const data = response.body?.data || response.body;
+  let response = await lookup();
+  let data = response.body?.data || response.body;
+  const trial = (value: typeof data) => value && (value.free_part || value.is_free_part || value.freeTrialInfo || value.hash_offset);
+  // A daily reward can be TVIP while the previous SVIP expires. Only this
+  // observed entitlement failure adds maintenance work to the playback path.
+  if (trial(data)) {
+    const { ensureKugouMembership, hasSvip } = await import('@/lib/music-sources/kugou-membership');
+    const state = await ensureKugouMembership();
+    if (state.busy) throw new PublishedPlaybackError('正在恢复完整播放权益，请稍后重试。', 422);
+    if (hasSvip(state)) {
+      response = await lookup();
+      data = response.body?.data || response.body;
+    } else if (state.configured) {
+      throw new PublishedPlaybackError('完整播放权益暂未生效，请稍后重试或换一首。站长可在音源管理中核实。', 422);
+    }
+  }
   const incomplete = () => new PublishedPlaybackError('酷狗暂未提供这首歌的完整极高音质，请重试或换一首。', 502);
   // Providers can return a trial or another tier despite the requested quality.
-  if (!data || data.free_part || data.is_free_part || data.freeTrialInfo || data.hash_offset ||
+  if (!data || trial(data) ||
       String(data.extName).toLowerCase() !== 'mp3' || !Number.isFinite(Number(data.bitRate)) || Math.abs(Number(data.bitRate) - 320000) > 10000) throw incomplete();
   const urls = [data.url, data.play_url, data.backupUrl, data.backup_url].flat().filter((s): s is string => typeof s === 'string' && URL.canParse(s))
     .map(s => new URL(s)).filter(u => !u.username && !u.password && !u.port &&

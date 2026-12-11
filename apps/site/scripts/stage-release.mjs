@@ -30,7 +30,7 @@ const runtime = gitFiles(appRoot, [
 ]);
 for (const file of [
   ...runtime,
-  'package.json', 'package-lock.json', 'tsconfig.json', 'next.config.ts',
+  'package.json', 'package-lock.json', 'tsconfig.json', 'next.config.ts', 'vercel.json',
   'postcss.config.mjs', 'tailwind.config.ts', 'prisma/schema.prisma',
   'scripts/assets.mjs', 'scripts/generate-client.mjs', 'scripts/postgres.mjs',
   'src/styles/generated-fonts.css', 'src/lib/generated-image-manifest.json', 'src/lib/generated-theme-portraits.json',

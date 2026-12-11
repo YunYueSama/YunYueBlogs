@@ -20,6 +20,8 @@ import { kugouRecordings } from '@/components/public/kugou-recordings';
 import Link from 'next/link';
 import { TrackThumb, Ordered, Visibility, SearchInput, OrderScope } from '@/components/admin/WorkControls';
 import { TrackEditor } from '@/components/admin/TrackEditor';
+import { readKugouMembership, membershipMessage } from '@/lib/music-sources/kugou-membership';
+import { refreshMusicMembership } from '@/actions/music-sources';
 export default async function MusicWorkbench({
   searchParams,
 }: {
@@ -113,6 +115,10 @@ export default async function MusicWorkbench({
     ...files.map((f): [string, string] => ['file:' + f.id, f.name]),
   ];
   const accountReady = Boolean(process.env.KUGOU_MUSIC_COOKIE_JSON);
+  const membership = sources ? await readKugouMembership() : null;
+  const accountDate = (date: Date) => new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short',
+  }).format(date);
   return (
     <>
       <header className="studio-heading">
@@ -216,6 +222,21 @@ export default async function MusicWorkbench({
               <Save />
             </StudioForm>
           </section>
+          {membership && (
+            <section className="studio-panel source-membership" aria-labelledby="membership-title">
+              <h2 id="membership-title">酷狗自动续领与 SVIP</h2>
+              <p>{membershipMessage(membership)}</p>
+              {membership.row?.checkedAt && <p>最近核实：{accountDate(membership.row.checkedAt)}</p>}
+              {membership.row?.expiresAt && <p>平台返回的 SVIP 到期时间：{accountDate(membership.row.expiresAt)}</p>}
+              <p>{process.env.CRON_SECRET
+                ? '每日北京时间 00:10 附近自动核实并续领，播放遇到权益不足时也会自动核实。'
+                : '每日任务尚未配置；播放遇到权益不足时仍会自动核实。'}</p>
+              <small>普通会员不等于 SVIP。只有平台记录和有效权益均确认后才显示续领完成；需要额外操作时，请在酷狗概念版 App 完成。</small>
+              {membership.configured && <StudioForm action={refreshMusicMembership}>
+                <Save>核实并续领</Save>
+              </StudioForm>}
+            </section>
+          )}
           <div className="studio-cards">
             <section className="studio-panel source-upload">
               <h2>导入音源文件</h2>

@@ -9,6 +9,10 @@ test('站长导入私有音源、选择启用、核对公开取址、停用并�
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto('/admin/music');
   await page.getByRole('link', { name: '音源管理与搜索' }).click();
+  const membership = page.locator('.source-membership');
+  await expect(membership.getByRole('heading', { name: '酷狗自动续领与 SVIP' })).toBeVisible();
+  await expect(membership).toContainText('未配置有效的酷狗账号');
+  await expect(membership.getByRole('button', { name: '核实并续领' })).toHaveCount(0);
   const settings = page.locator('.source-policy'),
     upload = page.locator('.source-upload');
   // An unavailable source must stay private, expose a usable error and be removable.

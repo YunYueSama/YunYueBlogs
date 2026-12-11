@@ -37,7 +37,7 @@ test('长随笔共用格式和预览，图片拖动与键盘排序保存一致',
   const images=['/brand/favicon.png','/brand/studio-cover.webp'];
   const row=await db.journalEntry.create({data:{id:'qa-journal-order',slug:'qa-journal-order',type:'essay',title:'长随笔排序验收',content:'随笔正文',images:JSON.stringify(images)}});
   try {
-    await login(page); await page.goto('/admin/journal?q='+encodeURIComponent(row.title));
+    await login(page); await page.goto('/admin/journal?q='+encodeURIComponent(row.title!));
     await page.getByRole('button',{name:'编辑',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'编辑手记'});
     await dialog.getByLabel('手记正文',{exact:true}).fill('随笔格式');

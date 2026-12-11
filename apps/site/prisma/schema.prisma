@@ -208,3 +208,21 @@ model MusicSourceFile {
   code       String
   settings   SiteSetting[]
 }
+
+// One account/day records upstream submission intent before a reward request.
+// Keep these small records for recovery/audit; never store the account credential.
+model KugouMembership {
+  accountKey   String
+  day          String
+  status       String   @default("unknown")
+  rewardType   String   @default("")
+  expiresAt    DateTime?
+  checkedAt    DateTime?
+  checkAfter   DateTime @default(now())
+  claimState   String   @default("idle")
+  upgradeState String   @default("idle")
+  leaseToken   String?
+  leaseUntil   DateTime?
+
+  @@id([accountKey, day])
+}

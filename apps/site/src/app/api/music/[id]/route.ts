@@ -117,10 +117,15 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
       return addressResponse(result.address, result.provider, started, false, backup && !requestedBackup);
     } catch (error) {
       const removed = error instanceof Error && error.message === 'removed';
+      let failure = error;
       if (backup && !requestedBackup && !removed) {
-        const alternative = await selectedPlayback('kugou', track, Boolean(renewal)).catch(() => null);
+        const alternative = await selectedPlayback('kugou', track, Boolean(renewal)).catch(error => {
+          failure = error;
+          return null;
+        });
         if (alternative) return addressResponse(alternative.address, 'kugou', started, true);
       }
+      if (failure instanceof PublishedPlaybackError) return message(failure.message, failure.status);
       return message(
         removed
           ? '这首歌的音源已移除，请站长重新选择音源。'

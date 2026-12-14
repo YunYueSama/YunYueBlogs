@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  memo,
   useLayoutEffect,
   useEffect,
   useRef,
@@ -381,8 +382,10 @@ function TrackControls({
   );
 }
 
-function Playlist() {
-  const model = usePlayer();
+// An audio timeupdate must not rebuild or remeasure every cover in the wall.
+const Playlist = memo(function Playlist(model: Pick<ReturnType<typeof usePlayer>,
+  'order' | 'tracks' | 'track' | 'phase' | 'moveTrack' | 'saveOrder' | 'play' | 'prepareTrack'
+>) {
   const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<'covers' | 'list'>('covers');
   const wall = useRef<HTMLOListElement>(null);
@@ -545,10 +548,10 @@ function Playlist() {
       {!entries.length && <p className="music-empty">没有匹配的歌曲</p>}
     </div>
   );
-}
+});
 
 export function MusicWorkspace() {
-  const { track, phase } = usePlayer();
+  const { track, phase, tracks, order, moveTrack, saveOrder, play, prepareTrack } = usePlayer();
   const [tab, setTab] = useState<'lyrics' | 'playlist'>('lyrics');
   const stage = useRef<HTMLElement>(null);
   const artwork = useRef<HTMLImageElement>(null);
@@ -782,7 +785,7 @@ export function MusicWorkspace() {
               aria-labelledby="music-playlist-tab"
               hidden={tab !== 'playlist'}
             >
-              <Playlist />
+              <Playlist {...{ track, phase, tracks, order, moveTrack, saveOrder, play, prepareTrack }} />
             </div>
           </section>
         </div>

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import {
   originalAddress,
+  mediaAddress,
   originalWorker,
   verifiedDestination,
 } from '../src/components/public/original-playback';
@@ -10,6 +11,17 @@ import { addressPath, playbackAddress, prepareOnEntry } from '../src/components/
 import { resolvePublishedNetease } from '../src/components/public/published-netease';
 
 const id = '501638';
+test('只在已绑定边缘路由的博客域名复用签名音频连接，直连和预览站不变', () => {
+  const origin = 'https://yunyuesama.cn';
+  const path = '/public/music/stream?ticket=a%2Bb&signature=abc';
+  const remote = 'https://audio.yunyuesama.cn' + path;
+  assert.equal(mediaAddress(remote, origin), path);
+  assert.equal(mediaAddress(remote, 'https://preview.example'), remote);
+  for (const url of ['https://audio.yunyuesama.cn/health', 'https://cdn.kugou.com' + path,
+    'https://audio.yunyuesama.cn/public/music/stream?ticket=missing']) {
+    assert.equal(mediaAddress(url, origin), url);
+  }
+});
 const canonical = originalWorker + '?catalog=' + 'a'.repeat(64) + '&track=netease%3A' + id;
 const track = {
   id: 'netease:' + id,

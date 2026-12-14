@@ -13,7 +13,8 @@ import {
 import { usePathname } from 'next/navigation';
 import { emptyLyrics, type PublicTrack, type Quality, type LyricSet } from './music-types';
 import { addressPath, playbackAddress, prepareOnEntry, preparePlayback, type Address } from './prepare-playback';
-import { verifiedDestination } from './original-playback';
+import { mediaAddress, verifiedDestination } from './original-playback';
+import { bufferRelay } from './relay-buffer';
 import { coverImage } from './track-art';
 
 type PlayMode = 'loop' | 'single' | 'shuffle';
@@ -116,6 +117,7 @@ export function PlayerProvider({
   const mediaTrackId = useRef<string | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
   const loaded = useRef('');
+  const relay = useRef<{ close: () => void; resumeNative: () => void } | null>(null);
   const resumeAt = useRef(0);
   const getPlaybackPosition = useCallback(() => {
     const audio = audioRef.current;
@@ -196,6 +198,8 @@ export function PlayerProvider({
     return () => {
       clearTimeout(startupTimer.current);
       request.current?.abort();
+      relay.current?.close();
+      relay.current = null;
       window.removeEventListener('pagehide', save);
       audio.removeEventListener('pause', save);
       audio.removeEventListener('timeupdate',saveProgress);
@@ -213,7 +217,8 @@ export function PlayerProvider({
     void preparation.result.then(async response => {
       if (!response?.ok) return;
       const data = await response.clone().json().catch(() => null);
-      const target = verifiedDestination(data?.url);
+      if (typeof data?.url !== 'string' || mediaAddress(data.url, location.origin) !== data.url) return;
+      const target = verifiedDestination(data.url);
       if (!target || disposed || wantsPlayback.current || document.hidden ||
           document.head.querySelector('link[rel="preconnect"][href="' + target.origin + '"]')) return;
       hint = document.createElement('link');
@@ -320,6 +325,8 @@ export function PlayerProvider({
       if (changed || force || loaded.current !== signature || audio.error) {
         sourceRecovery.current = null;
         loaded.current = '';
+        relay.current?.close();
+        relay.current = null;
         audio.pause();
         audio.removeAttribute('src');
         audio.load();
@@ -347,7 +354,30 @@ export function PlayerProvider({
           const data = resolved ?? await playbackAddress(path, controller.signal, api);
           if (controller.signal.aborted || !wantsPlayback.current) return;
           sourceRecovery.current = data.fallback === 'account' ? 'account' : data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
-          audio.src = data.url;
+          const url = mediaAddress(data.url, location.origin);
+          if (!resumeAt.current && url.startsWith('/public/music/stream?') && data.quality === '320 kbps' &&
+              data.durationMs && typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mpeg')) {
+            const resumeNative = () => {
+              resumeAt.current = audio.currentTime || resumeAt.current;
+              relay.current?.close();
+              relay.current = null;
+              // Only reuse this ticket, never resolve a different recording on a seek.
+              if (wantsPlayback.current) void start(item.id, true, undefined, true, { url });
+              else audio.src = url;
+            };
+            const close = bufferRelay(audio, url, data.durationMs, resumeNative, (message) => {
+              relay.current?.close();
+              relay.current = null;
+              wantsPlayback.current = false;
+              loaded.current = '';
+              audio.pause();
+              setPhase('error');
+              setMessage(message);
+            });
+            relay.current = { close, resumeNative };
+          } else {
+            audio.src = url;
+          }
           loaded.current = signature;
         } catch (err) {
           if (!controller.signal.aborted) {
@@ -421,6 +451,10 @@ export function PlayerProvider({
   recoverMedia.current = () => {
     const audio = audioRef.current;
     if (!wantsPlayback.current) return false;
+    if (relay.current) {
+      relay.current.resumeNative();
+      return true;
+    }
     if (track?.adjustable && defaultQuality === 'lossless' && compatibleTrack.current !== track.id &&
         [3,4].includes(audio?.error?.code || 0)) {
       compatibleTrack.current = track.id;
@@ -446,18 +480,18 @@ export function PlayerProvider({
     if (audio.currentTime) resumeAt.current = audio.currentTime;
     void start(track.id, true, undefined, wantsPlayback.current || !audio.paused);
   }
-  function prepareTrack(target?: string, immediate = false) {
+  const prepareTrack = useCallback((target?: string, immediate = false) => {
     clearTimeout(hoverTimer.current);
     if (!target) return;
     const item = tracks.find(t=>t.id===target);
-    if (!item?.adjustable || item.id === selected.current) return;
+    if (!item?.adjustable) return;
     const prepare = () => {
-      if (item.id !== selected.current)
+      if (item.id !== selected.current || (!loaded.current && !wantsPlayback.current && !preparedRefresh.current))
         preparePlayback(addressPath(item.id, defaultQuality));
     };
     if (immediate) prepare();
     else hoverTimer.current = setTimeout(prepare, 65);
-  }
+  }, [tracks, defaultQuality]);
   function toggle() {
     const audio = audioRef.current;
     if (wantsPlayback.current || (audio && !audio.paused)) {
@@ -572,7 +606,8 @@ export function PlayerProvider({
           if (wantsPlayback.current) setPhase('resolving-track');
         }}
         onPause={() => {
-          if (!wantsPlayback.current) setPhase('idle');
+          // A failed range stops the element too. Its queued pause must not hide the retry action.
+          if (!wantsPlayback.current) setPhase(current => current === 'error' ? current : 'idle');
         }}
         onEnded={() => {
           resumeAt.current = 0;

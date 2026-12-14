@@ -66,7 +66,10 @@ export default async function Home() {
               <source media="(max-width:767px)" srcSet={usableImage(settings.mobileHeroImg)} />
             )}
             {(!settings?.desktopHeroImg || settings.desktopHeroImg === '/images/home-hero.webp') && (
-              <source type="image/avif" srcSet="/images/home-hero.avif" />
+              <>
+                <source type="image/avif" media="(max-width: 859px)" srcSet="/images/study-wide.avif" />
+                <source type="image/avif" srcSet="/images/study-portrait.avif" />
+              </>
             )}
             <img
               fetchPriority="high"

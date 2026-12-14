@@ -4,6 +4,7 @@ import { isOriginalAddress, originalPrepare, refreshedOriginal, verifiedDestinat
 export type Address = {
   url: string;
   quality?: string;
+  durationMs?: number;
   original?: string;
   expiresAt?: number;
   fallback?: 'account';

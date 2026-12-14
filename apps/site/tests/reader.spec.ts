@@ -14,6 +14,12 @@ for (const { width, height } of views) {
     const start = await page.locator('a').filter({ hasText: title }).first().boundingBox();
     expect(start!.y + start!.height).toBeLessThan(height);
     const hero = (await page.locator('.study-hero').boundingBox())!;
+    // Both breakpoints used to request the full landscape original, even for a 390px card.
+    const pictures = await page.evaluate(() => performance.getEntriesByType('resource')
+      .map(entry => new URL(entry.name).pathname)
+      .filter(name => /^\/images\/(study-(wide|portrait)|home-hero)/.test(name)));
+    expect(pictures).toEqual([width === 390 ? '/images/study-wide.avif' : '/images/study-portrait.avif']);
+    await expect.poll(() => page.locator('.study-hero img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     const chapters = (await page.locator('.study-chapters a').first().boundingBox())!;
     expect(chapters.y + chapters.height).toBeLessThan(height);
     await expect(page.locator('.shell-header').getByLabel('一言')).toBeVisible();

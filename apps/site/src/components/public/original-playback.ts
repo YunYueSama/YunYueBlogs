@@ -1,6 +1,13 @@
 import type { PublicTrack, Quality } from './music-types';
 
 export const originalWorker = 'https://admin.yunyuesama.cn/public/music/play';
+// The production hostname has a narrow Cloudflare route to the very same Worker.
+// Never turn third-party URLs or preview deployments into requests to the site.
+export function mediaAddress(url: string, origin: string) {
+  if (origin !== 'https://yunyuesama.cn' || !url.startsWith('https://audio.yunyuesama.cn/')) return url;
+  const target = verifiedDestination(url);
+  return target ? target.pathname + target.search : url;
+}
 export function originalAddress(track: PublicTrack, quality: Quality) {
   // The original Worker's CORS contract is restricted to the public reader domain.
   // Preview and self-hosted origins use their same-origin resolver.

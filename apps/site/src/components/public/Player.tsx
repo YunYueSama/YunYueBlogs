@@ -39,7 +39,7 @@ export function Cover({ track, small = false, thumbnail = false, lazy = false, s
   );
 }
 export function PlayToggle({ className = 'radio-play' }: { className?: string }) {
-  const { phase, toggle, track } = usePlayer();
+  const { phase, toggle, track, prepareTrack } = usePlayer();
   const preparing = phase === 'loading-playlist';
   const active = phase === 'playing' || phase === 'resolving-track';
   const label = active ? '暂停播放' : phase === 'error' ? '重新播放' : '播放';
@@ -47,6 +47,17 @@ export function PlayToggle({ className = 'radio-play' }: { className?: string })
     <button
       type="button"
       disabled={!track || preparing}
+      onPointerEnter={(e) => {
+        if (phase === 'idle' && e.pointerType === 'mouse' && !e.buttons) prepareTrack(track?.id);
+      }}
+      onPointerDown={(e) => {
+        if (phase === 'idle' && e.button === 0) prepareTrack(track?.id, true);
+      }}
+      onPointerLeave={() => prepareTrack()}
+      onFocus={(e) => {
+        if (phase === 'idle' && e.currentTarget.matches(':focus-visible')) prepareTrack(track?.id);
+      }}
+      onBlur={() => prepareTrack()}
       onClick={toggle}
       aria-label={preparing ? '播放器准备中' : label}
       className={className}

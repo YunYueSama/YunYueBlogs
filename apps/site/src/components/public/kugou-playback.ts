@@ -4,7 +4,7 @@ import { kugouRecordings } from './kugou-recordings';
 import { PublishedPlaybackError } from './published-netease';
 
 const requireSdk = createRequire(import.meta.url);
-type Playback = { url: string; quality: string; expiresAt: number };
+type Playback = { url: string; quality: string; expiresAt: number; durationMs?: number };
 const cache = new Map<string, { until: number; result: Promise<Playback> }>();
 const allowedHosts = new Set(['fsandroid.tx.kugou.com', 'fs.youthandroid.kugou.com', 'fs.youthandroid2.kugou.com']);
 
@@ -88,5 +88,5 @@ async function resolve(track: (typeof kugouRecordings)[string], credential: stri
   const signature = createHmac('sha256', Buffer.from(secret, 'hex')).update(ticket).digest('base64url');
   const url = new URL('/public/music/stream', process.env.MUSIC_STREAM_ORIGIN);
   url.searchParams.set('ticket', ticket); url.searchParams.set('signature', signature);
-  return { url: url.href, quality: '320 kbps', expiresAt };
+  return { url: url.href, quality: '320 kbps', expiresAt, durationMs: track.durationMs };
 }

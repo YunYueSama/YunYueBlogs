@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { getPublicSettings } from '@/lib/site-settings';
-import MotionSettings from './motion-settings';
 import './globals.css';
 
 export const revalidate = 1800;
@@ -29,9 +28,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {/* Install before Next's history listener, which otherwise unmounts a dirty editor before it can cancel. */}
         <script dangerouslySetInnerHTML={{ __html: "if(!window.navigation)window.addEventListener('popstate',e=>window.__studioTraverseGuard?.(e),true)" }} />
       </head>
-      <body>
-        <MotionSettings>{children}</MotionSettings>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

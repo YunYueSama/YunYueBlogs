@@ -1,10 +1,14 @@
-import { bindings, defineConfig } from 'cf/config';
+import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from '../worker/music-entry.ts' with { type: 'cf-worker' };
 
 export default defineConfig(({ mode }) => ({
   worker: {
     name: mode === 'production' ? 'yunyue-music-delivery' : 'yunyue-music-delivery-staging',
     domains: mode === 'production' ? ['audio.yunyuesama.cn'] : [],
+    // Reuse the reader's TLS connection. Only the signed stream path goes to this Worker.
+    triggers: mode === 'production'
+      ? [triggers.fetch({ pattern: 'https://yunyuesama.cn/public/music/stream*', zone: 'yunyuesama.cn' })]
+      : [],
     compatibilityDate: '2026-11-03',
     // The quota database is in APAC; Kugou media also originates in China.
     placement: { region: 'aws:ap-east-1' },

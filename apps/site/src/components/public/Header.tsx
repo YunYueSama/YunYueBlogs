@@ -2,9 +2,8 @@
 
 import Link from '@/components/SiteLink';
 import { usePathname, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { Bookmark, Menu } from 'lucide-react';
-import { useEffect, useState, useRef, useTransition } from 'react';
+import { useEffect, useLayoutEffect, useState, useRef, useTransition } from 'react';
 import { readBookmarks } from '@/components/content/bookmarks';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { CommandPalette } from './CommandPalette';
@@ -37,16 +36,6 @@ function Brand() {
     </Link>
   );
 }
-function NavPill() {
-  return (
-    <motion.span
-      aria-hidden="true"
-      className="shell-nav-pill"
-      layoutId="nav-pill"
-      transition={{ duration: .18, ease: [.22, 1, .36, 1] }}
-    />
-  );
-}
 
 export function Header({ quote }: { quote: string }) {
   const path = usePathname();
@@ -68,6 +57,24 @@ export function Header({ quote }: { quote: string }) {
     startTransition(() => router.push(href));
   };
   const indicated = pending ? destination : path;
+  const previous = useRef(indicated);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = indicated;
+    if (from === indicated || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const nav = header.current?.querySelector('.shell-desktop-nav');
+    const prior = nav?.children[navigation.findIndex(([href]) => current(from, href))];
+    const pill = nav?.querySelector<HTMLElement>('.shell-nav-pill');
+    if (!prior || !pill) return;
+    const before = prior.getBoundingClientRect(), after = pill.getBoundingClientRect();
+    if (!after.width || !before.width) return;
+    const offset = before.left + before.width / 2 - after.left - after.width / 2;
+    const animation = pill.animate(
+      [{ transform: 'translateX(' + offset + 'px)' }, { transform: 'none' }],
+      { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' },
+    );
+    return () => animation.cancel();
+  }, [indicated]);
   const [drawer, showDrawer] = useState(false);
   const [hidden, hide] = useState(false);
   const [count, setCount] = useState(0);
@@ -102,7 +109,7 @@ export function Header({ quote }: { quote: string }) {
         <nav className="shell-desktop-nav" aria-label="主导航" aria-busy={pending}>
           {navigation.map(([href, title]) => (
             <Link key={href} href={href} onMouseEnter={() => intent(href)} onFocus={() => intent(href)} onTouchStart={() => intent(href)} onNavigate={event => navigate(event, href)} aria-current={current(path, href) ? 'page' : undefined}>
-              {current(indicated, href) && <NavPill />}
+              {current(indicated, href) && <span aria-hidden="true" className="shell-nav-pill" />}
               {title}
             </Link>
           ))}

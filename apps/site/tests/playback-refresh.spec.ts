@@ -1,5 +1,71 @@
 import { expect, test } from './browser';
 
+// Native WAV fixtures do not exercise MP3 range boundaries, refill or out-of-buffer seeks.
+// 48 kHz MPEG-1 Layer III silence, 320 kbps, 960 bytes and 24 ms per frame.
+test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位', async ({ page }) => {
+  const bytes = Buffer.alloc(960 * 3000);
+  for (let offset = 0; offset < bytes.length; offset += 960) bytes.set([255, 251, 228, 0], offset);
+  const ranges: string[] = [];
+  let addresses = 0;
+  await page.route('**/api/music/*', route => {
+    if (new URL(route.request().url()).searchParams.has('part')) return route.fulfill({ json: {} });
+    addresses++;
+    return route.fulfill({ json: {
+      url: '/public/music/stream?ticket=test&signature=test', quality: '320 kbps', durationMs: 72000,
+    } });
+  });
+  await page.route('**/public/music/stream?*', route => {
+    const range = route.request().headers().range || 'bytes=0-';
+    ranges.push(range);
+    const [first, last] = range.slice(6).split('-');
+    const end = Math.min(Number(last || bytes.length - 1), bytes.length - 1);
+    return route.fulfill({
+      status: 206,
+      headers: { 'content-range': 'bytes ' + first + '-' + end + '/' + bytes.length, 'accept-ranges': 'bytes' },
+      contentType: 'audio/mpeg',
+      body: bytes.subarray(Number(first), end + 1),
+    });
+  });
+  await page.goto('/');
+  const play = page.locator('.home-radio .radio-play');
+  await expect(play).toBeEnabled();
+  expect(addresses).toBe(0);
+  await play.hover();
+  await expect.poll(() => addresses).toBe(1);
+  expect(ranges).toEqual([]);
+  await play.click();
+  const audio = page.locator('audio');
+  const progress = () => audio.evaluate(el => (el as HTMLAudioElement).currentTime);
+  await expect.poll(progress).toBeGreaterThan(0.15);
+  await play.click();
+  await expect.poll(() => audio.evaluate(el => (el as HTMLAudioElement).paused)).toBe(true);
+  expect(ranges).toEqual(['bytes=0-524287']);
+  expect(addresses).toBe(1);
+  await audio.evaluate(el => { (el as HTMLAudioElement).currentTime = 10; });
+  await play.click();
+  await expect.poll(progress).toBeGreaterThan(10.1);
+  await expect.poll(() => ranges[1]).toBe('bytes=524288-2097151');
+  await audio.evaluate(el => { (el as HTMLAudioElement).currentTime = 63; });
+  await expect.poll(progress).toBeGreaterThan(63.1);
+  await expect(audio).toHaveAttribute('src', /^\/public\/music\/stream/);
+  await expect(audio).toHaveCount(1);
+});
+
+test('分段播放被限流时停止，不重复请求整首', async ({ page }) => {
+  let reads = 0;
+  await page.route('**/api/music/*', route => route.fulfill({ json: {
+    url: '/public/music/stream?ticket=test&signature=test', quality: '320 kbps', durationMs: 72000,
+  } }));
+  await page.route('**/public/music/stream?*', route => {
+    reads++;
+    return route.fulfill({ status: 429 });
+  });
+  await page.goto('/');
+  await page.locator('.home-radio .radio-play').click();
+  await expect(page.locator('.home-radio-error')).toContainText('播放额度不足');
+  expect(reads).toBe(1);
+});
+
 test('点击悬停的歌只取一次地址，歌词未返回时暂停和继续也只请求一次', async ({page}) => {
   let target = '';
   let sources = 0;

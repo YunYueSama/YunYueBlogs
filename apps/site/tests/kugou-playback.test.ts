@@ -31,6 +31,7 @@ test('默认酷狗极高只签发完整同录音，拒绝试听、低档、截�
   assert.equal(await kugouPlayback('unpublished'), undefined);
   assert.equal(calls, 0);
   const [first, second] = await Promise.all([kugouPlayback('1809646618'), kugouPlayback('1809646618')]);
+  assert.equal(first?.durationMs, 160562);
   assert.deepEqual(first, second); assert.equal(calls, 1);
   const url = new URL(first!.url);
   assert.equal(url.origin, 'https://audio.yunyuesama.cn');

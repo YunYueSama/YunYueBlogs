@@ -76,6 +76,7 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
 
 function TrackControls({
   switchTab,
+  ownBackground,
   fullscreen,
   toggleFullscreen,
   appearance,
@@ -86,6 +87,7 @@ function TrackControls({
   setTuning,
 }: {
   switchTab: () => void;
+  ownBackground: boolean;
   fullscreen: boolean;
   toggleFullscreen: () => void;
   appearance: LyricStyle;
@@ -173,8 +175,8 @@ function TrackControls({
       <div className="music-controls">
         <div className="music-tools" aria-hidden="true">
           <AudioLines size={18} />
-          {lyricStyles.find(([id]) => id === appearance)?.[1]}　·　
-          {musicBackgrounds.find(([id]) => id === background)?.[1]}
+          {lyricStyles.find(([id]) => id === appearance)?.[1]}
+          {!ownBackground && '　·　' + musicBackgrounds.find(([id]) => id === background)?.[1]}
         </div>
         <div className="music-primary-controls">
           <button
@@ -200,11 +202,7 @@ function TrackControls({
         </div>
         <div className="music-secondary-controls">
           <div className="music-volume">
-            <button
-              type="button"
-              onClick={model.toggleMute}
-              aria-label={model.muted ? '取消静音' : '静音'}
-            >
+            <button type="button" onClick={model.toggleMute} aria-label={model.muted ? '取消静音' : '静音'}>
               {model.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
             <input
@@ -324,6 +322,7 @@ function TrackControls({
         )}
         {settingsTab === 'background' && (
           <div className="music-background-tuning">
+            {ownBackground && <small>当前歌词自带背景。所选背景将在歌单或其他歌词样式中显示。</small>}
             <label>
               背景浓度 <output>{Math.round(tuning.opacity * 100)}%</output>
               <input
@@ -474,8 +473,7 @@ function Playlist() {
                   title={[track.title, track.artist].filter(Boolean).join(' · ')}
                   aria-current={current ? 'true' : undefined}
                   onPointerEnter={(e) => {
-                    if (!sorting && e.pointerType === 'mouse' && !e.buttons)
-                      model.prepareTrack(track.id);
+                    if (!sorting && e.pointerType === 'mouse' && !e.buttons) model.prepareTrack(track.id);
                   }}
                   onPointerLeave={() => model.prepareTrack()}
                   onPointerDown={(e) => {
@@ -483,8 +481,7 @@ function Playlist() {
                       model.prepareTrack(track.id, true);
                   }}
                   onFocus={(e) => {
-                    if (!sorting && e.currentTarget.matches(':focus-visible'))
-                      model.prepareTrack(track.id);
+                    if (!sorting && e.currentTarget.matches(':focus-visible')) model.prepareTrack(track.id);
                   }}
                   onBlur={() => model.prepareTrack()}
                   onKeyDown={(e) => {
@@ -663,6 +660,8 @@ export function MusicWorkspace() {
     } catch {}
   };
   const cover = coverImage(track);
+  const scene =
+    tab === 'lyrics' && (appearance === 'still' || appearance === 'nebbia') ? appearance : background;
   const status =
     phase === 'resolving-track'
       ? '正在准备播放'
@@ -691,10 +690,9 @@ export function MusicWorkspace() {
           mode={background}
           tuning={tuningByMode[background]}
           cover={cover}
-          playing={
-            phase === 'playing' &&
-            (tab !== 'lyrics' || (appearance !== 'still' && appearance !== 'nebbia'))
-          }
+          seed={track?.id || 'music'}
+          scene={scene}
+          playing={phase === 'playing'}
         />
         <header className="radio-masthead">
           <strong aria-hidden="true">
@@ -743,8 +741,15 @@ export function MusicWorkspace() {
                 )}{' '}
                 {status}
               </span>
+              {tab === 'lyrics' && appearance === 'monet' && track?.artist && (
+                <div className="poster-artist">{track.artist}</div>
+              )}
               <h2>{track?.title || '云端音乐'}</h2>
-              <p>{[track?.artist, track?.album].filter(Boolean).join(' · ') || '选择一首歌开始聆听'}</p>
+              <p>
+                {tab === 'lyrics' && appearance === 'monet'
+                  ? track?.album
+                  : [track?.artist, track?.album].filter(Boolean).join(' · ') || '选择一首歌开始聆听'}
+              </p>
             </div>
           </div>
           <section className="music-page-reading" aria-label="音乐详情">
@@ -770,6 +775,7 @@ export function MusicWorkspace() {
         </div>
         <div className="music-transport">
           <TrackControls
+            ownBackground={scene !== background}
             switchTab={() => changeTab(tab === 'lyrics' ? 'playlist' : 'lyrics')}
             fullscreen={fullscreen}
             toggleFullscreen={toggleFullscreen}

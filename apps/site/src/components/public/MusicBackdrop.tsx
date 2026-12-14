@@ -1,91 +1,353 @@
 'use client';
+
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { backgroundDefaults, type MusicBackground, type BackgroundTuning } from './music-appearance';
 
-// Six averaged cover regions survive cross-origin artwork: draw only, never read pixels back.
-function LatentMesh({ cover }: { cover: string }) {
-  const colors = useRef<HTMLCanvasElement>(null);
-  const echo = useRef<HTMLCanvasElement>(null);
+type Scene = MusicBackground | 'nebbia' | 'still';
+const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+// Each track keeps its composition when the panel is resized or revisited.
+function points(seed: string, count: number) {
+  let state = 373;
+  for (const ch of seed) state = (Math.imul(state, 31) + ch.charCodeAt(0)) >>> 0;
+  const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+  return Array.from({ length: count }, () => ({
+    x: next(),
+    y: next(),
+    r: next(),
+    v: next(),
+    p: next() * 6.28,
+  }));
+}
+
+// Keep the artwork drawable even when its CDN does not grant pixel readback.
+// A soft disc is cached for each of six regions, then moved on a small surface.
+function palette(img: HTMLImageElement | null) {
+  const sample = document.createElement('canvas');
+  sample.width = 3;
+  sample.height = 2;
+  const source = sample.getContext('2d')!;
+  if (img?.naturalWidth) {
+    source.imageSmoothingQuality = 'high';
+    source.drawImage(img, 0, 0, 3, 2);
+  }
+  return ['#467295', '#714780', '#6ca0a3', '#344272', '#854e67', '#2c595c'].map((color, i) => {
+    const disc = document.createElement('canvas');
+    disc.width = disc.height = 96;
+    const brush = disc.getContext('2d')!;
+    brush.fillStyle = color;
+    brush.fillRect(0, 0, 96, 96);
+    brush.imageSmoothingEnabled = false;
+    brush.drawImage(sample, i % 3, Math.floor(i / 3), 1, 1, 0, 0, 96, 96);
+    brush.globalCompositeOperation = 'destination-in';
+    const falloff = brush.createRadialGradient(48, 48, 0, 48, 48, 48);
+    falloff.addColorStop(0, '#fff');
+    falloff.addColorStop(0.48, '#ffffffa6');
+    falloff.addColorStop(1, '#fff0');
+    brush.fillStyle = falloff;
+    brush.fillRect(0, 0, 96, 96);
+    return disc;
+  });
+}
+
+function Field({
+  kind,
+  seed,
+  image,
+  moving,
+}: {
+  kind: Exclude<Scene, 'monet' | 'still'>;
+  seed: string;
+  image: HTMLImageElement | null;
+  moving: boolean;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
   const texture = useRef<HTMLCanvasElement>(null);
-  const art = useRef<HTMLImageElement>(null);
-  const sample = () => {
-    const img = art.current;
-    if (!img?.naturalWidth) return;
-    // Both drifting fields reuse six cover samples; no palette requests or frame-by-frame sampling.
-    for (const canvas of [colors.current, echo.current]) {
-      const ctx = canvas?.getContext('2d');
-      if (!ctx) continue;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, 3, 2);
-    }
-  };
-  useEffect(sample, [cover]);
+  const elapsed = useRef(0);
+  const play = useRef<(run: boolean) => void>(() => {});
   useEffect(() => {
-    const ctx = texture.current?.getContext('2d');
+    const canvas = ref.current!;
+    const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const pattern = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
-    const paint = () => {
-      const canvas = ctx.canvas;
-      const width = Math.max(1, Math.min(512, Math.round(canvas.clientWidth / 2.5)));
-      const height = Math.max(1, Math.min(320, Math.round(canvas.clientHeight / 2.5)));
-      canvas.width = width;
-      canvas.height = height;
-      const image = ctx.createImageData(width,height);
-      for (let y=0; y<image.height; y++) for (let x=0; x<image.width; x++) {
-        const wave = Math.sin(x*.025 + y*.037 + 2*Math.sin(y*.045) + Math.cos(x*.034));
-        const tone = .15 / Math.max(.15, Math.abs(wave));
-        const ink = tone > (pattern[(y%4)*4+x%4]+.5)/16 ? 255 : 0;
-        const at = (y*image.width+x)*4;
-        image.data[at]=image.data[at+1]=image.data[at+2]=ink;
-        image.data[at+3]=255;
+    const noise = texture.current?.getContext('2d');
+    const colors = kind === 'latent' ? palette(image) : [];
+    const dots = points(seed, kind === 'sora' ? 150 : kind === 'common' ? 35 : 88);
+    let w = 0,
+      h = 0,
+      frame = 0,
+      previous = 0,
+      active = false;
+    const motion = matchMedia(
+      '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)',
+    );
+    const period = 1000 / (kind === 'latent' ? 16 : 24);
+    // The threshold pattern moves independently of the softer colour field.
+    let grain: ImageData | undefined;
+    const draw = (time: number) => {
+      ctx.clearRect(0, 0, w, h);
+      if (kind === 'latent') {
+        colors.forEach((disc, i) => {
+          const a = i * 1.047 + time * 0.14;
+          const x = 0.5 + 0.44 * Math.cos(a + 0.5 * Math.sin(time * 0.31 + i));
+          const y = 0.5 + 0.43 * Math.sin(a * 2.1 + 0.4 * Math.cos(time * 0.24 + i));
+          ctx.drawImage(disc, (x - 0.66) * w, (y - 0.8) * h, 1.32 * w, 1.6 * h);
+        });
+        if (!noise || !grain) return;
+        const { width, height, data } = grain;
+        for (let y = 0; y < height; y++) {
+          const twist = 1.6 * Math.sin(time * 0.34 + y * 0.045);
+          for (let x = 0; x < width; x++) {
+            const wave = Math.sin(
+              x * 0.038 + twist + time * 0.3 + Math.sin(x * 0.023 - y * 0.04 + time * 0.18) * 2.5,
+            );
+            const ink =
+              0.14 / Math.max(0.14, Math.abs(wave)) > (bayer[(y % 4) * 4 + (x % 4)] + 0.5) / 16 ? 255 : 0;
+            const k = (y * width + x) * 4;
+            data[k] = data[k + 1] = data[k + 2] = ink;
+            data[k + 3] = 255;
+          }
+        }
+        noise.putImageData(grain, 0, 0);
+      } else if (kind === 'nomand') {
+        const tile = document.createElement('canvas');
+        tile.width = tile.height = 12;
+        const g = tile.getContext('2d')!;
+        bayer.forEach((n, i) => {
+          const value = 16 * n + 8;
+          g.fillStyle = 'rgb(' + value + ',' + value + ',' + value + ')';
+          g.fillRect((i % 4) * 3, Math.floor(i / 4) * 3, 3, 3);
+        });
+        ctx.fillStyle = ctx.createPattern(tile, 'repeat')!;
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        dots.forEach(({ x, y, r, v, p }, i) => {
+          ctx.save();
+          if (kind === 'sora') {
+            const cx = ((x + time * (0.008 + 0.024 * v)) % 1) * w;
+            const cy = (y + 0.005 * Math.sin(time * 0.3 + p)) * h;
+            ctx.fillStyle = i % 3 ? '#f9fbff' : '#b1d8ff';
+            ctx.globalAlpha = 0.56 + 0.42 * Math.sin(p + time * (1 + v * 2.5));
+            ctx.beginPath();
+            ctx.arc(cx, cy, 0.55 + 1.38 * r * r, 0, 6.29);
+            ctx.fill();
+          } else if (kind === 'common') {
+            const phase = p + (time * 6.28) / (30 + 30 * v);
+            ctx.translate(x * w + 26 * Math.sin(phase), y * h + 32 * Math.cos(phase));
+            ctx.rotate(phase * (i % 2 ? 1 : -1));
+            const s = i < 15 ? 20 + r * 50 : 1 + r * 2;
+            ctx.fillStyle = ctx.strokeStyle = i % 2 ? '#b5fff5' : '#d9cdff';
+            ctx.lineWidth = 1.6;
+            ctx.globalAlpha = 0.11 + r * 0.1;
+            ctx.beginPath();
+            if (i >= 15 || i % 4 === 0) ctx.arc(0, 0, s, 0, 6.29);
+            else {
+              const sides = 3 + (i % 4);
+              for (let n = 0; n < sides; n++)
+                ctx.lineTo(s * Math.cos((n * 6.283) / sides), s * Math.sin((n * 6.283) / sides));
+              ctx.closePath();
+            }
+            if (i >= 15 || i % 3 === 0) ctx.fill();
+            else ctx.stroke();
+          } else {
+            const cy = ((y + time * (0.025 + v * v * 0.14)) % 1) * h;
+            const cx = x * w + Math.sin(cy * 0.055 + p) * 1.4;
+            ctx.globalAlpha = 0.13 + 0.38 * r;
+            ctx.fillStyle = '#08111c99';
+            ctx.strokeStyle = '#ddf8ff96';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 0.7 + r * 1.8, 1.4 + r * 3.3, 0.08, 0, 6.29);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(cx, cy, 1 + r, 0.3, 2.7);
+            ctx.stroke();
+            if (v > 0.5) {
+              ctx.fillStyle = '#c6e3f73a';
+              ctx.fillRect(cx - 0.5, cy - 25 * v, 1, 25 * v);
+            }
+          }
+          ctx.restore();
+        });
       }
-      ctx.putImageData(image,0,0);
     };
-    const resize = new ResizeObserver(paint);
-    resize.observe(ctx.canvas);
-    return () => resize.disconnect();
-  }, []);
-  return <><canvas ref={colors} width={3} height={2} className="latent-mesh"/>
-    <canvas ref={echo} width={3} height={2} className="latent-mesh latent-echo"/>
-    <canvas ref={texture} width={256} height={144} className="latent-dither"/>
-    {cover && <img key={cover} ref={art} hidden src={cover} alt="" decoding="async" referrerPolicy="no-referrer" onLoad={sample}/>}</>;
+    const animate = (stamp: number) => {
+      if (!previous || stamp - previous >= period - 1) {
+        if (previous) elapsed.current += Math.min(0.15, (stamp - previous) / 1000);
+        previous = stamp;
+        draw(elapsed.current);
+      }
+      frame = requestAnimationFrame(animate);
+    };
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      previous = 0;
+      if (active && !motion.matches && kind !== 'nomand') frame = requestAnimationFrame(animate);
+    };
+    play.current = (run) => {
+      active = run;
+      sync();
+    };
+    motion.addEventListener('change', sync);
+    const resize = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      const scale = Math.min(
+        1,
+        (kind === 'latent' ? 240 : 1280) / width,
+        (kind === 'latent' ? 144 : 800) / height,
+      );
+      w = canvas.width = Math.max(1, Math.round(width * scale));
+      h = canvas.height = Math.max(1, Math.round(height * scale));
+      if (noise) {
+        noise.canvas.width = Math.min(320, Math.ceil(width / 4));
+        noise.canvas.height = Math.min(180, Math.ceil(height / 4));
+        grain = noise.createImageData(noise.canvas.width, noise.canvas.height);
+      }
+      draw(elapsed.current);
+    });
+    resize.observe(canvas);
+    return () => {
+      resize.disconnect();
+      motion.removeEventListener('change', sync);
+      cancelAnimationFrame(frame);
+    };
+  }, [kind, seed, image]);
+  useEffect(() => {
+    play.current(moving);
+  }, [moving, kind, seed, image]);
+  return (
+    <>
+      <canvas ref={ref} className={kind === 'latent' ? 'latent-mesh' : 'scene-field'} />
+      {kind === 'latent' && <canvas ref={texture} className="latent-mesh latent-dither" />}
+    </>
+  );
 }
 
 function WatercolorFilter() {
-  return <svg width="0" height="0" aria-hidden="true" className="monet-filter"><defs>
-    <filter id="music-watercolor" colorInterpolationFilters="sRGB">
-      <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .2126 .7152 .0722 0 0" result="luma"/>
-      <feComponentTransfer in="luma" result="midtone"><feFuncA type="linear" slope={1/.55}/></feComponentTransfer>
-      <feComponentTransfer in="luma" result="highlight"><feFuncA type="linear" slope={1/.45} intercept={-.55/.45}/></feComponentTransfer>
-      <feFlood floodColor="var(--monet-shadow)" result="shadow"/>
-      <feFlood floodColor="var(--accent)"/><feComposite in2="midtone" operator="in" result="tint"/>
-      <feFlood floodColor="var(--monet-light)"/><feComposite in2="highlight" operator="in" result="light"/>
-      <feMerge><feMergeNode in="shadow"/><feMergeNode in="tint"/><feMergeNode in="light"/></feMerge>
-      <feComposite in2="SourceGraphic" operator="arithmetic" k2=".34" k3=".66"/>
-    </filter></defs></svg>;
+  return (
+    <svg width="0" height="0" aria-hidden="true" className="monet-filter">
+      <defs>
+        <filter id="music-watercolor" colorInterpolationFilters="sRGB">
+          <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .2126 .7152 .0722 0 0" result="luma" />
+          <feComponentTransfer in="luma" result="midtone">
+            <feFuncA type="linear" slope={1 / 0.55} />
+          </feComponentTransfer>
+          <feComponentTransfer in="luma" result="highlight">
+            <feFuncA type="linear" slope={1 / 0.45} intercept={-0.55 / 0.45} />
+          </feComponentTransfer>
+          <feFlood floodColor="var(--monet-shadow)" result="shadow" />
+          <feFlood floodColor="var(--accent)" />
+          <feComposite in2="midtone" operator="in" result="tint" />
+          <feFlood floodColor="var(--monet-light)" />
+          <feComposite in2="highlight" operator="in" result="light" />
+          <feMerge>
+            <feMergeNode in="shadow" />
+            <feMergeNode in="tint" />
+            <feMergeNode in="light" />
+          </feMerge>
+          <feComposite in2="SourceGraphic" operator="arithmetic" k2=".34" k3=".66" />
+        </filter>
+      </defs>
+    </svg>
+  );
 }
 
-export function MusicBackdrop({ mode, cover, playing, tuning = backgroundDefaults[mode] }: { mode: MusicBackground; cover: string; playing: boolean; tuning?: BackgroundTuning }) {
+export function MusicBackdrop({
+  mode,
+  cover,
+  playing,
+  scene = mode,
+  tuning = backgroundDefaults[mode],
+  seed,
+}: {
+  mode: MusicBackground;
+  cover: string;
+  playing: boolean;
+  scene?: Scene;
+  tuning?: BackgroundTuning;
+  seed: string;
+}) {
   const root = useRef<HTMLDivElement>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [visible, setVisible] = useState(false);
-  const [previewing, setPreviewing] = useState(false);
+  const [preview, setPreview] = useState(false);
   useEffect(() => {
-    setPreviewing(true);
-    const timer = setTimeout(() => setPreviewing(false), 2400);
+    setPreview(true);
+    const timer = setTimeout(() => setPreview(false), 2400);
     return () => clearTimeout(timer);
-  }, [mode]);
+  }, [scene]);
   useEffect(() => {
     let intersecting = false;
     const update = () => setVisible(intersecting && !document.hidden);
-    const observer = new IntersectionObserver(([entry]) => { intersecting = entry.isIntersecting; update(); });
-    if (root.current) observer.observe(root.current);
+    const observer = new IntersectionObserver(([entry]) => {
+      intersecting = entry.isIntersecting;
+      update();
+    });
+    observer.observe(root.current!);
     document.addEventListener('visibilitychange', update);
-    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', update); };
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', update);
+    };
   }, []);
-  return <div ref={root} className="music-backdrop" data-background={mode} data-moving={(playing || previewing) && visible} style={{'--background-alpha':tuning.opacity,'--background-blur':tuning.blur+'px'} as CSSProperties} aria-hidden="true">
-    {mode === 'latent' && <LatentMesh key={cover} cover={cover}/>}
-    {mode === 'monet' && <WatercolorFilter/>}
-    {cover && mode !== 'latent' && <img src={cover} alt="" decoding="async" referrerPolicy="no-referrer"/>}
-    <div className="backdrop-field"/><div className="backdrop-texture"/><div className="backdrop-wash"/>
-  </div>;
+  const moving = visible && (playing || preview) && scene !== 'still';
+  const source = image?.getAttribute('src') === cover ? image : null;
+  const artwork = cover && (
+    <img
+      key={cover}
+      alt=""
+      src={cover}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onLoad={(e) => setImage(e.currentTarget)}
+      onError={(e) => {
+        e.currentTarget.hidden = true;
+        setImage(null);
+      }}
+    />
+  );
+  return (
+    <div
+      ref={root}
+      className="music-backdrop"
+      data-background={mode}
+      data-scene={scene}
+      data-moving={moving}
+      style={
+        { '--background-alpha': tuning.opacity, '--background-blur': tuning.blur + 'px' } as CSSProperties
+      }
+      aria-hidden="true"
+    >
+      {scene === 'monet' && <WatercolorFilter />}
+      {scene === 'nomand' && (
+        <svg width="0" height="0">
+          <defs>
+            <filter id="music-inkscreen" colorInterpolationFilters="sRGB">
+              <feColorMatrix type="saturate" values="0" />
+              <feComponentTransfer>
+                <feFuncR type="discrete" tableValues="0.025 .16 .45 .88" />
+                <feFuncG type="discrete" tableValues="0.07 .31 .62 .94" />
+                <feFuncB type="discrete" tableValues="0.15 .44 .68 .88" />
+              </feComponentTransfer>
+            </filter>
+          </defs>
+        </svg>
+      )}
+      <div className="backdrop-field">
+        {scene === 'nebbia' && <div className="street-lights" />}
+        <div className="backdrop-texture">
+          {artwork}
+          {scene !== 'monet' && scene !== 'still' && (
+            <Field
+              key={scene}
+              kind={scene}
+              seed={seed}
+              image={scene === 'latent' ? source : null}
+              moving={moving}
+            />
+          )}
+        </div>
+      </div>
+      <div className="backdrop-wash" />
+    </div>
+  );
 }

@@ -174,3 +174,30 @@ test('窄屏导航保留一言，三个角色分别记住换过的语录', async
     await expect(line).toHaveText(text);
   }
 });
+
+test('长一言与出处在导航内换行，超长内容可展开且不撑宽页面',async({page})=>{
+  const line='把同班的可爱女同学娶回家就是我最大的梦想。';
+  let quote=line;
+  await page.route('https://v1.hitokoto.cn/**',route=>route.fulfill({json:{hitokoto:quote,from:'月色真美',uuid:'quote-test'}}));
+  await page.goto('/music');
+  const area=page.getByRole('complementary',{name:'一言'});
+  const text=area.locator('.header-quote-copy > span');
+  await expect(text).toHaveText(line);
+  for (const width of [2546,1440,1280,1101,1024,768,390,320]){
+    await page.setViewportSize({width,height:844});
+    await expect.poll(()=>text.evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      const header=node.closest('header')!.getBoundingClientRect();
+      return node.scrollWidth<=node.clientWidth+1 && node.scrollHeight<=node.clientHeight+1 &&
+        rect.top>=header.top && rect.bottom<=header.bottom && document.documentElement.scrollWidth<=innerWidth;
+    })).toBe(true);
+  }
+  quote=line.repeat(3);
+  await page.evaluate(()=>sessionStorage.clear());
+  await page.reload();
+  await area.getByRole('button',{name:'展开完整一言'}).click();
+  await expect(area.locator(':popover-open p')).toBeInViewport();
+  await expect(area.locator(':popover-open a')).toHaveAttribute('href',/^https:\/\/hitokoto.cn/);
+  await page.keyboard.press('Escape');
+  await expect(area.locator(':popover-open')).toHaveCount(0);
+});

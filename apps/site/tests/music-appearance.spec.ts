@@ -19,9 +19,25 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
     await expect(panel).toContainText('月光漫过窗台与书页');
     await expect(panel).toContainText('Moonlight across the page');
     expect(await panel.locator('.lyric-scene').count()).toBe(1);
+    // A mounted scene can still have the wrong backdrop or paint a transparent active line.
+    const surface=player.locator('.music-backdrop');
+    await expect(surface).toHaveAttribute('data-scene',id==='still'||id==='nebbia'?id:'latent');
+    if(id==='still'){
+      const text=panel.locator('[aria-current] .scene-words');
+      await expect(text).toHaveText('月光漫过窗台与书页风从遥远的花园里轻轻经过');
+      expect(await text.evaluate(node=>getComputedStyle(node).color)).not.toBe('rgba(0, 0, 0, 0)');
+      await expect(surface.locator('canvas')).toHaveCount(0);
+    }
     // Short fixtures missed the word-cloud/tilted layouts clipping long lines and their translation.
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:844});
+      if(id==='monet'){
+        const portrait=player.locator('.music-disc');
+        if(width>=768){
+          const art=(await portrait.boundingBox())!,rail=(await panel.boundingBox())!;
+          expect(art.x).toBeGreaterThanOrEqual(rail.x+rail.width);
+        } else await expect(portrait).toBeHidden();
+      }
       await expect.poll(()=>panel.locator('.lyric-scene').evaluate(el=>{
         const current=el.querySelector('.scene-current')||el.querySelector('[aria-current]');
         const box=el.getBoundingClientRect(),r=current!.getBoundingClientRect();

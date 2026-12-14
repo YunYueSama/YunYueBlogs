@@ -52,6 +52,46 @@ test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位',
   await expect(audio).toHaveCount(1);
 });
 
+// A complete 206 fixture hides the gap after the first HTTP/3 packet. In two
+// public reads the clock ran dry at 0.3 s while the rest of the range was in flight.
+test('首包只有 16 KiB 时等候安全余量，不等整段下载完成', async ({ page }) => {
+  await page.route('**/api/music/*', route => route.fulfill({ json: {
+    url: '/public/music/stream?ticket=test&signature=test', quality: '320 kbps', durationMs: 72000,
+  } }));
+  await page.addInitScript(() => {
+    const request = window.fetch;
+    window.fetch = (url, options) => {
+      if (!String(url).startsWith('/public/music/stream?')) return request(url, options);
+      const bytes = new Uint8Array(524288);
+      for (let i = 0; i + 4 <= bytes.length; i += 960) bytes.set([255, 251, 228, 0], i);
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, 16384));
+          window.setTimeout(() => controller.enqueue(bytes.slice(16384, 65536)), 850);
+          // Hold the rest until the clock has advanced through the initial buffer.
+          window.addEventListener('finish-range', () => {
+            controller.enqueue(bytes.slice(65536));
+            controller.close();
+          }, { once: true });
+        },
+      });
+      return Promise.resolve(new Response(body, {
+        status: 206, headers: { 'content-range': 'bytes 0-524287/2880000', 'content-type': 'audio/mpeg' },
+      }));
+    };
+  });
+  await page.goto('/');
+  const audio = page.locator('audio');
+  await audio.evaluate(el => el.addEventListener('waiting', () => {
+    if ((el as HTMLAudioElement).currentTime > 0) el.setAttribute('data-stalled', 'true');
+  }));
+  await page.locator('.home-radio .radio-play').click();
+  await expect.poll(() => audio.evaluate(el => (el as HTMLAudioElement).currentTime), { intervals: [80] })
+    .toBeGreaterThan(0.6);
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-range')));
+  await expect(audio).not.toHaveAttribute('data-stalled', 'true');
+});
+
 test('分段播放被限流时停止，不重复请求整首', async ({ page }) => {
   let reads = 0;
   await page.route('**/api/music/*', route => route.fulfill({ json: {

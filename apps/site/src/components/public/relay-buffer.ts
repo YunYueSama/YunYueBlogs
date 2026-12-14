@@ -79,7 +79,10 @@ export function bufferRelay(
         if (done) break;
         data.set(value, used);
         used += value.length;
-        const batch = bufferedEnd() - audio.currentTime < 2 ? 16384 : 65536;
+        // 16 KiB buys only 0.4 s at 320 kbps. Start with ~1.6 s in hand,
+        // then feed small chunks promptly if a later transfer falls behind.
+        const starting = next === 0 && sent === 0;
+        const batch = !starting && bufferedEnd() - audio.currentTime < 2 ? 16384 : 65536;
         if (used - sent >= batch) {
           await append(data.subarray(sent, used));
           sent = used;

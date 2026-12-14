@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect, type CSSProperties } from 'react';
+import { FoliaSurface } from './FoliaSurface';
 import { backgroundDefaults, type MusicBackground, type BackgroundTuning } from './music-appearance';
 
 type Scene = MusicBackground | 'nebbia' | 'still';
@@ -267,25 +268,36 @@ function WatercolorFilter() {
 }
 
 export function MusicBackdrop({
-  artworkRef,
+  source,
   mode,
-  cover,
   playing,
   scene = mode,
   tuning = backgroundDefaults[mode],
   seed,
 }: {
-  artworkRef: RefObject<HTMLImageElement | null>;
+  source: HTMLImageElement | null;
   mode: MusicBackground;
-  cover: string;
   playing: boolean;
   scene?: Scene;
   tuning?: BackgroundTuning;
   seed: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const fallback = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(false);
+  const [rendered, setRendered] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    const preferences = matchMedia(
+      '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)',
+    );
+    const sync = () => setEnabled(!preferences.matches && !(navigator as Navigator & {
+      connection?: { saveData?: boolean };
+    }).connection?.saveData);
+    sync();
+    preferences.addEventListener('change', sync);
+    return () => preferences.removeEventListener('change', sync);
+  }, []);
   const [preview, setPreview] = useState(false);
   useEffect(() => {
     setPreview(true);
@@ -306,29 +318,27 @@ export function MusicBackdrop({
       document.removeEventListener('visibilitychange', update);
     };
   }, []);
-  const moving = visible && (playing || preview) && scene !== 'still';
-  const source = image?.getAttribute('src') === cover ? image : null;
-  const artwork = cover && (
-    <img
-      ref={artworkRef}
-      key={cover}
-      alt=""
-      src={cover}
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onLoad={(e) => setImage(e.currentTarget)}
-      onError={(e) => {
-        e.currentTarget.hidden = true;
-        setImage(null);
-      }}
-    />
-  );
+  const moving = enabled && visible && (playing || preview) && scene !== 'still';
+  const needsCover = scene === 'latent' || scene === 'monet' || scene === 'nomand';
+  const readable = source && (source.crossOrigin === 'anonymous' || source.getAttribute('src')?.startsWith('/'));
+  // Display-only images can still be drawn into a canvas as long as no pixels are read back.
+  const poster = !rendered && (scene === 'monet' || scene === 'nomand') && source;
+  useLayoutEffect(() => {
+    const canvas = fallback.current;
+    if (!poster || !canvas) return;
+    const ratio = Math.min(1, 480 / Math.max(poster.naturalWidth, poster.naturalHeight));
+    canvas.width = Math.max(1, Math.round(poster.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(poster.naturalHeight * ratio));
+    canvas.getContext('2d')?.drawImage(poster, 0, 0, canvas.width, canvas.height);
+  }, [poster]);
+
   return (
     <div
       ref={root}
       className="music-backdrop"
       data-background={mode}
       data-scene={scene}
+      data-renderer={rendered ? 'folia' : 'fallback'}
       data-moving={moving}
       style={
         { '--background-alpha': tuning.opacity, '--background-blur': tuning.blur + 'px' } as CSSProperties
@@ -358,8 +368,8 @@ export function MusicBackdrop({
           </>
         )}
         <div className="backdrop-texture">
-          {artwork}
-          {scene !== 'monet' && scene !== 'still' && (
+          {poster && <canvas ref={fallback} className="fallback-poster" />}
+          {!rendered && scene !== 'monet' && scene !== 'still' && (
             <Field
               key={scene}
               kind={scene}
@@ -369,6 +379,16 @@ export function MusicBackdrop({
             />
           )}
         </div>
+        {enabled && scene !== 'still' && (!needsCover || readable) && (
+          <FoliaSurface
+            key={scene + ':' + seed}
+            mode={scene}
+            seed={seed}
+            image={needsCover ? source : null}
+            running={moving}
+            onReady={setRendered}
+          />
+        )}
       </div>
       <div className="backdrop-wash" />
     </div>

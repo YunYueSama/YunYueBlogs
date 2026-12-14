@@ -8,19 +8,49 @@ import { lineAt, parseLyrics } from './lyrics';
 import type { PublicTrack } from './music-types';
 import { coverImage } from './track-art';
 
-export function Cover({ track, small = false, thumbnail = false, lazy = false, size = 480 }: { track?: PublicTrack; small?: boolean; thumbnail?: boolean; lazy?: boolean; size?: 96 | 256 | 480 }) {
+export function Cover({ track, small = false, thumbnail = false, lazy = false, size = 480, onArtwork }: {
+  track?: PublicTrack;
+  small?: boolean;
+  thumbnail?: boolean;
+  lazy?: boolean;
+  size?: 96 | 256 | 480;
+  onArtwork?: (image: HTMLImageElement | null) => void;
+}) {
+  const [blocked, setBlocked] = useState('');
   const [failed, setFailed] = useState('');
   const picture = useRef<HTMLImageElement>(null);
   // Home and floating controls keep their network-free record. The open playlist uses real thumbnails.
   const src = small && !thumbnail ? '' : coverImage(track, thumbnail ? 96 : size);
-  // A blocked or cached failed image can finish before React attaches onError during hydration.
-  useEffect(() => { if (src && picture.current?.complete && !picture.current.naturalWidth) setFailed(src); }, [src]);
+  // Only the music stage needs pixel access. A CDN can still serve display-only
+  // images when it declines CORS, so retry those once without anonymous mode.
+  const anonymous = onArtwork && blocked !== src && /^https:\/\/(?:imge\.kugou\.com|p[1-4]\.music\.126\.net)\//i.test(src);
+  useEffect(() => {
+    const img = picture.current;
+    if (!img || !src) return;
+    const loaded = () => onArtwork?.(img);
+    const error = () => anonymous ? setBlocked(src) : setFailed(src);
+    // Cached and blocked images may finish before hydration.
+    if (img.complete) {
+      if (img.naturalWidth) loaded();
+      else error();
+    } else {
+      img.addEventListener('load', loaded);
+      img.addEventListener('error', error);
+    }
+    return () => {
+      img.removeEventListener('load', loaded);
+      img.removeEventListener('error', error);
+      onArtwork?.(null);
+    };
+  }, [src, anonymous, onArtwork]);
   const tone = [...(track?.title || '')].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
   return (
     <span className={'radio-cover' + (small ? ' small' : '')} data-tone={tone}>
       {src && failed !== src ? (
         <img
           ref={picture}
+          key={src + anonymous}
+          crossOrigin={anonymous ? 'anonymous' : undefined}
           src={src}
           alt={thumbnail ? '' : (track?.title || '') + ' 封面'}
           width={thumbnail ? 96 : 480}
@@ -28,7 +58,6 @@ export function Cover({ track, small = false, thumbnail = false, lazy = false, s
           loading={thumbnail || lazy ? 'lazy' : 'eager'}
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setFailed(src)}
         />
       ) : (
         <span className="radio-record-art" aria-hidden="true">

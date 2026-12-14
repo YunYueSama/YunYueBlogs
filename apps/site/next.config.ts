@@ -27,6 +27,7 @@ const config: NextConfig = {
   async headers() {
     const immutable = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
     return [
+      { source: '/folia/v1/:file', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=604800' }] },
       { source: '/nebbia/:file(nebbia-strokes\\.[a-f0-9]{8}\\.bin\\.gz)', headers: immutable },
       { source: '/shelf/:file([a-f0-9]{16}\\.webp)', headers: immutable },
       { source: '/shelf/:file([a-f0-9]{16}\\.avif)', headers: immutable },

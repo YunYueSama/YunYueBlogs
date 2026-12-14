@@ -24,6 +24,7 @@ const runtime = gitFiles(appRoot, [
   '--cached', '--others', '--exclude-standard', '--',
   ':(glob)src/**/*.ts', ':(glob)src/**/*.tsx', ':(glob)src/**/*.css',
   'src/components/public/robin-chat-small.webp', 'src/lib/shelf-covers.json', 'public/shelf/*.avif', 'public/shelf/*.webp',
+  'public/folia/*.txt', 'public/folia/index.html', 'public/folia/v1/*.js', 'public/folia/v1/*.wgsl',
   'public/nebbia/nebbia-strokes.*.bin.gz', 'public/nebbia/ARPHICPL.TXT',
   'public/nebbia/COPYING.txt', 'public/nebbia/NOTICE.txt',
   'public/type/*.woff2', 'public/type/OFL.txt', 'public/type/OFL-Noto-Serif-SC.txt',

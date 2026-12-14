@@ -117,7 +117,7 @@
   opacity: calc(var(--word-enter, 1) * var(--word-light, 1));
   transform: translateY(calc((1 - var(--word-enter, 1) - var(--pulse, 0)) * 0.13em))
     rotate(calc(var(--word-angle) * (1 - var(--pulse, 0))))
-    scale(calc(0.65 + 0.35 * var(--word-enter, 1) + 0.21 * var(--pulse, 0)));
+    scale(calc(0.65 + 0.35 * var(--word-enter, 1) + min(.26, var(--word-growth, .21)) * var(--pulse, 0)));
   text-shadow: 0 0 calc(0.42em * var(--pulse, 0)) rgb(179 255 244 / calc(0.58 * var(--pulse, 0)));
 }
 [data-style='classic'][data-moving='true'] .scene-words {
@@ -181,7 +181,7 @@
 }
 [data-style='partita'] .scene-word {
   transform: translateY(calc((1 - var(--word-enter, 1)) * 0.14em))
-    scale(calc(0.94 + 0.06 * var(--word-enter, 1) + 0.24 * var(--pulse, 0)));
+    scale(calc(0.94 + 0.06 * var(--word-enter, 1) + min(.32, var(--word-growth, .24)) * var(--pulse, 0)));
   text-shadow: 0 0 0.24em rgb(243 251 255 / calc(0.38 * var(--pulse, 0)));
 }
 [data-style='partita'] .scene-word-row::before,
@@ -210,6 +210,9 @@
 [data-style='partita'] .scene-word-row:nth-child(even)::after {
   left: auto;
   right: -0.16em;
+}
+.lyric-scene[data-moving='true']:is([data-style='partita'], [data-style='tilt']) .scene-translation {
+  transition: translate .28s cubic-bezier(.22, 1, .36, 1);
 }
 [data-style='tilt'] .scene-word-row {
   opacity: var(--step-opacity, 1);
@@ -293,6 +296,8 @@
 }
 [data-style='still'] .scene-words {
   font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: .02em;
   font-size: clamp(27px, 5.1cqw, 40px);
 }
 [data-style='still'] .scene-neighbor[aria-current] small {
@@ -303,47 +308,52 @@
   text-align: left;
   transform-origin: left center;
   padding-inline: 0;
+  font-size: clamp(21px, 2.75vw, 36.5px);
+  line-height: 1.38;
+  font-weight: 600;
+  translate: 0 calc(-50% + var(--line-shift, 0px));
+  transform: scale(var(--tone-scale, 1));
+  opacity: var(--tone-alpha, .54);
+  filter: blur(var(--tone-blur, 0px));
   transition:
-    transform var(--line-duration) cubic-bezier(0.24, 0.84, 0.32, 1),
-    opacity var(--line-duration) cubic-bezier(0.32, 0.72, 0, 1),
-    filter var(--line-duration) cubic-bezier(0.32, 0.72, 0, 1);
+    translate calc(var(--line-duration) * 2) var(--rail-scroll, cubic-bezier(.24,.84,.32,1)),
+    transform calc(var(--line-duration) * 2) var(--rail-scale, cubic-bezier(.24,.84,.32,1)),
+    opacity var(--line-duration) cubic-bezier(.32,.72,0,1),
+    filter var(--line-duration) cubic-bezier(.32,.72,0,1);
 }
-[data-style='monet'] .scene-neighbor[data-upcoming] {
-  opacity: 0.72;
-}
-[data-style='monet'] .scene-neighbor[data-distance='2'] {
-  opacity: 0.4;
-  font-size: clamp(16px, 3cqw, 24px);
-  filter: blur(0.9px);
-}
-[data-style='monet'] .scene-neighbor[data-distance='2'][data-upcoming] {
-  opacity: 0.54;
+[data-style='monet'] .scene-neighbor[aria-current] {
+  transform: scale(var(--scene-scale, 1));
+  opacity: 1;
+  filter: none;
 }
 [data-style='monet'] .scene-neighbor small {
   margin: 7px 0 0;
+  font-size: clamp(15px, 1.28vw, 18.25px);
+  line-height: 1.45;
   text-wrap: pretty;
   max-width: 46ch;
 }
 [data-style='monet'] .scene-neighbor .scene-words {
-  font-size: clamp(26px, 6.1cqw, 44px);
+  --waiting-ink: #f1f7ff84;
+  font-size: inherit;
   text-align: left;
-  line-height: 1.38;
+  line-height: inherit;
   text-wrap: pretty;
 }
 [data-style='monet'] .scene-word {
-  text-shadow: 0 0 0.32em rgb(212 249 255 / calc(0.55 * var(--pulse, 0)));
+  text-shadow: 0 0 .32em rgb(212 249 255 / calc(.55 * var(--pulse, 0)));
   transform: none;
   opacity: 1;
 }
 [data-style='monet'] .scene-words:not(.line-timed) .lyric-karaoke-character {
   background-image: linear-gradient(
     90deg,
-    var(--accent-ink) 0 var(--character-progress),
-    #e0eaf8b3 var(--character-progress) 100%
+    var(--accent-ink) max(0%, calc(var(--character-progress) - .09em)),
+    var(--waiting-ink) min(100%, calc(var(--character-progress) + .09em))
   );
 }
 [data-style='monet'] .scene-neighbor:not([aria-current]) small {
-  font-size: clamp(13px, 2.1cqw, 16px);
+  font-size: clamp(16px, 1.54vw, 20px);
 }
 @container (max-height:350px) {
   .scene-neighbor[data-distance='2'] {
@@ -728,6 +738,12 @@
   }
   .scene-neighbor {
     font-size: 18px;
+  }
+  [data-style='monet'] .scene-neighbor:not([aria-current]) {
+    transform: scale(max(.83, var(--tone-scale, 1)));
+  }
+  [data-style='monet'] .scene-neighbor:not([aria-current]) small {
+    font-size: 16px;
   }
 }
 .lyric-scene[data-motion='false'] :is(.scene-word, .scene-word-row, .scene-fit, .scene-neighbor) {

@@ -8,7 +8,6 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type RefObject,
 } from 'react';
 import {
   AudioLines,
@@ -89,7 +88,7 @@ function TrackControls({
   tuning,
   setTuning,
 }: {
-  artwork: RefObject<HTMLImageElement | null>;
+  artwork: HTMLImageElement | null;
   switchTab: () => void;
   ownBackground: boolean;
   fullscreen: boolean;
@@ -111,14 +110,10 @@ function TrackControls({
   // Reopening the picker used to re-request an unavailable or uncached cover.
   // Reuse the background image even for CDNs that disallow pixel readback.
   useLayoutEffect(() => {
-    const img = artwork.current;
     const surface = swatch.current;
-    if (!surface || !img || settingsTab !== 'background') return;
-    const draw = () => surface.getContext('2d')?.drawImage(img, 0, 0, surface.width, surface.height);
-    if (img.naturalWidth) draw();
-    else img.addEventListener('load', draw);
-    return () => img.removeEventListener('load', draw);
-  }, [artwork, cover, settingsTab]);
+    if (!surface || !artwork || settingsTab !== 'background') return;
+    surface.getContext('2d')?.drawImage(artwork, 0, 0, surface.width, surface.height);
+  }, [artwork, settingsTab]);
   const [preview, setPreview] = useState<number | null>(null);
   const dragging = useRef(false);
   const dragValue = useRef(0);
@@ -366,6 +361,9 @@ function TrackControls({
             </button>
           </div>
         )}
+        <a className="music-credits" href="/folia/index.html" target="_blank" rel="noopener noreferrer">
+          Folia · 动效源码与许可
+        </a>
       </div>
       {phase === 'error' && (
         <div className="music-error radio-state" role="status">
@@ -554,7 +552,7 @@ export function MusicWorkspace() {
   const { track, phase, tracks, order, moveTrack, saveOrder, play, prepareTrack } = usePlayer();
   const [tab, setTab] = useState<'lyrics' | 'playlist'>('lyrics');
   const stage = useRef<HTMLElement>(null);
-  const artwork = useRef<HTMLImageElement>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
   const disc = useRef<HTMLDivElement>(null);
   const previousRect = useRef<DOMRect | undefined>(undefined);
   const changeTab = (next: typeof tab) => {
@@ -678,6 +676,7 @@ export function MusicWorkspace() {
     } catch {}
   };
   const cover = coverImage(track);
+  const artwork = image?.getAttribute('src') === cover ? image : null;
   const scene =
     tab === 'lyrics' && (appearance === 'still' || appearance === 'nebbia') ? appearance : background;
   const status =
@@ -705,10 +704,9 @@ export function MusicWorkspace() {
         onFocusCapture={wake}
       >
         <MusicBackdrop
-          artworkRef={artwork}
+          source={artwork}
           mode={background}
           tuning={tuningByMode[background]}
-          cover={cover}
           seed={track?.id || 'music'}
           scene={scene}
           playing={phase === 'playing'}
@@ -749,7 +747,7 @@ export function MusicWorkspace() {
               />
             )}
             <div ref={disc} className="music-disc" data-playing={phase === 'playing'}>
-              {cover ? <Cover track={track} /> : <Disc3 aria-hidden="true" />}
+              {cover ? <Cover track={track} onArtwork={setImage} /> : <Disc3 aria-hidden="true" />}
             </div>
             <div className="music-page-track-heading">
               <span role="status">

@@ -1,6 +1,13 @@
 # Folia 源码参考与网页适配
 
-参考 [Techuouo520/Folia-rust](https://github.com/Techuouo520/Folia-rust) 的 [v0.1.4](https://github.com/Techuouo520/Folia-rust/releases/tag/v0.1.4) 固定版本 `73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a`（AGPL-3.0）。Folia 是 Rust / iced / wgpu 原生应用。本站使用 Next.js / React 独立实现网页交互，没有移植其渲染引擎、字体或着色器；原生应用的缓存命中速度不能作为网页首次网络起播的实测值。
+播放器使用 [Folia-rust v0.1.4](https://github.com/Techuouo520/Folia-rust/tree/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer) 与 [folia-major](https://github.com/chthollyphile/folia-major/tree/72aba91dc2cb727eead2769a7adc7b8bb4021517/src/components/visualizer) 的部分源码。固定版本分别为 `73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a` 和 `72aba91dc2cb727eead2769a7adc7b8bb4021517`。本站沿用 Next.js / React 的播放器、音频与歌词解析，两个独立的浏览器 Worker 负责视觉效果。没有引入 iced、Electron、Pixi、原生音频引擎或上游字体。
+
+## 源码与发布
+
+[公开源码索引](public/folia/index.html) 链接两个 Worker 使用的全部 JavaScript、WGSL 和许可文本。运行文件就是可编辑源文件，无需额外打包。播放设置中的「Folia · 动效源码与许可」可打开同版索引。动效程序按 GNU AGPL-3.0-only 提供，Paper Shaders 相关说明和 Apache-2.0 许可随附。保留上游署名和修改记录，仓库其他材料的许可未变。公开发布前应按实际组合和分发方式核对 AGPL 的适用范围。
+
+发布时需同时包含 `public/folia`、索引和播放器适配代码。`release:stage` 已纳入这些文件。模块和着色器按版本目录缓存，浏览器一天，边缘七天。升级需同步更新 Worker 入口、索引、缓存规则与发布清单，保留上一版直到旧页面过期。回滚时恢复对应构建及资源目录，无需数据库迁移。
+
 
 ## 歌单和封面
 
@@ -10,11 +17,13 @@
 
 ## 歌词
 
-参考 [registry.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/registry.rs) 和 [now_playing.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-ui/src/now_playing.rs)，保留九种网页构图：流光、云阶、静止、倾诉、回环、心象、雾笺、绘光、莫奈。
+参考 [registry.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/registry.rs) 和 [now_playing.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-ui/src/now_playing.rs)，保留九种网页构图，分别为流光、云阶、静止、倾诉、回环、心象、雾笺、绘光、莫奈。
 
 对照 [folia-visualizer/src/styles](https://github.com/Techuouo520/Folia-rust/tree/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/styles) 逐项调整。流光按词入场、回落，云阶的左右引导线按每行首词展开。倾诉突出倾斜的重音行，回环沿 45 度斜椭圆移动，心象按词组权重排布并避让。静止保留前后各一句。绘光用暖色光框，中日文短句优先从右到左竖排，长句和拉丁文本横排。莫奈左上角只显示歌名与专辑，保留当前词扫光、上下句层次和右侧海报。
 
-雾笺使用 Canvas 2D 绘制雾面，按笔顺和路径长度逐段擦开。逐词歌词直接使用时间标记，普通 LRC 的手写过程按本句时长分配，不能当作实际演唱时间。没有笔顺的字符使用本机字形。拖动时按对应媒体位置重画，减少动态、浏览器不支持解压或字库加载失败时保留可读的文本。
+[score.js](public/folia/v1/score.js) 按行接收以秒计的时间标记，不接收歌词正文、音频或取址信息。[motion.js](public/folia/v1/motion.js) 使用上游 monetLyricMotion、glowWordVariants、cadenzaEnvelopes、claddaghTimeline 和 lumiereTransitions 的逻辑。主线程用当前媒体时间查询预计算的装饰曲线，逐字填色独立读取原始时间。静止保留三句排版，不启动绘图或时序 Worker。莫奈按上游默认方形封面、阴影、歌词轨道和弹簧参数排版，手机隐藏海报。云阶按可用歌词高度分行。
+
+雾笺用上游 NebbiaGlassMotion 和 NebbiaDropSpring 驱动玻璃上的水珠，用 Canvas 2D 绘制雾面，按笔顺和路径长度逐段擦开。逐词歌词直接使用时间标记，普通 LRC 的手写过程按本句时长分配，不能当作实际演唱时间。没有笔顺的字符使用本机字形。拖动时按对应媒体位置重画，减少动态、浏览器不支持解压或字库加载失败时保留可读的文本。
 
 [AnimCJK 笔顺数据](https://github.com/Techuouo520/Folia-rust/tree/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/assets/nebbia) 取自 Folia 0.1.4 随附的独立数据文件，保持原始字节。文件放在 [public/nebbia](public/nebbia)，随附 [Arphic Public License](public/nebbia/ARPHICPL.TXT)、[权利说明](public/nebbia/COPYING.txt) 和 [来源说明](public/nebbia/NOTICE.txt)。只有启用雾笺且当前句包含汉字或假名时才请求这份约 1.31 MiB 的压缩数据，按内容哈希长期缓存。更新数据时同步修改文件名中的 SHA-256 前八位和加载路径，回退时恢复同版文件及代码。
 
@@ -26,7 +35,9 @@
 
 五种背景为通用、莫奈、漫游、隐现、空。参考 [background.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/background.rs)、[monet_background.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/monet_background.rs) 与 [latent.wgsl](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/shaders/backgrounds/latent.wgsl) 的封面色彩、明度映射、柔焦和漂移关系。
 
-通用按曲目固定 15 个形状和 20 个粒子。空在深色底绘制 150 颗漂移星。莫奈按亮度映射三段颜色，采用 240 秒漂移。漫游采用默认网点分色，未提供原生五种滤镜的完整调参。隐现使用同一张封面的六块低分辨率采样合成流动色网与独立变化的有序抖动。网页不读取跨域封面像素，不新增代理。静止和雾笺不加载共享绘制场景，选择的背景在切回其他样式或歌单时生效。浓度限制为 0.10–0.60，模糊为 4–64px，每类型记忆并可恢复默认。切换时短时预览，播放时运行；离屏、隐藏页和减少动态设置会停止背景动画。色网绘制上限 16 帧每秒，星点、雨滴和几何上限 24 帧每秒，逐词时间线独立。网页使用手写擦雾和二维光效，未移植原生 GPU 体积光、实时音频频谱或完整的水滴物理模拟。
+[backdrop.js](public/folia/v1/backdrop.js) 按当前场景加载绘图模块。隐现、莫奈直接运行上游 WGSL。漫游使用 halftone-dots.wgsl，为符合浏览器对导数一致性的要求，把跳过采样改为采样后遮罩。通用用固定种子绘制 15 个形状和 20 个粒子。空使用 SoraBackground 的 WebGL 顶点、片元着色器绘制 150 颗星。莫奈的封面预处理和 240 秒漂移按 Rust 版适配。漫游仅使用默认网点效果。未移植完整原生体积光、实时频谱或全部场景滤镜。
+
+绘图只使用同源图片及支持匿名跨域的已知封面 CDN。封面与背景使用相同的请求模式。匿名请求失败时回到普通图片显示，保留二维背景，不增加图片中转。浏览器不支持 Worker、OffscreenCanvas 或所需 GPU 功能时使用 CSS 和 Canvas 2D。省流量或减少动态时不启动背景 Worker。浓度为 0.10–0.60，柔焦为 4–64，按类型记忆。画布上限约 92 万像素。莫奈和隐现最多每秒 16 帧，其余活动画面最多每秒 24 帧。漫游只在初次绘制或尺寸改变时计算网点。短时预览结束后，暂停、离屏或隐藏页停止连续绘制。
 
 玻璃外壳与歌词对比分开控制，阅读和编辑区提高遮罩。触屏限制叠加模糊，优先使用透明度和 transform 过渡；不采用覆盖整站的实时折射画布。
 

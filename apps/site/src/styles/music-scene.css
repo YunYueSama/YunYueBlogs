@@ -50,6 +50,19 @@
   backdrop-filter: blur(22px) saturate(1.12);
   font-family: var(--font-music);
 }
+.music-credits {
+  display: block;
+  width: fit-content;
+  margin: 14px auto 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--music-muted);
+  text-underline-offset: 4px;
+}
+.music-credits:hover {
+  color: var(--music-ink);
+  text-decoration: underline;
+}
 .music-settings::backdrop {
   background: transparent;
 }
@@ -175,15 +188,45 @@
   position: absolute;
   inset: 0;
 }
-.music-backdrop :is(canvas, img) {
+.music-backdrop canvas {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.music-backdrop img[hidden],
-.music-backdrop:not([data-scene='nomand'], [data-scene='monet']) img {
-  display: none;
+.folia-surface {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+[data-renderer='folia'] .folia-surface {
+  opacity: 1;
+  transition: opacity .28s ease-out;
+}
+[data-renderer='folia'] .backdrop-texture {
+  visibility: hidden;
+  animation: none;
+}
+[data-renderer='folia'][data-scene='latent'] .folia-surface {
+  filter: blur(calc((var(--background-blur) - 4px) * .09)) saturate(1.18);
+}
+[data-renderer='folia'][data-scene='monet'] .backdrop-field {
+  animation: none;
+  filter: blur(var(--background-blur));
+}
+[data-renderer='folia'][data-scene='monet'] .backdrop-wash {
+  background: linear-gradient(0deg, #060e22a6, transparent 36%, transparent 80%, #060e223b);
+}
+[data-renderer='folia'][data-scene='nomand'] .folia-surface {
+  inset: -4%;
+  filter: blur(calc((var(--background-blur) - 4px) * .14));
+  animation: print-drift 44s ease-in-out infinite alternate;
+}
+[data-renderer='folia'][data-scene='nebbia'] .folia-surface {
+  mask-image: radial-gradient(ellipse 53% 45% at 50% 49%, #0002 48%, #000 92%);
+}
+[data-renderer='folia']:is([data-scene='common'], [data-scene='sora']) .folia-surface {
+  filter: blur(calc((var(--background-blur) - 4px) * .055));
 }
 .backdrop-wash {
   background: linear-gradient(#08142466, transparent 28%, transparent 68%, #07122599);
@@ -231,7 +274,7 @@
   animation: poster-drift 240s linear infinite;
   opacity: min(1, calc(var(--background-alpha) * 1.6));
 }
-[data-scene='monet'] img {
+[data-scene='monet'] .fallback-poster {
   filter: url(#music-watercolor) blur(var(--background-blur)) saturate(1.05);
 }
 [data-scene='monet'] .backdrop-wash {
@@ -288,7 +331,7 @@
   opacity: 0.29;
   image-rendering: pixelated;
 }
-[data-scene='nomand'] img {
+[data-scene='nomand'] .fallback-poster {
   filter: blur(calc(var(--background-blur) * 0.55));
 }
 [data-scene='nomand'] .backdrop-wash {
@@ -369,7 +412,7 @@
     radial-gradient(ellipse at center, transparent 48%, #09091370 95%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='mist'%3E%3CfeTurbulence baseFrequency='.79' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23mist)' opacity='.16' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
 }
-.music-backdrop[data-moving='false'] :is(.backdrop-field, .backdrop-texture, .latent-mesh) {
+.music-backdrop[data-moving='false'] :is(.backdrop-field, .backdrop-texture, .latent-mesh, .folia-surface) {
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -635,7 +678,7 @@
   max-width: 100%;
 }
 .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-track-heading h2 {
-  font-size: clamp(18px, 2.45vw, 34px);
+  font-size: clamp(18px, 2.1vw, 29px);
   font-weight: 600;
   line-height: 1.24;
   letter-spacing: 0;
@@ -644,7 +687,7 @@
 .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-track-heading p {
   max-width: 100%;
   margin-top: 4px;
-  font-size: clamp(12px, 1.03vw, 15px);
+  font-size: clamp(12px, 1.03vw, 14px);
 }
 @media (min-height: 541px) {
   .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc {
@@ -657,43 +700,48 @@
 @media (min-width: 768px) and (min-height: 541px) {
   .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) min(35vw, 47dvh, 466px);
+    grid-template-columns: minmax(0, 1fr) min(35.135vw, 49dvh, 514px);
     grid-template-rows: auto minmax(0, 1fr);
     column-gap: clamp(32px, 6vw, 112px);
-    row-gap: 12px;
-    padding-inline: 1.2vw;
+    row-gap: 8px;
+    padding: clamp(8px, 2.6vh, 32px) 1.2vw;
   }
   .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-console {
     display: contents;
   }
   .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-reading {
     grid-area: 2/1;
+    width: 100%;
+    max-width: 780px;
+    height: 100%;
+    max-height: 520px;
+    align-self: center;
   }
   .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc {
     display: block;
     grid-area: 1/2/3/3;
     width: 100%;
     align-self: center;
-    overflow: visible;
-    border-radius: 3px;
-    padding: clamp(6px, 0.7vw, 12px);
-    background: #ebeee7;
+    overflow: hidden;
+    border-radius: clamp(18px, 2.4vw, 32px);
+    background: #f6ffff14;
     box-shadow:
-      0 25px 55px #02081857,
-      0 2px 8px #01041144;
+      0 36px 80px #040f2373,
+      0 20px 42px #8fd4c632,
+      0 0 0 1px #f2fffe10;
   }
-  .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc::after {
-    content: '';
-    position: absolute;
-    right: 8%;
-    top: -12px;
-    width: 12px;
-    height: 50px;
-    border: 2px solid #cec8ba;
-    border-radius: 12px;
-    box-shadow:
-      1px 2px 2px #01041066,
-      inset 1px 1px 2px #0104104d;
+  @media (prefers-reduced-motion: no-preference) {
+    .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc {
+      animation: sleeve-sway 9s ease-in-out .2s infinite paused;
+    }
+    .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc[data-playing='true'] {
+      animation-play-state: running;
+    }
+  }
+  @keyframes sleeve-sway {
+    0%, 50%, 100% { translate: 0 0; rotate: 0deg; }
+    25% { translate: -5px -10px; rotate: -1.2deg; }
+    75% { translate: 5px 10px; rotate: 1.2deg; }
   }
   .music-page-stage[data-tab='lyrics']:not([data-appearance='monet']) .music-page-console {
     position: absolute;

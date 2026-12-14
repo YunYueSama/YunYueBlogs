@@ -66,7 +66,7 @@ export async function removeMusicSource(_: ActionState, form: FormData) {
     ? { ok: true, message: '音源文件已移除。' }
     : { ok: false, message: '请先切换使用中的音源，或刷新确认文件是否已移除。' };
 }
-export async function tryMusicSource(_: { message: string; url: string }, form: FormData) {
+export async function tryMusicSource(_: { message: string; url: string; quality?: string }, form: FormData) {
   await requireAdmin();
   const [file, track] = await Promise.all([
     prisma.musicSourceFile.findUnique({ where: { id: field(form, 'id', 64, true) } }),
@@ -82,6 +82,7 @@ export async function tryMusicSource(_: { message: string; url: string }, form: 
     return {
       message: `《${track.title}》完整 320 kbps 核验通过，取址 ${((performance.now() - start) / 1000).toFixed(2)} 秒。`,
       url: playback.url,
+      quality: playback.quality,
     };
   } catch (error) {
     const host = error instanceof Error && /^unlisted ([a-z0-9.-]{1,253})$/.exec(error.message)?.[1];
@@ -110,7 +111,9 @@ export async function switchPreferredFile(id: string, on: boolean, _prior: Actio
 
 export async function refreshMusicMembership(_: ActionState) {
   await requireAdmin();
-  const { ensureKugouMembership, hasSvip, membershipMessage } = await import('@/lib/music-sources/kugou-membership');
+  const { ensureKugouMembership, hasSvip, membershipMessage } = await import(
+    '@/lib/music-sources/kugou-membership'
+  );
   try {
     const result = await ensureKugouMembership(true);
     revalidatePath('/admin/music');

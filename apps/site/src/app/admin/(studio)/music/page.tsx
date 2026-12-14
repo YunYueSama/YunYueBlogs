@@ -1,3 +1,6 @@
+import { StudioBar } from '@/components/admin/AdminShell';
+import { Drawer } from '@/components/admin/WorkControls';
+import { Plus, Pencil, ChevronRight, Search } from 'lucide-react';
 import { searchCatalog, type CatalogSource } from '@/lib/music-sources/catalog';
 import { recordingFor } from '@/lib/music-sources/recording';
 import { addCatalogTrack } from '@/actions/music-catalog';
@@ -9,28 +12,11 @@ import { Pagination } from '@/components/admin/Pagination';
 import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
 import { saveMusicSettings } from '@/actions/settings';
 import { Save, StudioForm } from '@/components/admin/Form';
-import {
-  CatalogTrial,
-  SourceChoice,
-  SourceTrial,
-  SourceUpload,
-  SourceFiles,
-} from '@/components/admin/MusicSources';
-import {
-  switchPreferredFile,
-  importMusicSource,
-  removeMusicSource,
-  saveSourceHosts,
-} from '@/actions/music-sources';
+import { CatalogTrial, SourceChoice, SourceUpload, SourceFiles } from '@/components/admin/MusicSources';
+import { importMusicSource } from '@/actions/music-sources';
 import { kugouRecordings } from '@/components/public/kugou-recordings';
 import Link from 'next/link';
-import {
-  TrackThumb,
-  Ordered,
-  Visibility,
-  SearchInput,
-  OrderScope,
-} from '@/components/admin/WorkControls';
+import { TrackThumb, Ordered, Visibility, SearchInput, OrderScope } from '@/components/admin/WorkControls';
 import { TrackEditor } from '@/components/admin/TrackEditor';
 import { readKugouMembership, membershipMessage } from '@/lib/music-sources/kugou-membership';
 import { refreshMusicMembership } from '@/actions/music-sources';
@@ -94,7 +80,7 @@ export default async function MusicWorkbench({
       : [],
   ]);
   const searchOptions: [CatalogSource, string][] = [
-    ['xinghai', '星海'],
+    ['xinghai', '星海 · 内置'],
     ...files.map((file): [CatalogSource, string] => [('file:' + file.id) as CatalogSource, file.name]),
     ['kugou', '酷狗音乐'],
   ];
@@ -125,12 +111,20 @@ export default async function MusicWorkbench({
           where: libraryWhere,
           skip: (page - 1) * ADMIN_PAGE_SIZE,
           take: ADMIN_PAGE_SIZE,
-          select: { id: true, title: true, artist: true, coverUrl: true, active: true, order: true },
+          select: {
+            id: true,
+            title: true,
+            artist: true,
+            album: true,
+            coverUrl: true,
+            active: true,
+            order: true,
+          },
           orderBy: [{ order: 'asc' }, { id: 'asc' }],
         }),
         prisma.track.count({ where: libraryWhere }),
       ]);
-  const id = params.track || library[0]?.id;
+  const id = sources ? undefined : params.track;
   const track = id ? await prisma.track.findUnique({ where: { id } }) : null;
   const selected = settings?.musicScriptId
     ? 'file:' + settings.musicScriptId
@@ -153,34 +147,33 @@ export default async function MusicWorkbench({
     }).format(date);
   return (
     <>
-      <header className="studio-heading">
-        <div>
-          <h1>音乐工作台</h1>
-          <p>
-            {sources
-              ? '搜索曲目、独立试播或维护前台播放策略。'
-              : '管理全站默认播放顺序、曲目资料和同步歌词。'}
-          </p>
-        </div>
-      </header>
-      <nav className="studio-segments">
-        <Link href="/admin/music" aria-current={!sources ? 'page' : undefined}>
-          曲库管理
-        </Link>
-        <Link href="?tab=sources" aria-current={sources ? 'page' : undefined}>
-          音源管理与搜索
-        </Link>
-      </nav>
+      <StudioBar>
+        {sources ? (
+          <Drawer title="导入音源文件" icon="file">
+            <section className="source-upload">
+              <StudioForm action={importMusicSource}>
+                <SourceUpload />
+                <Save>导入文件</Save>
+              </StudioForm>
+            </section>
+          </Drawer>
+        ) : (
+          <Link prefetch={false} className="studio-primary" href="/admin/music?tab=sources">
+            <Plus size={16} />
+            搜索歌曲
+          </Link>
+        )}
+      </StudioBar>
+      <h1 className="desk-title">
+        {sources ? '音源管理' : '曲库'}
+        {!sources && <small>{libraryTotal} 首</small>}
+      </h1>
       {sources && (
         <>
-          <form className="studio-filters studio-music-search">
+          <form className="catalog-search" key={channel + q}>
             <input type="hidden" name="tab" value="sources" />
-            <ThemeSelect
-              label="搜索音源"
-              name="channel"
-              defaultValue={channel}
-              options={searchOptions}
-            />
+            <ThemeSelect label="搜索音源" name="channel" defaultValue={channel} options={searchOptions} />
+            <Search size={16} aria-hidden="true" />
             <input
               type="search"
               name="q"
@@ -189,7 +182,7 @@ export default async function MusicWorkbench({
               maxLength={100}
               defaultValue={q}
             />
-            <button>搜索</button>
+            <button className="studio-primary">搜索</button>
           </form>
           {external &&
             (matches === null ? (
@@ -198,20 +191,16 @@ export default async function MusicWorkbench({
               <p>没有找到歌曲，请更换关键词。</p>
             ) : (
               <>
-                {' '}
-                <p className="studio-status">
-                  {searchOptions.find(([key]) => key === channel)?.[1]} · {matches.notice}
-                </p>
                 <ul className="catalog-results">
                   {matches.songs.map((song) => {
                     const saved = rows.find(
                       (row) =>
-                        row.sourcePlatform === (song.native ? channel : 'kugou') &&
-                        row.sourceId === song.id,
+                        row.sourcePlatform === (song.native ? channel : 'kugou') && row.sourceId === song.id,
                     );
                     return (
                       <li key={channel + q + song.id}>
-                        <div>
+                        <TrackThumb url={song.coverUrl} />
+                        <div className="catalog-name">
                           <strong>{song.title}</strong>
                           <small>
                             {[
@@ -227,6 +216,9 @@ export default async function MusicWorkbench({
                               .join(' · ')}
                           </small>
                         </div>
+                        <small className="catalog-origin">
+                          {searchOptions.find(([key]) => key === channel)?.[1]} · {matches.notice}
+                        </small>
                         <div className="catalog-actions">
                           <CatalogTrial source={channel} query={q} id={song.id} native={!!song.native} />
                           {saved && (saved.audioUrl || recordingFor(saved)?.provider === channel) ? (
@@ -240,7 +232,10 @@ export default async function MusicWorkbench({
                             <StudioForm
                               action={addCatalogTrack.bind(null, channel, q, song.id, !!song.native)}
                             >
-                              <Save>{saved ? '改用此音源' : '加入歌单'}</Save>
+                              <Save>
+                                <Plus size={16} />
+                                {saved ? '改用此音源' : '加入歌单'}
+                              </Save>
                             </StudioForm>
                           )}
                         </div>
@@ -250,126 +245,93 @@ export default async function MusicWorkbench({
                 </ul>
               </>
             ))}
-          <div className="source-layout">
-            <div className="source-stack">
-              <h2>已导入文件</h2>
-              {!files.length && <p>尚未导入文件，可在下方选择本机音源文件。</p>}
-              <SourceFiles
-                files={files.map(({ id, name }) => ({ id, name }))}
-                preferred={settings?.musicScriptId}
-              >
-                {files.map((file) => (
-                  <section className="studio-panel source-file" key={file.id}>
-                    <h2>{file.name}</h2>
-                    <small>{settings?.musicScriptId === file.id ? '使用中' : '已导入'}</small>
-                    <StudioForm
-                      action={switchPreferredFile.bind(
-                        null,
-                        file.id,
-                        settings?.musicScriptId !== file.id,
-                      )}
-                    >
-                      <Save>{settings?.musicScriptId === file.id ? '取消首选' : '设为首选'}</Save>
-                    </StudioForm>
-                    <SourceTrial id={file.id} tracks={trialTracks.map((t) => [t.id, t.title])} />
-                    <p>声明支持 320k 的平台 · {file.platforms.split(',').join(' / ')}</p>
-                    <StudioForm action={saveSourceHosts}>
-                      <input type="hidden" name="id" value={file.id} />
-                      <label>
-                        允许访问的 HTTPS 域名
-                        <textarea
-                          name="hosts"
-                          defaultValue={file.hosts.split(',').join('\n')}
-                          rows={3}
-                        />
-                      </label>
-                      <Save>保存域名</Save>
-                    </StudioForm>
-                    {settings?.musicScriptId !== file.id && (
-                      <StudioForm
-                        action={removeMusicSource}
-                        confirm="移除这个音源文件？需要时可重新导入。"
-                      >
-                        <input type="hidden" name="id" value={file.id} />
-                        <Save danger>移除文件</Save>
-                      </StudioForm>
-                    )}
-                  </section>
-                ))}
-              </SourceFiles>
-              <section className="studio-panel source-upload">
-                <h2>导入音源文件</h2>
-                <StudioForm action={importMusicSource}>
-                  <SourceUpload />
-                  <Save>导入文件</Save>
-                </StudioForm>
-              </section>
-            </div>
-            <div className="source-stack">
-              <section className="studio-panel source-policy">
-                <h2>前台播放策略</h2>
-                <small>{options.find(([v]) => v === selected)?.[1]}</small>
-                <StudioForm action={saveMusicSettings}>
-                  <SourceChoice
-                    value={selected}
-                    options={options}
-                    fallback={settings?.musicAccountFallback ?? true}
-                    accountReady={accountReady}
+          <SourceFiles
+            files={files}
+            preferred={settings?.musicScriptId}
+            tracks={trialTracks.map((t) => [t.id, t.title])}
+          >
+            <h2>前台播放策略</h2>
+            <details className="source-policy">
+              <summary>
+                <span>
+                  {options.find(([v]) => v === selected)?.[1]}
+                  {settings?.musicAccountFallback &&
+                  accountReady &&
+                  (selected === 'xinghai' || selected.startsWith('file:'))
+                    ? ' → 酷狗账号备用'
+                    : ''}
+                </span>
+                <span>
+                  {qualityOptions.find(([v]) => v === (settings?.musicQuality || 'high'))?.[1]}
+                  <Pencil size={14} />
+                </span>
+              </summary>
+              <StudioForm action={saveMusicSettings}>
+                <SourceChoice
+                  value={selected}
+                  options={options}
+                  fallback={settings?.musicAccountFallback ?? true}
+                  accountReady={accountReady}
+                />
+                <small>
+                  酷狗账号{accountReady ? '已配置' : '尚未配置'}
+                  。首选音源用于未指定播放音源的曲目。
+                </small>
+                <label>
+                  兼容音乐服务地址
+                  <input name="musicSourceUrl" defaultValue={settings?.musicSourceUrl} />
+                </label>
+                <label>
+                  默认音质
+                  <ThemeSelect
+                    label="默认音质"
+                    name="musicQuality"
+                    defaultValue={settings?.musicQuality || 'high'}
+                    options={qualityOptions}
                   />
-                  <small>
-                    酷狗账号{accountReady ? '已配置' : '尚未配置'}
-                    。首选音源用于未指定播放音源的曲目。
-                  </small>
-                  <label>
-                    兼容音乐服务地址
-                    <input name="musicSourceUrl" defaultValue={settings?.musicSourceUrl} />
-                  </label>
-                  <label>
-                    默认音质
-                    <ThemeSelect
-                      label="默认音质"
-                      name="musicQuality"
-                      defaultValue={settings?.musicQuality || 'high'}
-                      options={qualityOptions}
-                    />
-                  </label>
-                  <Save />
-                </StudioForm>
-              </section>
-              {membership && (
-                <section className="studio-panel source-membership" aria-labelledby="membership-title">
-                  <h2 id="membership-title">酷狗自动续领与 SVIP</h2>
-                  <p>{membershipMessage(membership)}</p>
-                  {membership.row?.checkedAt && <p>最近核实：{accountDate(membership.row.checkedAt)}</p>}
-                  {membership.row?.expiresAt && (
-                    <p>平台返回的 SVIP 到期时间：{accountDate(membership.row.expiresAt)}</p>
-                  )}
-                  <p>
-                    {process.env.CRON_SECRET
-                      ? '每日北京时间 00:10 附近自动核实并续领，播放遇到权益不足时也会自动核实。'
-                      : '每日任务尚未配置；播放遇到权益不足时仍会自动核实。'}
-                  </p>
-                  <small>
-                    普通会员不等于
-                    SVIP。只有平台记录和有效权益均确认后才显示续领完成；需要额外操作时，请在酷狗概念版
-                    App 完成。
-                  </small>
-                  {membership.configured && (
-                    <StudioForm action={refreshMusicMembership}>
-                      <Save>核实并续领</Save>
-                    </StudioForm>
-                  )}
-                </section>
-              )}
-            </div>
-          </div>
+                </label>
+                <Save />
+              </StudioForm>
+            </details>
+            {membership && (
+              <details className="source-membership">
+                <summary>
+                  <span>酷狗账号 · {membership.configured ? '自动续领与 SVIP' : '未配置'}</span>
+                  <span>
+                    查看
+                    <ChevronRight size={14} />
+                  </span>
+                </summary>
+                <p>{membershipMessage(membership)}</p>
+                {membership.row?.checkedAt && <p>最近核实：{accountDate(membership.row.checkedAt)}</p>}
+                {membership.row?.expiresAt && (
+                  <p>平台返回的 SVIP 到期时间：{accountDate(membership.row.expiresAt)}</p>
+                )}
+                <p>
+                  {process.env.CRON_SECRET
+                    ? '每日北京时间 00:10 附近自动核实并续领，播放遇到权益不足时也会自动核实。'
+                    : '每日任务尚未配置；播放遇到权益不足时仍会自动核实。'}
+                </p>
+                <small>
+                  普通会员不等于
+                  SVIP。只有平台记录和有效权益均确认后才显示续领完成；需要额外操作时，请在酷狗概念版 App
+                  完成。
+                </small>
+                {membership.configured && (
+                  <StudioForm action={refreshMusicMembership}>
+                    <Save>核实并续领</Save>
+                  </StudioForm>
+                )}
+              </details>
+            )}{' '}
+          </SourceFiles>
         </>
-      )}
+      )}{' '}
       {!sources && (
         <OrderScope entries={library.map(({ id, order }) => ({ id, order }))}>
-          <div className={'master-detail ' + (params.track ? 'detail-open' : '')}>
+          <div className={'master-detail ' + (track ? 'detail-open' : '')}>
             <section className="studio-panel track-list">
-              <form className="studio-stack">
+              <form className="library-filter">
                 <SearchInput name="find" label="筛选曲库" value={find} />
                 <ThemeSelect
                   name="status"
@@ -383,10 +345,19 @@ export default async function MusicWorkbench({
                 />
                 <button>筛选</button>
               </form>
-              <small>此处调整全站默认顺序，访客的个人排序不受影响。</small>
+              <div className="library-head">
+                <span>全站默认顺序</span>
+                <span>
+                  曲目<span className="artist-label"> / 歌手</span>
+                </span>
+                <span className="library-artist">歌手</span>
+                <span>专辑</span>
+                <span>状态</span>
+              </div>
               {library.map((t) => (
                 <Ordered kind="music" id={t.id} key={t.id}>
                   <Link
+                    prefetch={false}
                     href={'?' + new URLSearchParams({ ...libraryParams, track: t.id })}
                     aria-current={track?.id === t.id ? 'page' : undefined}
                   >
@@ -395,11 +366,23 @@ export default async function MusicWorkbench({
                       {t.title}
                       <small>{t.artist}</small>
                     </span>
+                    <span className="library-artist">{t.artist || '—'}</span>
+                    <span className="library-album">{t.album || '—'}</span>
                   </Link>
-                  <Visibility kind="music" id={t.id} value={t.active} label="上架" />
+                  <Visibility
+                    kind="music"
+                    id={t.id}
+                    value={t.active}
+                    label={t.active ? '已上架' : '已下架'}
+                  />
                 </Ordered>
               ))}
-              {!library.length && <p>没有匹配的曲目。</p>}
+              {!library.length && (
+                <p>
+                  没有匹配的曲目。<Link href="/admin/music">清空筛选</Link>或
+                  <Link href="?tab=sources">搜索歌曲</Link>。
+                </p>
+              )}
               <Pagination page={page} total={libraryTotal} params={{ find, status }} />
             </section>
             {track && (

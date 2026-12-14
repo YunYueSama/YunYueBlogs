@@ -131,13 +131,33 @@ for(const legacy of [false,true])test(`未保存编辑可取消返回和前进�
   await page.getByRole('link',{name:'写文章',exact:true}).click();
   await expect(page).toHaveURL(/\/posts\/new$/);
   await page.getByLabel('文章标题').fill('返回保护');await page.getByLabel('Markdown 正文').fill('未提交正文');
-  page.once('dialog',dialog=>dialog.dismiss());await page.evaluate(()=>history.back());
+  const prompts: string[] = [];
+  page.on('dialog', async dialog => {
+    prompts.push(dialog.message());
+    if (prompts.length === 2) await dialog.accept();
+    else await dialog.dismiss();
+  });
+  await page.evaluate(()=>history.back());
+  await expect.poll(() => prompts.length).toBe(1);
   await expect(page).toHaveURL(/\/posts\/new$/);
   await expect(page.getByLabel('Markdown 正文')).toHaveValue('未提交正文');
-  page.once('dialog',dialog=>dialog.accept());await page.getByRole('link',{name:'← 文稿管理'}).click();
-  await expect(page).toHaveURL(/\/admin\/posts$/);
-  await page.goBack();await page.getByRole('button',{name:'恢复编辑'}).click();
-  page.once('dialog',dialog=>dialog.dismiss());await page.evaluate(()=>history.forward());
+  // Waiting for the list to settle missed the old editor guard intercepting an immediate Back.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (location.pathname !== '/admin/posts' || !document.querySelector('h1')?.textContent?.includes('文稿管理')) return;
+      observer.disconnect();
+      history.back();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await page.getByRole('link',{name:'← 文稿管理'}).click();
+  const restore = page.getByRole('button',{name:'恢复编辑'});
+  await expect(restore).toBeVisible();
+  expect(prompts).toHaveLength(2);
+  await restore.click();
+  await expect(page.getByLabel('Markdown 正文')).toHaveValue('未提交正文');
+  await page.evaluate(()=>history.forward());
+  await expect.poll(() => prompts.length).toBe(3);
   await expect(page).toHaveURL(/\/posts\/new$/);
   await expect(page.getByLabel('Markdown 正文')).toHaveValue('未提交正文');
 });

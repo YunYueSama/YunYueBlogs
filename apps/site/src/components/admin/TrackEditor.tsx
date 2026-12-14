@@ -62,7 +62,7 @@ function TrackForm({track,options,provider,canChoose,reset}: Props & {reset:()=>
         <div className="studio-actions"><button type="button" onClick={mark}>插入时间轴</button><label className="lyric-import">导入歌词<input type="file" accept=".lrc,.txt" onChange={async e=>{const file=e.target.files?.[0];if(file&&file.size<=512*1024){setOriginal(await file.text());setDirty(true);}}}/></label></div>
         <div className="studio-field-grid"><label>原文 LRC<textarea aria-label="原文 LRC" ref={lyricInput} value={original} onChange={e=>setOriginal(e.target.value)} rows={12}/></label><label>译文 LRC<textarea aria-label="译文 LRC" value={translation} onChange={e=>setTranslation(e.target.value)} rows={12}/></label></div>
         <div className="studio-lyric-preview" aria-label="歌词同步预览">{isInstrumentalLyrics(lines)?<p>纯音乐</p>:rows.length ? <LyricScene rows={rows} active={previewActive} style="monet" moving={playing&&!reduced} motion={!reduced} position={time} getPosition={getPosition} seek={at=>{previewSeek.current(at);setTime(at);}}/> : <p>暂时没有同步歌词</p>}</div>
-        <small>{lines.some(line=>line.words?.length)?'逐词时间已导入':'逐行同步'} · 预览使用前台的时间配对和歌词样式</small>
+        <small>{!lines.length?'暂无时间轴':isInstrumentalLyrics(lines)?'纯音乐':lines.some(line=>line.words?.length)?'逐词时间已导入':'逐行同步'} · 预览使用前台的时间配对和歌词样式</small>
         <details><summary>罗马音</summary><textarea aria-label="罗马音 LRC" value={romaji} onChange={e=>setRomaji(e.target.value)} rows={6}/></details>
       </div>}
       <div className="editor-save-row"><Save>保存修改</Save>{dirty&&<button type="button" onClick={()=>{if(window.confirm('放弃这次未保存的修改并恢复服务器版本？'))reset();}}>放弃修改</button>}<small>{dirty?'有未保存的修改':'音源、资料和歌词一并保存'}</small></div>

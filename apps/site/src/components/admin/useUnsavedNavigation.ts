@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
 // Navigation API can cancel a history traversal before Next changes the route.
@@ -18,7 +18,8 @@ function trackHistory() {
 export function useUnsavedNavigation(dirty: boolean, beforeLeave?: () => Promise<void>, backup = false) {
   const router = useRouter(), latest = useRef(beforeLeave);
   latest.current = beforeLeave;
-  useEffect(() => {
+  // Back on the first frame of the list must not reach the editor's old confirmation.
+  useLayoutEffect(() => {
     const navigation = (window as unknown as { navigation?: EventTarget }).navigation;
     if (!navigation) trackHistory();
     if (!dirty) return;

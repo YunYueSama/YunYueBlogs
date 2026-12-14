@@ -1,5 +1,17 @@
 'use client';
-import { Bold, Heading2, Italic, Code2, Quote, MessageSquareText, Link2, List } from 'lucide-react';
+import {
+  Bold,
+  Heading2,
+  Italic,
+  Strikethrough,
+  ListOrdered,
+  Minus,
+  Code2,
+  Quote,
+  MessageSquareText,
+  Link2,
+  List,
+} from 'lucide-react';
 import { MediaPicker } from './MediaPicker';
 
 /** Shared writing controls for articles and long journal entries. */
@@ -17,10 +29,13 @@ export function MarkdownTools({
           ['标题', '## ', '', Heading2],
           ['加粗', '**', '**', Bold],
           ['斜体', '*', '*', Italic],
+          ['删除线', '~~', '~~', Strikethrough],
           ['链接', '[', '](https://)', Link2],
           ['代码块', '~~~\n', '\n~~~', Code2],
           ['引用', '> ', '', Quote],
           ['列表', '- ', '', List],
+          ['有序列表', '1. ', '', ListOrdered],
+          ['分隔线', '\n---\n', '', Minus],
           ['提示', '> [!NOTE]\n> ', '', MessageSquareText],
         ] as const
       ).map(([label, prefix, suffix, Icon]) => (

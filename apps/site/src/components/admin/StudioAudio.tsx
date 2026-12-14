@@ -1,8 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Volume2 } from 'lucide-react';
-const stamp = (time: number) =>
-  `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`;
+const stamp = (time: number) => `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`;
 export function StudioAudio({
   url,
   startedAt,
@@ -11,6 +10,8 @@ export function StudioAudio({
   autoPlay = false,
   onClock,
   onPlayingChange,
+  onTrial,
+  quality,
 }: {
   url: string;
   startedAt?: number;
@@ -18,6 +19,8 @@ export function StudioAudio({
   onTime?: (time: number) => void;
   autoPlay?: boolean;
   onClock?: (read: () => number, seek: (time: number) => void) => void;
+  quality?: string;
+  onTrial?: (result: string) => void;
   onPlayingChange?: (playing: boolean) => void;
 }) {
   const [readyAt] = useState(() => performance.now());
@@ -40,6 +43,7 @@ export function StudioAudio({
       return;
     clockStart.current = Infinity;
     setMessage('已实际播放');
+    onTrial?.('已起播');
     if (startedAt) {
       // Cross-origin media can hide responseStart, or still be transferring at first sound.
       const resource = performance
@@ -49,8 +53,7 @@ export function StudioAudio({
       setTiming((prev) => ({ ...prev, advanced, firstByte: resource?.responseStart || undefined }));
     }
   }
-  const elapsed = (at?: number) =>
-    at && startedAt ? ((at - startedAt) / 1000).toFixed(2) + ' 秒' : '—';
+  const elapsed = (at?: number) => (at && startedAt ? ((at - startedAt) / 1000).toFixed(2) + ' 秒' : '—');
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false),
     [time, setTime] = useState(0),
@@ -75,8 +78,7 @@ export function StudioAudio({
     setPlaying(false);
     setMessage('');
     onTime?.(0);
-    if (url && autoPlay)
-      void audio.current?.play().catch(() => setMessage('音源已就绪，点击播放开始试听。'));
+    if (url && autoPlay) void audio.current?.play().catch(() => setMessage('音源已就绪，点击播放开始试听。'));
   }, [url, autoPlay, onTime]);
   useEffect(() => {
     onClock?.(
@@ -106,13 +108,14 @@ export function StudioAudio({
         ref={audio}
         src={url || undefined}
         preload="none"
-        onPlay={() =>
-          window.dispatchEvent(new CustomEvent('studio-audition', { detail: audio.current }))
-        }
+        onPlay={() => window.dispatchEvent(new CustomEvent('studio-audition', { detail: audio.current }))}
         onPlaying={(e) => firstPlaying(e.currentTarget)}
         onPause={() => setPlaying(false)}
         onError={() => {
-          if (url) setMessage('音频无法加载，请重新取址或更换音源。');
+          if (url) {
+            onTrial?.('加载失败');
+            setMessage('音频无法加载，请重新取址或更换音源。');
+          }
         }}
         onLoadedMetadata={(e) =>
           setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)
@@ -186,8 +189,11 @@ export function StudioAudio({
             <dd>{elapsed(timing.advanced)}</dd>
           </div>
           <div>
-            <dt>媒体时长</dt>
-            <dd>{duration ? stamp(duration) : '—'}</dd>
+            <dt>{onTrial ? '音质与时长' : '媒体时长'}</dt>
+            <dd>
+              {quality && quality + ' · '}
+              {duration ? stamp(duration) : '—'}
+            </dd>
           </div>
         </dl>
       )}

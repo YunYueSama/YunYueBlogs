@@ -99,6 +99,9 @@
 .study-hero .home-radio-link:hover {
   background: #ffffff25;
 }
+.study-hero .radio-play svg {
+  color: white;
+}
 .study-index {
   min-width: 0;
 }
@@ -374,6 +377,12 @@
   }
 }
 @media (max-width: 374px) {
+  .study-hero::after {
+    background: linear-gradient(24deg, #081d31ed, #081d317a 43%, transparent 74%);
+  }
+  .study-intro :is(h1, p) {
+    text-wrap: balance;
+  }
   .study-read time {
     display: none;
   }

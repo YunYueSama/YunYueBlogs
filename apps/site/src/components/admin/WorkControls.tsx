@@ -2,17 +2,19 @@
 import { createContext, useContext, useState, useRef, useTransition, useEffect } from 'react';
 import { togglePublished } from '@/actions/posts';
 import { useRouter } from 'next/navigation';
-import { ArrowUp, ArrowDown, Disc3, GripVertical, Pencil, X } from 'lucide-react';
+import { ArrowUp, ArrowDown, Disc3, GripVertical, Pencil, Upload, FileUp, X } from 'lucide-react';
 import { setVisibility, reorder, usePhotoCover } from '@/actions/content';
 import { StudioImage } from './StudioImage';
 import { imageVariant } from '@/lib/image-variants';
 import { mediaReferences } from '@/actions/media-references';
 export function Drawer({
   title,
+  icon,
   label,
   children,
 }: {
   title: string;
+  icon?: "upload"|"file";
   label?: string;
   children: React.ReactNode;
 }) {
@@ -20,7 +22,7 @@ export function Drawer({
   return (
     <>
       <button type="button" onClick={() => dialog.current?.showModal()}>
-        <Pencil size={14} />
+        {icon==="upload"?<Upload size={16}/>:icon==="file"?<FileUp size={16}/>:<Pencil size={14} />}
         {label || title}
       </button>
       <dialog aria-label={title} className="studio-drawer" ref={dialog}>

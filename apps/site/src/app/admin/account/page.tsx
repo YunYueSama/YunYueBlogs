@@ -1,5 +1,7 @@
+import { usableImage } from '@/components/content/data';
+import { imageVariant } from '@/lib/image-variants';
 import { redirect } from 'next/navigation';
-import { AdminShell } from '@/components/admin/AdminShell';
+import { AdminShell, StudioBar } from '@/components/admin/AdminShell';
 import { getLoginSession } from '@/lib/auth';
 import { FirstPasswordDialog } from '@/components/admin/FirstPasswordDialog';
 
@@ -18,22 +20,64 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   if (!user) redirect('/admin/login');
   const first = user.mustChangePassword;
   const error = (await searchParams).error;
-  const form = <>
-    <h2 id="account-title">{first ? '首次登录，请设置新密码' : '账号与密码'}</h2>
-    <p id="account-description">{first ? '为站长账号 ' + user.username + ' 设置新密码，保存后进入创作间。' : '可单独修改登录账号或密码。保存后，所有设备都需要重新登录。'}</p>
-    <form method="post" action="/api/auth/account" className="studio-stack">
-      {!first && <>
-        <label>站长账号<input name="username" required maxLength={80} autoComplete="username" defaultValue={user.username} /></label>
-        <label>当前密码<input name="currentPassword" type="password" required autoComplete="current-password" /></label>
-      </>}
-      <label>新密码<input name="newPassword" type="password" required={first} minLength={12} autoComplete="new-password" />
-        <small>{first ? '至少 12 个字符。' : '至少 12 个字符。仅修改账号时留空。'}</small></label>
-      <label>确认新密码<input name="confirmPassword" type="password" required={first} autoComplete="new-password" /></label>
-      {error && Object.hasOwn(messages, error) && <p role="alert">{messages[error]}</p>}
-      <button className="studio-primary">{first ? '保存并进入创作间' : '保存并重新登录'}</button>
-    </form>
-  </>;
-  return first
-    ? <main className="studio-login studio-first-login"><FirstPasswordDialog>{form}</FirstPasswordDialog></main>
-    : <AdminShell><section className="studio-panel">{form}</section></AdminShell>;
+  const form = (
+    <>
+      <h2 id="account-title">{first ? '首次登录，请设置新密码' : '账号与密码'}</h2>
+      <p id="account-description">
+        {first
+          ? '为站长账号 ' + user.username + ' 设置新密码，保存后进入创作间。'
+          : '可单独修改登录账号或密码。保存后，所有设备都需要重新登录。'}
+      </p>
+      <form method="post" action="/api/auth/account" className="studio-stack">
+        {!first && (
+          <>
+            <label>
+              站长账号
+              <input
+                name="username"
+                required
+                maxLength={80}
+                autoComplete="username"
+                defaultValue={user.username}
+              />
+            </label>
+            <label>
+              当前密码
+              <input name="currentPassword" type="password" required autoComplete="current-password" />
+            </label>
+          </>
+        )}
+        <label>
+          新密码
+          <input
+            name="newPassword"
+            type="password"
+            required={first}
+            minLength={12}
+            autoComplete="new-password"
+          />
+          <small>{first ? '至少 12 个字符。' : '至少 12 个字符。仅修改账号时留空。'}</small>
+        </label>
+        <label>
+          确认新密码
+          <input name="confirmPassword" type="password" required={first} autoComplete="new-password" />
+        </label>
+        {error && Object.hasOwn(messages, error) && <p role="alert">{messages[error]}</p>}
+        <button className="studio-primary">{first ? '保存并进入创作间' : '保存并重新登录'}</button>
+      </form>
+    </>
+  );
+  return first ? (
+    <main className="studio-login studio-first-login">
+      <FirstPasswordDialog>{form}</FirstPasswordDialog>
+    </main>
+  ) : (
+    <AdminShell
+      name={user.nickname || '站长'}
+      avatar={usableImage(user.avatar) ? imageVariant(user.avatar, 96) : '/images/yunyue-avatar.webp'}
+    >
+      <StudioBar />
+      <section className="account-sheet">{form}</section>
+    </AdminShell>
+  );
 }

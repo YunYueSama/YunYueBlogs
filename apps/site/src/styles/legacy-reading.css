@@ -111,6 +111,14 @@
 .legacy-article .article-heading h1 {font-size:clamp(28px,3vw,42px);font-weight:600}
 .legacy-article .article-heading>p {font-size:18px}
 .legacy-article .reader-prose {--reader-font-size:18px}
+@media (min-width:1024px) {
+  .legacy-article .reader-layout:not(.reader-focused) .reader-side {
+    padding: 18px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: var(--glass-panel);
+  }
+}
 body:has(.reader-focused) :is(.shell-desktop-dock,.shell-mobile-dock) {display:none}
 .legacy-about .author-portrait>span,.legacy-about .author-label,.legacy-about .author-letter>aside>span {font:14px/1.7 var(--font-main);letter-spacing:.08em}
 .legacy-about .author-introduction p,.legacy-about .author-links a {font-size:16px}

@@ -9,8 +9,11 @@ test('站长导入私有音源、选择启用、核对公开取址、停用并�
   await expect(page).toHaveURL(/\/admin$/);
   await page.goto('/admin/music');
   await page.getByRole('link', { name: '音源管理与搜索' }).click();
+  await expect(
+    page.getByRole('group', { name: '音乐工作区' }).getByRole('link', { name: '音源管理与搜索' }),
+  ).toHaveAttribute('aria-current', 'page');
   const membership = page.locator('.source-membership');
-  await expect(membership.getByRole('heading', { name: '酷狗自动续领与 SVIP' })).toBeVisible();
+  await membership.locator('summary').click();
   await expect(membership).toContainText('未配置有效的酷狗账号');
   await expect(membership.getByRole('button', { name: '核实并续领' })).toHaveCount(0);
   const settings = page.locator('.source-policy'),
@@ -20,18 +23,26 @@ test('站长导入私有音源、选择启用、核对公开取址、停用并�
     if(action==='search')return {list:[{id:'native-id',name:info.text+'原生结果',singer:'验收歌手',duration:180}]};
     throw Error('fixture-private-content');
   }); lx.send('inited',{sources:{wy:{actions:['search','musicUrl'],qualitys:['320k']}}});`;
+  await page.getByRole('button', { name: '导入音源文件' }).click();
   await upload
     .locator('input[type=file]')
     .setInputFiles({ name: '验收音源.js', mimeType: 'text/javascript', buffer: Buffer.from(code) });
   await upload.getByRole('button', { name: '导入文件' }).click();
   await expect(upload.getByRole('status')).toContainText('已导入');
+  await page.getByRole('dialog', { name: '导入音源文件' }).getByRole('button', { name: '关闭' }).click();
   const record = page
     .locator('.source-file')
     .filter({ has: page.getByRole('heading', { name: '验收音源' }) });
   await record.getByRole('button', { name: '检查并试播' }).click();
   await expect(record.getByRole('status')).toContainText('试播取址失败');
 
+  await expect(page.locator('.source-entry[aria-pressed=true]')).toContainText('未取到地址');
+  await record.getByRole('combobox', { name: '试播曲目' }).click();
+  await page.getByRole('option').nth(1).click();
+  await expect(page.locator('.source-entry[aria-pressed=true]')).toContainText('未测试');
+  await expect(record.getByRole('status')).toHaveCount(0);
   async function choose(name: string) {
+    if (!(await settings.locator('form').isVisible())) await settings.locator('summary').click();
     await settings.getByRole('combobox', { name: '首选音源' }).click();
     await page.getByRole('option', { name, exact: true }).click();
     await settings.getByRole('button', { name: '保存', exact: true }).click();
@@ -39,7 +50,7 @@ test('站长导入私有音源、选择启用、核对公开取址、停用并�
   }
   await choose('验收音源');
   await page.reload();
-  await expect(settings.locator(':scope > small')).toContainText('验收音源');
+  await expect(settings.locator('summary')).toContainText('验收音源');
   const id = await page.locator('select[name=track] option').first().getAttribute('value');
   const response = await page.request.get('/api/music/' + id + '?quality=high');
   expect(response.status()).toBe(502);
@@ -77,7 +88,7 @@ test('站长导入私有音源、选择启用、核对公开取址、停用并�
   await added.click();
   await expect(page.locator('.track-detail h2')).toHaveText('月光原生结果');
   page.once('dialog', (dialog) => dialog.accept());
-  await page.locator('.track-detail').getByText('删除曲目',{exact:true}).click();
+  await page.locator('.track-detail').getByText('删除曲目', { exact: true }).click();
   await page.locator('.track-detail').getByRole('button', { name: '删除此项' }).click();
   await expect(added).toHaveCount(0);
 });

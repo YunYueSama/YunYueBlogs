@@ -1,4 +1,9 @@
-import { ArrowRight, NotebookPen, ImageUp, Plus } from 'lucide-react';
+import { StudioBar } from '@/components/admin/AdminShell';
+import { CollectionEditor } from '@/components/admin/CollectionEditor';
+import { Drawer } from '@/components/admin/WorkControls';
+import { MediaUploader } from '@/components/admin/MediaUploader';
+import { mediaUploadLimitMb } from '@/components/admin/media-storage';
+import { ArrowRight, ChevronRight, Globe, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -31,23 +36,21 @@ export default async function Dashboard() {
   ] as const;
   return (
     <div className="studio-dashboard">
-      <header className="studio-heading">
-        <h1>工作台</h1>
+      <StudioBar>
         <nav className="studio-quick-links">
-          <Link href="/admin/journal">
-            <NotebookPen size={16} />
-            记手记
-          </Link>
-          <Link href="/admin/media">
-            <ImageUp size={16} />
-            上传图片
-          </Link>
+          <CollectionEditor kind="journal" title="写手记" label="记手记" />
+          <Drawer title="上传图片" icon="upload">
+            <MediaUploader limitMb={mediaUploadLimitMb()} />
+          </Drawer>
           <Link className="studio-primary" href="/admin/posts/new">
             <Plus size={16} />
             写文章
           </Link>
         </nav>
-      </header>
+      </StudioBar>
+      <h1 className="desk-title" aria-label="工作台">
+        {latest ? '继续写下去' : '开始创作'}
+      </h1>
       <section className="studio-start" aria-label="继续创作">
         <div>
           <small>
@@ -59,7 +62,12 @@ export default async function Dashboard() {
           {latest?.excerpt && <p>{latest.excerpt}</p>}
           {latest && (
             <time>
-              上次编辑　{latest.updatedAt.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+              上次编辑　
+              {latest.updatedAt.toLocaleString('zh-CN', {
+                timeZone: 'Asia/Shanghai',
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
             </time>
           )}
         </div>
@@ -86,17 +94,11 @@ export default async function Dashboard() {
           {posts.length ? (
             <div className="studio-list">
               {posts.map((post) => (
-                <Link
-                  key={post.id}
-                  className="studio-row"
-                  href={'/admin/posts/' + post.id}
-                  prefetch={false}
-                >
-                  <strong>{post.title}</strong>
+                <Link key={post.id} className="studio-row" href={'/admin/posts/' + post.id} prefetch={false}>
+                  <span>{post.title}</span>
                   <small>{post.published ? '已公开' : '草稿'}</small>
-                  <time>
-                    {post.updatedAt.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}
-                  </time>
+                  <time>{post.updatedAt.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time>
+                  <ChevronRight size={14} />
                 </Link>
               ))}
             </div>
@@ -105,6 +107,7 @@ export default async function Dashboard() {
           )}
         </section>
         <aside>
+          <h2>需要处理</h2>
           <OfflineList />
           {site?.bangumiSyncStatus.startsWith('error') && (
             <p className="studio-banner" role="status">
@@ -112,12 +115,13 @@ export default async function Dashboard() {
             </p>
           )}
           <details className="studio-record">
-            <summary>核验公开状态</summary>
+            <summary>
+              <Globe size={15} />
+              核验公开状态
+              <ChevronRight size={14} />
+            </summary>
             <VerifyPublication />
           </details>
-          <Link href="/" prefetch={false}>
-            查看博客 ↗
-          </Link>
         </aside>
       </div>
     </div>

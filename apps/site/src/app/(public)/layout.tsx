@@ -8,6 +8,7 @@ import { getPublicTracks } from '@/components/public/music-server';
 import { isQuality } from '@/components/public/music-types';
 import '@/styles/shell.css';
 import '@/styles/companions.css';
+import '@/styles/character-light.css';
 import { CharacterQuote } from '@/components/public/Quotes';
 
 function dailyQuote(raw: string) {

@@ -1,3 +1,4 @@
+import { StudioBar } from '@/components/admin/AdminShell';
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
@@ -6,30 +7,46 @@ import { StudioForm, Save } from '@/components/admin/Form';
 import { unpack } from '@/components/admin/content-options';
 import { Visibility } from '@/components/admin/WorkControls';
 import { CollectionEditor } from '@/components/admin/CollectionEditor';
-import { ImageChoice, Quotes } from '@/components/admin/SettingFields';
-export default async function SettingsManager({
-  searchParams,
-}: {
-  searchParams: Promise<{ tab?: string }>;
-}) {
+import { ImageChoice, Quotes, SiteForm, DefaultTheme } from '@/components/admin/SettingFields';
+export default async function SettingsManager({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const current = await requireAdmin();
   const tab = (await searchParams).tab || 'appearance';
   const [site, user, friends] = await Promise.all([
-    prisma.siteSetting.findUniqueOrThrow({ where: { id: 'default' }, select: { siteName:true, subtitle:true, desktopHeroImg:true, mobileHeroImg:true, defaultTheme:true, icpBeian:true, quotesJson:true, aboutContent:tab==='author', githubUrl:tab==='author', contactEmail:tab==='author' } }),
-    tab === 'author' ? prisma.user.findUniqueOrThrow({
-      where: { id: current.id },
-      select: { nickname: true, avatar: true, bio: true },
-    }) : null,
+    prisma.siteSetting.findUniqueOrThrow({
+      where: { id: 'default' },
+      select: {
+        siteName: true,
+        subtitle: true,
+        desktopHeroImg: true,
+        mobileHeroImg: true,
+        defaultTheme: true,
+        icpBeian: true,
+        quotesJson: true,
+        aboutContent: tab === 'author',
+        githubUrl: tab === 'author',
+        contactEmail: tab === 'author',
+      },
+    }),
+    tab === 'author'
+      ? prisma.user.findUniqueOrThrow({
+          where: { id: current.id },
+          select: { nickname: true, avatar: true, bio: true },
+        })
+      : null,
     tab === 'friends' ? prisma.friendLink.findMany({ orderBy: [{ order: 'asc' }, { id: 'asc' }] }) : [],
   ]);
   return (
     <>
-      <header className="studio-heading">
-        <div>
-          <h1>站点设置</h1>
-          <p>维护书房形象、作者介绍与公开友链。</p>
-        </div>
-      </header>
+      <StudioBar>
+        {tab === 'friends' ? (
+          <CollectionEditor kind="friends" title="添加友链" label="添加友链" />
+        ) : (
+          <a className="desk-link" target="_blank" href={tab === 'author' ? '/about' : '/'} rel="noreferrer">
+            查看公开页 ↗
+          </a>
+        )}
+      </StudioBar>
+      <h1 className="desk-title">站点设置</h1>
       <nav className="studio-segments">
         {[
           ['appearance', '书房与外观'],
@@ -42,8 +59,8 @@ export default async function SettingsManager({
         ))}
       </nav>
       {tab !== 'friends' ? (
-        <section className="studio-panel">
-          <StudioForm key={tab} action={saveSite}>
+        <section className="settings-sheet" key={tab}>
+          <SiteForm action={saveSite}>
             <input type="hidden" name="section" value={tab} />
             <div className="studio-field-grid">
               {tab !== 'author' ? (
@@ -68,27 +85,7 @@ export default async function SettingsManager({
                     name="mobileHeroImg"
                     initial={site.mobileHeroImg}
                   />
-                  <fieldset className="studio-wide">
-                    <legend>默认主题</legend>
-                    <div className="theme-cards">
-                      {[
-                        ['aoko', '苍崎青子', '#08767c'],
-                        ['alice', '久远寺有珠', '#80689f'],
-                        ['soujuurou', '静希草十郎', '#5c7350'],
-                      ].map(([id, name, color]) => (
-                        <label key={id}>
-                          <input
-                            type="radio"
-                            name="defaultTheme"
-                            value={id}
-                            defaultChecked={id === site.defaultTheme}
-                          />
-                          <i style={{ background: color }} />
-                          {name}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
+                  <DefaultTheme value={site.defaultTheme} />
                   <label>
                     备案号
                     <input name="icpBeian" defaultValue={site.icpBeian} />
@@ -106,8 +103,20 @@ export default async function SettingsManager({
                     作者简介
                     <textarea name="bio" defaultValue={user?.bio} />
                   </label>
-                  <label>GitHub 主页<input name="githubUrl" type="url" placeholder="https://github.com/…" defaultValue={site.githubUrl}/></label>
-                  <label>公开联系邮箱<input name="contactEmail" type="email" defaultValue={site.contactEmail}/><small>留空时隐藏写信入口。</small></label>
+                  <label>
+                    GitHub 主页
+                    <input
+                      name="githubUrl"
+                      type="url"
+                      placeholder="https://github.com/…"
+                      defaultValue={site.githubUrl}
+                    />
+                  </label>
+                  <label>
+                    公开联系邮箱
+                    <input name="contactEmail" type="email" defaultValue={site.contactEmail} />
+                    <small>留空时隐藏写信入口。</small>
+                  </label>
                   <label className="studio-wide">
                     关于页正文（Markdown）
                     <textarea name="aboutContent" defaultValue={site.aboutContent} rows={7} />
@@ -115,12 +124,10 @@ export default async function SettingsManager({
                 </>
               )}
             </div>
-            <Save>保存站点设置</Save>
-          </StudioForm>
+          </SiteForm>
         </section>
       ) : (
         <>
-          <CollectionEditor kind="friends" title="添加友链" label="添加友链"/>
           <div className="studio-cards">
             {friends.map((item) => (
               <article className="studio-panel" key={item.id}>
@@ -135,7 +142,7 @@ export default async function SettingsManager({
                 </StudioForm>
                 <div className="studio-actions">
                   <Visibility kind="friends" id={item.id} value={item.active} label="展示" />
-                  <CollectionEditor kind="friends" id={item.id} title="编辑友链"/>
+                  <CollectionEditor kind="friends" id={item.id} title="编辑友链" />
                 </div>
               </article>
             ))}

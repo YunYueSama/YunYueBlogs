@@ -4,7 +4,8 @@ import { useState, useTransition } from 'react';
 import { bulkUpdatePosts } from '@/actions/posts';
 import { PublishSwitch } from './WorkControls';
 import { ThemeSelect } from '../ThemeSelect';
-import { imageVariant } from '@/lib/image-variants';
+import {StudioImage} from './StudioImage';
+import {FileText} from 'lucide-react';
 
 type Row = { id: string; title: string; slug: string; coverImage: string; views: number; pinned: boolean; featured: boolean; published: boolean; version: string; seriesName: string | null };
 export function PostList({ rows, categories, showViews, listQuery }: { listQuery: string; rows: Row[]; categories: [string,string][]; showViews: boolean }) {
@@ -33,7 +34,7 @@ export function PostList({ rows, categories, showViews, listQuery }: { listQuery
     <div className="studio-list studio-post-list">{rows.map(row=><div className="studio-row" key={row.id}>
       <input type="checkbox" aria-label={'选择 '+row.title} checked={selected.includes(row.id)} disabled={pending} onChange={()=>toggle(row.id)}/>
       <Link prefetch={false} href={'/admin/posts/'+row.id+listQuery}>
-        {row.coverImage&&<img src={imageVariant(row.coverImage,160)} width={48} height={40} alt="" loading="lazy" decoding="async"/>}
+        <span className="post-thumb"><StudioImage url={row.coverImage} alt="" fallback={<FileText size={18}/>}/></span>
         <span><strong>{row.pinned?'⌖ ':row.featured?'☆ ':''}{row.title}</strong>{row.seriesName&&<small>{row.seriesName}</small>}</span>
       </Link>
       <PublishSwitch id={row.id} version={row.version} value={row.published}/>

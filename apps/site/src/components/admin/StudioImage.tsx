@@ -3,9 +3,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { imageVariant } from '@/lib/image-variants';
 import { coverImage } from '../public/track-art';
 
-export function StudioImage({ url, music, alt, fallback }: {
+export function StudioImage({
+  url,
+  music,
+  alt,
+  fallback,
+  position,
+}: {
   url: string;
   music?: boolean;
+  position?: string;
   alt: string;
   fallback: ReactNode;
 }) {
@@ -17,7 +24,20 @@ export function StudioImage({ url, music, alt, fallback }: {
     if (img.current?.complete && !img.current.naturalWidth) setFailed(src);
   }, [src]);
   return src && failed !== src ? (
-    <img key={src} ref={img} src={src} alt={alt} width={96} height={96}
-      loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
-  ) : fallback;
+    <img
+      key={src}
+      ref={img}
+      src={src}
+      style={position ? { objectPosition: position } : undefined}
+      alt={alt}
+      width={96}
+      height={96}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(src)}
+    />
+  ) : (
+    fallback
+  );
 }

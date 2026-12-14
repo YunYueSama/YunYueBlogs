@@ -1,0 +1,210 @@
+/* A still, light centre keeps long passages legible. The colour collects at the
+   edges of the public pages, underneath the header and the existing glass. */
+:root[data-theme='aoko']:has(#public-content):not(:has(#music-room)) {
+  --text-primary: #18384a;
+  --text-secondary: #426072;
+  --accent: #226d88;
+  --accent-soft: #226d881a;
+}
+:root[data-theme='aoko']:has(#public-content) {
+  --paper: #f5f9fc;
+  --light-west: #b3e6e2;
+  --light-east: #bfdbfb;
+  --light-south: #bcdfef;
+  --light-warm: #fae8ed;
+  --glint: #ffffffcc;
+  --character-mark: url("data:image/svg+xml,\
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 240' fill='none'>\
+    <defs>\
+    <linearGradient id='beam' x1='0' y1='.8' x2='1' y2='0' gradientUnits='objectBoundingBox'>\
+    <stop stop-color='%2377b1d9' stop-opacity='0'/>\
+    <stop offset='.65' stop-color='%2375adce'/>\
+    <stop offset='1' stop-color='%2378e1ee' stop-opacity='0'/>\
+    </linearGradient>\
+    <radialGradient id='bloom'>\
+    <stop stop-color='%23fff'/>\
+    <stop offset='.19' stop-color='%23abedfa' stop-opacity='.8'/>\
+    <stop offset='1' stop-color='%23aad9ef' stop-opacity='0'/>\
+    </radialGradient>\
+    </defs>\
+    <circle cx='181' cy='104' r='84' fill='url(%23bloom)'/>\
+    <path d='M0 210Q165 136 297 2' stroke='url(%23beam)' stroke-width='1.7'/>\
+    <path d='M36 206Q178 125 297 2' stroke='url(%23beam)' stroke-width='.85'/>\
+    <path d='M181 66V142M142 104H218' stroke='%23fff' stroke-width='1'/>\
+    <circle cx='181' cy='104' r='25' stroke='%2360a0bb' stroke-width='.9' stroke-dasharray='50 8 12 8' opacity='.7'/>\
+    <path transform='translate(181 104) scale(2.2)' fill='%2358a2bc' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(227 122) scale(0.6)' fill='%2358a2bc' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(111 101) scale(0.5)' fill='%2358a2bc' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(145 174) scale(0.4)' fill='%2358a2bc' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(181 104) scale(1.5)' fill='%23fff' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(91 143) scale(0.8)' fill='%23fff' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(237 65) scale(0.7)' fill='%23fff' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <circle cx='131' cy='80' r='2.4' fill='%2394c8de'/>\
+    <circle cx='216' cy='81' r='1.8' fill='%2386bdd6'/>\
+    </svg>");
+}
+
+:root[data-theme='alice']:has(#public-content) {
+  --paper: #191928;
+  --light-west: #333956;
+  --light-east: #42375d;
+  --light-south: #393859;
+  --light-warm: #462d43;
+  --glint: #c2b8ff23;
+  --character-mark: url("data:image/svg+xml,\
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 240' fill='none'>\
+    <defs>\
+    <radialGradient id='glow'>\
+    <stop stop-color='%23cac1f2' stop-opacity='.31'/>\
+    <stop offset='1' stop-color='%23aca6e1' stop-opacity='0'/>\
+    </radialGradient>\
+    <linearGradient id='moon' x1='0' y1='0' x2='1' y2='1'>\
+    <stop stop-color='%23f7e2c5'/>\
+    <stop offset='1' stop-color='%23c8bce0'/>\
+    </linearGradient>\
+    </defs>\
+    <circle cx='167' cy='107' r='106' fill='url(%23glow)'/>\
+    <path transform='translate(167 104) rotate(-10) scale(.6)' d='M31-60A67 67 0 1 0 62 30A59 59 0 1 1 31-60Z' fill='url(%23moon)' opacity='.85'/>\
+    <path transform='translate(187 93) scale(1)' fill='%23decfbc' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(220 53) scale(0.5)' fill='%23decfbc' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <path transform='translate(108 118) scale(0.4)' fill='%23decfbc' d='M0-14Q1-1 9 0Q1 1 0 14Q-1 1-9 0Q-1-1 0-14'/>\
+    <g fill='%23cec4e5'>\
+    <circle cx='138' cy='45' r='1.8'/>\
+    <circle cx='204' cy='121' r='2.2'/>\
+    <circle cx='81' cy='72' r='1.6'/>\
+    <circle cx='235' cy='143' r='1.4'/>\
+    </g>\
+    <path d='M62 185Q173 185 245 147' stroke='%23b5a4c3' stroke-linecap='round' opacity='.43'/>\
+    <g transform='translate(120 166) scale(.72)' fill='%23cec6e4'>\
+    <path d='M-23 6L-33 17L-13 11Q-6 16 3 13L5 21H7L6 11C18 6 12-8 18-10L24-12L16-14C12-24 0-19-1-10C-9-8-13 0-23 6Z'/>\
+    <path d='M-2-6Q-6 3-17 5' stroke='%234f526d' fill='none'/>\
+    <circle cx='11' cy='-14' r='1.2' fill='%23231c35'/>\
+    </g>\
+    </svg>");
+}
+
+:root[data-theme='soujuurou']:has(#public-content) {
+  --paper: #faf6ed;
+  --light-west: #d2dfc2;
+  --light-east: #f4d5b4;
+  --light-south: #cbdabc;
+  --light-warm: #ffedc8;
+  --glint: #fffef2ce;
+  --character-mark: url("data:image/svg+xml,\
+    <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 240' fill='none'>\
+    <defs>\
+    <radialGradient id='v'>\
+    <stop stop-color='white' offset='.28'/>\
+    <stop stop-color='white' stop-opacity='0' offset='1'/>\
+    </radialGradient>\
+    <mask id='fade'>\
+    <ellipse cx='160' cy='130' rx='132' ry='69' fill='url(%23v)'/>\
+    </mask>\
+    <linearGradient id='air' x1='0' x2='0' y1='0' y2='1'>\
+    <stop stop-color='%23a7b099'/>\
+    <stop offset='1' stop-color='%23eef1df'/>\
+    </linearGradient>\
+    <linearGradient id='pine' x1='0' x2='0' y1='0' y2='1'>\
+    <stop stop-color='%23708a74'/>\
+    <stop offset='1' stop-color='%23b8c5ad'/>\
+    </linearGradient>\
+    </defs>\
+    <circle cx='198' cy='99' r='26' fill='%23e4bc80' opacity='.65'/>\
+    <g mask='url(%23fade)'>\
+    <path fill='url(%23air)' d='M0 145L36 128L62 131L90 115L103 117L132 97L138 97L158 80L179 95L186 96L212 111L234 107L251 116L272 122L310 100V182H0Z'/>\
+    <path fill='%239eac95' opacity='.7' d='M12 159L18 131L70 114L93 134L103 129L129 144L150 138L180 121L193 119L207 110L226 117L247 114L291 88V203H0Z'/>\
+    <path d='M0 170Q109 154 182 148T300 126V192H0Z' fill='%23fff7ec' opacity='.65'/>\
+    <path fill='url(%23pine)' d='M0 118L60 140L71 145L106 154L140 164L212 151L234 140L254 137L270 125L300 120V204H0Z'/>\
+    <path fill='%23fff8e9' d='M32 175Q190 173 272 158L301 205H0Z' opacity='.8'/>\
+    </g>\
+    <g fill='%236b775e'>\
+    <path d='M99 78Q107 78 111 82Q114 76 125 73Q116 78 111 85Q106 80 99 78'/>\
+    <path d='M128 62Q134 63 137 66Q142 62 148 62Q139 65 137 69Q133 64 128 62'/>\
+    </g>\
+    </svg>");
+}
+
+body:has(#public-content):not(:has(#music-room))::before {
+  background:
+    radial-gradient(ellipse 49% 86% at -5% 9%, var(--light-west), transparent 93%),
+    radial-gradient(ellipse 54% 57% at 106% 0%, var(--light-east), transparent 94%),
+    radial-gradient(ellipse 38% 38% at 61% 112%, var(--light-warm), transparent),
+    radial-gradient(ellipse 50% 58% at 104% 103%, var(--light-south), transparent 90%),
+    var(--paper);
+}
+
+/* A single reflection drifts over the wash. Animate the layer, not the gradient. */
+body:has(#public-content):not(:has(#music-room))::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  right: -6vw;
+  bottom: -9vh;
+  width: min(78vw, 1260px);
+  height: min(69vh, 850px);
+  background:
+    radial-gradient(ellipse 95% 96% at 13% -17%,
+      transparent 66%, var(--glint) 88%, transparent 89.5%),
+    radial-gradient(ellipse 83% 83% at 86% 113%,
+      transparent 64%, var(--glint) 82%, transparent 86%);
+  mask-image: radial-gradient(ellipse 65% 70% at 71% 64%, black, transparent 92%);
+}
+
+@media (min-width: 860px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+  body:has(.study-hero)::after {
+    animation: window-light 30s ease-in-out infinite alternate;
+  }
+  body:has(.study-hero):has(dialog[open])::after {
+    animation-play-state: paused;
+  }
+}
+@keyframes window-light {
+  from { transform: translate(2%, 4%) rotate(-4deg); }
+  to { transform: translate(-3%, -4%) rotate(5deg); }
+}
+
+/* Float in the heading so longer titles wrap clear of the illustration. */
+.study-lead::before,
+.legacy-article .article-heading::before {
+  content: '';
+  float: right;
+  width: min(29%, 206px);
+  aspect-ratio: 5 / 4;
+  margin: -14px -10px 0 4px;
+  background: var(--character-mark) center / contain no-repeat;
+  opacity: .83;
+  pointer-events: none;
+}
+.legacy-article .article-heading::before {
+  width: min(24%, 158px);
+  margin-top: 0;
+  opacity: .67;
+}
+.theme-dialog .shell-dialog-inner {
+  background: var(--character-mark) right 68px top -13px / 122px auto no-repeat;
+}
+
+@media (max-width: 859px) {
+  body:has(#public-content)::after {
+    opacity: .65;
+  }
+  .study-lead::before,
+  .legacy-article .article-heading::before {
+    width: min(23%, 116px);
+    margin: -11px -5px 0 0;
+  }
+  .theme-dialog .shell-dialog-inner {
+    background-size: 86px auto;
+    background-position: right 60px top 0;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active), print {
+  .study-lead::before,
+  .legacy-article .article-heading::before {
+    content: none;
+  }
+  .theme-dialog .shell-dialog-inner {
+    background: none;
+  }
+}

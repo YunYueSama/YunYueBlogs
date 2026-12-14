@@ -1,7 +1,16 @@
 'use client';
 import { useUnsavedNavigation } from './useUnsavedNavigation';
-import Link from 'next/link';
-import { Expand, Minimize2, ListTree } from 'lucide-react';
+import { StudioBar } from './AdminShell';
+import {
+  Expand,
+  Minimize2,
+  ListTree,
+  ChevronRight,
+  CloudCheck,
+  FilePenLine,
+  Save as SaveIcon,
+  Keyboard,
+} from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -46,6 +55,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
   const listQuery = listParams.size ? '?' + listParams : '';
   const [phonePreview, setPhonePreview] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [activeSection, setActiveSection] = useState(0);
   const { count, outline } = useMemo(() => {
     const outline: { title: string; start: number; level: number }[] = [];
     let start = 0,
@@ -269,13 +279,9 @@ export function PostEditor({ id, version, fields, options }: Props) {
   }
   return (
     <div className="studio-editor" data-focus={focused || undefined} data-mode={tab}>
-      <header className="studio-heading">
-        <div>
-          <Link prefetch={false} href={'/admin/posts' + listQuery}>
-            ← 文稿管理
-          </Link>
-        </div>
+      <StudioBar>
         <div className="studio-editor-status" role="status">
+          {!dirty && !busy && !local && <CloudCheck size={16} />}
           {saved || localStatus || (dirty ? '有未保存的修改' : '已载入')}
           {serverFields.published && serverFields.slug && (
             <a href={'/posts/' + encodeURIComponent(serverFields.slug)} target="_blank" rel="noreferrer">
@@ -294,21 +300,23 @@ export function PostEditor({ id, version, fields, options }: Props) {
             预览
           </button>
         </div>
-        <div className="studio-actions">
-          <button onClick={openSettings}>发布设置</button>
-          <button disabled={busy || uploading || !!local} form="post-editor" className="studio-primary">
-            {busy
-              ? '正在保存…'
-              : draft.published
-                ? serverFields.published
-                  ? '更新文章'
-                  : '保存并公开'
-                : serverFields.published
-                  ? '撤回为草稿'
-                  : '保存草稿'}
-          </button>
-        </div>
-      </header>
+        <button disabled={busy || uploading || !!local} form="post-editor" className="editor-save">
+          <SaveIcon size={15} />
+          {busy
+            ? '正在保存…'
+            : draft.published
+              ? serverFields.published
+                ? '更新文章'
+                : '保存并公开'
+              : serverFields.published
+                ? '撤回为草稿'
+                : '保存草稿'}
+        </button>
+        <button className="studio-primary" onClick={openSettings}>
+          发布设置
+          <ChevronRight size={15} />
+        </button>
+      </StudioBar>
       {local && (
         <div className="studio-banner" role="status">
           <strong>检测到尚未同步的本机草稿</strong>
@@ -370,6 +378,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
       <form id="post-editor" onSubmit={submit} className="studio-stack">
         <div className="editor-heading">
           <small>
+            <FilePenLine size={16} />
             {serverFields.published ? '已公开' : '草稿'}
             {draft.seriesName && '　/　' + draft.seriesName}
           </small>
@@ -418,6 +427,15 @@ export function PostEditor({ id, version, fields, options }: Props) {
           <label className="studio-source">
             <textarea
               aria-label="Markdown 正文"
+              onSelect={(e) => {
+                const position = e.currentTarget.selectionStart;
+                setActiveSection(
+                  Math.max(
+                    0,
+                    outline.findLastIndex((h) => h.start <= position),
+                  ),
+                );
+              }}
               disabled={busy || !!local}
               value={draft.content}
               onChange={(e) => change('content', e.target.value)}
@@ -472,10 +490,11 @@ export function PostEditor({ id, version, fields, options }: Props) {
                 <ListTree size={17} />
                 本文目录
               </strong>
-              {outline.map((h) => (
+              {outline.map((h, i) => (
                 <button
                   type="button"
                   key={h.start}
+                  aria-current={i === activeSection ? 'location' : undefined}
                   style={{ paddingLeft: Math.min(h.level, 4) * 9 }}
                   onClick={() => jump(h.start)}
                 >
@@ -490,6 +509,24 @@ export function PostEditor({ id, version, fields, options }: Props) {
         <span>
           {count.toLocaleString('zh-CN')} 字　·　约 {Math.max(1, Math.ceil(count / 500))} 分钟阅读
         </span>
+        <button type="button" popoverTarget="desk-keys">
+          <Keyboard size={16} />
+          快捷键
+        </button>
+        <div popover="auto" id="desk-keys">
+          <p>
+            保存文稿 <kbd>Ctrl / ⌘ + S</kbd>
+          </p>
+          <p>
+            搜索创作间 <kbd>Ctrl / ⌘ + K</kbd>
+          </p>
+          <p>
+            折叠侧栏 <kbd>Ctrl / ⌘ + \</kbd>
+          </p>
+          <p>
+            退出专注 <kbd>Esc</kbd>
+          </p>
+        </div>
         <button type="button" aria-pressed={focused} onClick={() => setFocused(!focused)}>
           {focused ? <Minimize2 size={16} /> : <Expand size={16} />}
           {focused ? '退出专注' : '专注'}

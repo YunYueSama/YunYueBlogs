@@ -66,7 +66,7 @@ try {
       );
       await page.waitForTimeout(2600);
       const measured = await page.evaluate(() => {
-        const first = document.querySelector('.cluster-lead h3')?.getBoundingClientRect();
+        const first = document.querySelector('.study-lead h3')?.getBoundingClientRect();
         const n = performance.getEntriesByType('navigation')[0];
         return {
           lcpMs: window.siteVitals.lcp,

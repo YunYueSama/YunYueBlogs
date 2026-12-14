@@ -1,7 +1,7 @@
 import Link from '@/components/SiteLink';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
-import { PageTitle, PostRow } from '@/components/content/Common';
+import { PageTitle, PostList } from '@/components/content/Common';
 import { postCardFields, newest, segmentCandidates } from '@/components/content/data';
 export default async function Page({ params }: { params: Promise<{ tag: string }> }) {
   const name = (await params).tag;
@@ -19,9 +19,7 @@ export default async function Page({ params }: { params: Promise<{ tag: string }
       <Link className="content-back" href="/explore">
         ← 探索其他主题
       </Link>
-      {tag.posts.map((p) => (
-        <PostRow key={p.id} post={p} />
-      ))}
+      <PostList posts={tag.posts} />
     </div>
   );
 }

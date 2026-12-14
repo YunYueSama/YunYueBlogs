@@ -40,10 +40,23 @@ export function SectionTitle({
 export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="content-empty">{children}</p>;
 }
-export function PostRow({ post }: { post: PostCard }) {
+export function PostList({ posts, chronological = true }: { posts: PostCard[]; chronological?: boolean }) {
+  let previous = '';
+  return posts.map((post) => {
+    const month = dateText(dateOfPost(post)).slice(0, 7);
+    const first = chronological && previous !== month;
+    previous = month;
+    return (
+      <div key={post.id}>
+        {first && <h2 className="post-month">{month.slice(0, 4)} 年 {Number(month.slice(5))} 月</h2>}
+        <PostRow post={post} />
+      </div>
+    );
+  });
+}
+function PostRow({ post }: { post: PostCard }) {
   return (
     <article className="post-row">
-      <time>{dateText(dateOfPost(post))}</time>
       <div>
         <h3>
           <Link href={articleUrl(post.slug)}>{post.title}</Link>
@@ -55,9 +68,11 @@ export function PostRow({ post }: { post: PostCard }) {
               {tag.name}
             </Link>
           ))}
-          <span>{post.readingTime} 分钟阅读</span>
         </div>
       </div>
+      <time dateTime={dateOfPost(post).toISOString()}>
+        {dateText(dateOfPost(post))}<span>{post.readingTime} 分钟阅读</span>
+      </time>
       <Link aria-label={'阅读' + post.title} href={articleUrl(post.slug)}>
         <ArrowUpRight size={18} />
       </Link>

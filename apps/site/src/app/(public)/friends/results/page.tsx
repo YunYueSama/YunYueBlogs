@@ -1,3 +1,4 @@
+import { FriendAvatar } from '@/components/content/FriendAvatar';
 import { ArrowUpRight } from 'lucide-react';
 import Link from '@/components/SiteLink';
 import { imageVariant } from '@/lib/image-variants';
@@ -34,7 +35,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
       <div className="friend-list">
         {friends.map((row) => (
           <article key={row.id}>
-            {usableImage(row.avatar) && <img loading="lazy" src={imageVariant(row.avatar, 96)} alt="" />}
+            <FriendAvatar name={row.name} src={usableImage(row.avatar) ? imageVariant(row.avatar, 96) : ''} />
             <div>
               <h2>{row.name}</h2>
               <p>{row.description}</p>

@@ -38,8 +38,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
         </Link>
       </form>
       <div className="project-catalog">
-        {filtered.map((p) => (
-          <article key={p.id}>
+        {filtered.map((p, index) => (
+          <article key={p.id} className={p.featured && index === 0 ? 'project-lead' : undefined}>
+            {p.featured && index === 0 && <small>精选项目</small>}
             <FolderGit2 size={28} />
             <h2>{p.name}</h2>
             <p>{p.description}</p>

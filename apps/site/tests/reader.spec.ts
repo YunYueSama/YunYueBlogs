@@ -3,22 +3,27 @@ import { test, expect } from './browser';
 const title = '项目实战-智能文档助手';
 const article = '/posts/post_1783409121';
 const views = [
-  { width: 1440, height: 900, header: 60, hero: 387 },
-  { width: 390, height: 844, header: 56, hero: 250 },
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
 ];
-for (const { width, height, header, hero } of views) {
+for (const { width, height } of views) {
   test(`首页 ${width} 像素能看见同系列标题`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     const start = await page.locator('a').filter({ hasText: title }).first().boundingBox();
     expect(start!.y + start!.height).toBeLessThan(height);
-    expect(
-      await page.locator('header.shell-header').evaluate((el) => el.getBoundingClientRect().height),
-    ).toBe(header);
-    expect(await page.locator('.study-hero').evaluate((el) => el.getBoundingClientRect().height)).toBe(
-      hero,
-    );
+    const hero = (await page.locator('.study-hero').boundingBox())!;
+    const chapters = (await page.locator('.study-chapters a').first().boundingBox())!;
+    expect(chapters.y + chapters.height).toBeLessThan(height);
+    await expect(page.locator('.shell-header').getByLabel('一言')).toBeVisible();
+    if (width === 390) {
+      expect(hero.height).toBeLessThanOrEqual(215);
+      expect(start!.y).toBeGreaterThan(hero.y + hero.height);
+    } else {
+      expect(start!.x).toBeGreaterThan(hero.x + hero.width);
+      expect(hero.height).toBeGreaterThan(height * .65);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expect(page.locator('.series-cluster img[src*="LOGO"]')).toHaveCount(0);
     if (width === 390) {

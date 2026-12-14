@@ -1,88 +1,49 @@
-import { imageProps } from '@/lib/image-variants';
 import Link from '@/components/SiteLink';
-import { ArrowUpRight, Clock3 } from 'lucide-react';
-import { HomeRadio } from '@/components/public/Player';
-import { articleUrl, dateOfPost, dateText, realCover, type PostCard } from './data';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { articleUrl, dateOfPost, dateText, type PostCard } from './data';
+import { BookmarkButton } from './BookmarkButton';
 
-export function SeriesClusterCard({
-  lead,
-  companions,
-}: {
-  lead: PostCard;
-  companions: PostCard[];
-}) {
-  const cover = realCover(lead);
+export function SeriesClusterCard({ lead, companions }: { lead: PostCard; companions: PostCard[] }) {
+  const url = articleUrl(lead.slug);
+  const series = lead.seriesName && companions.every((p) => p.seriesName === lead.seriesName);
   return (
     <div className="series-cluster">
-      <article className="cluster-lead">
-        <h3 className="cluster-title">
-          <Link href={articleUrl(lead.slug)}>{lead.title}</Link>
-        </h3>
-        <div className="cluster-body">
-          <div className="cluster-copy">
-            <div className="content-meta">
-              {lead.seriesName && (
-                <span className="series-chip">
-                  {lead.seriesName}
-                  {lead.seriesOrder != null && ' · 第 ' + lead.seriesOrder + ' 篇'}
-                </span>
-              )}
-              <time dateTime={dateOfPost(lead).toISOString()}>{dateText(dateOfPost(lead))}</time>
-              <span>
-                <Clock3 size={13} />
-                {lead.readingTime} 分钟
-              </span>
-            </div>
-            <p className="two-lines">{lead.excerpt}</p>
-            <div className="content-tags">
-              {lead.tags
-                .map((tag) => (
-                  <Link key={tag.slug} href={'/tags/' + encodeURIComponent(tag.slug)}>
-                    {tag.name}
-                  </Link>
-                ))}
-            </div>
+      <article className="study-lead">
+        {lead.seriesName && (
+          <div className="study-series">
+            {lead.seriesName}
+            {lead.seriesOrder != null && '  /  第 ' + lead.seriesOrder + ' 篇'}
           </div>
-          {cover ? (
-            <Link
-              href={articleUrl(lead.slug)}
-              className="cluster-cover"
-              aria-label={'阅读' + lead.title}
-            >
-              <img {...imageProps(cover, 480, '(max-width:767px) 24vw, 20vw')} alt="" />
-            </Link>
-          ) : null}
+        )}
+        <h3>
+          <Link href={url}>{lead.title}</Link>
+        </h3>
+        <p>{lead.excerpt}</p>
+        <div className="study-read">
+          <Link href={url}>
+            阅读全文 <ArrowRight size={17} />
+          </Link>
+          <time dateTime={dateOfPost(lead).toISOString()}>{dateText(dateOfPost(lead))}</time>
+          <span>{lead.readingTime} 分钟阅读</span>
+          <BookmarkButton url={url} title={lead.title} compact />
         </div>
       </article>
-      <div className="home-radio-mobile">
-        <HomeRadio />
-      </div>
       {!!companions.length && (
-        <div className="cluster-siblings">
+        <section className="study-chapters">
+          <h2>{series ? '同系列文章' : '最近文章'}</h2>
           {companions.map((post) => (
-            <article key={post.id}>
-              <span className="series-day">
-                {post.seriesOrder != null
-                  ? 'Day ' + post.seriesOrder
+            <Link key={post.id} href={articleUrl(post.slug)}>
+              <em>
+                {series && post.seriesOrder != null
+                  ? String(post.seriesOrder).padStart(2, '0')
                   : dateText(dateOfPost(post)).slice(5)}
-              </span>
-              <div>
-                <h3>
-                  <Link href={articleUrl(post.slug)}>{post.title}</Link>
-                </h3>
-                <p>{post.excerpt}</p>
-                <small>{post.readingTime} 分钟阅读</small>
-              </div>
-              <Link href={articleUrl(post.slug)} aria-label={'阅读' + post.title}>
-                <ArrowUpRight size={17} />
-              </Link>
-            </article>
+              </em>
+              <span>{post.title}</span>
+              <ArrowUpRight size={17} />
+            </Link>
           ))}
-        </div>
+        </section>
       )}
-      <Link className="cluster-archive-link" href="/archive">
-        全部文章 <ArrowUpRight size={14} />
-      </Link>
     </div>
   );
 }

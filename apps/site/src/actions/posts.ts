@@ -1,8 +1,9 @@
 'use server';
 import { pinyin } from 'pinyin-pro';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { seriesTag } from '@/lib/series-cache';
 import { editorFields, type PostFields } from '@/components/admin/PostFields';
 import {
   address,
@@ -55,6 +56,7 @@ export async function savePost(id: string | null, version: string, payload: Post
             where: { id },
             select: {
               slug: true,
+              seriesName: true,
               published: true,
               publishedAt: true,
               updatedAt: true,
@@ -133,6 +135,7 @@ export async function savePost(id: string | null, version: string, payload: Post
         version: post.updatedAt.toISOString(),
         wasPublic: current?.published,
         previousSlug: current?.slug,
+        series: [current?.seriesName, data.seriesName],
         aliases: redirects.map(row => row.slug),
         tagSlugs: [...(current?.tags || []), ...tags].map((t) => t.slug),
       };
@@ -140,6 +143,8 @@ export async function savePost(id: string | null, version: string, payload: Post
     revalidatePath('/admin');
     revalidatePath('/admin/posts');
     if (result.wasPublic || payload.published) {
+      // Publishing, renaming or moving a chapter changes the previous chapter's next link too.
+      for (const name of new Set(result.series)) if (name) revalidateTag(seriesTag(name));
       const paths = new Set([
         '/',
         '/archive',
@@ -156,6 +161,7 @@ export async function savePost(id: string | null, version: string, payload: Post
     return {
       ok: true as const,
       id: result.id,
+      slug,
       version: result.version,
       message: payload.published ? result.wasPublic ? '已更新公开文章。' : '已发布到公开站。' : '草稿已保存，仅站长可见。',
     };
@@ -186,7 +192,7 @@ export async function bulkUpdatePosts(
     if (change.kind !== 'category' && change.kind !== 'published') throw new FormError('请选择整理方式。');
     const rows = await prisma.$transaction(async tx => {
       const rows = await tx.post.findMany({ where: { id: { in: selection.map(row => row.id) } },
-        select: { id: true, slug: true, content: true, published: true, publishedAt: true, updatedAt: true,
+        select: { id: true, slug: true, seriesName: true, content: true, published: true, publishedAt: true, updatedAt: true,
           tags: { select: { slug: true } }, redirects: { select: { slug: true } } } });
       if (rows.length !== selection.length || rows.some(row => row.updatedAt.toISOString() !== selection.find(item => item.id === row.id)?.version))
         throw new FormError('选中文稿已有更新，请刷新后重新选择；本批未修改。');
@@ -205,6 +211,9 @@ export async function bulkUpdatePosts(
     }, { isolationLevel: 'Serializable' });
     revalidatePath('/admin'); revalidatePath('/admin/posts');
     if (rows.some(row => row.published) || change.kind === 'published' && change.published) {
+      if (change.kind === 'published') {
+        for (const name of new Set(rows.map(row => row.seriesName))) if (name) revalidateTag(seriesTag(name));
+      }
       const paths = new Set(['/', '/archive', '/explore', '/rss.xml', '/api/public-data']);
       for (const row of rows) {
         paths.add('/posts/' + encodeURIComponent(row.slug));

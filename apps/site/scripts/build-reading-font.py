@@ -60,7 +60,11 @@ for index, codes in enumerate(groups):
     generated.add(filename)
     ranges = unicode_ranges(sorted(codes))
     css.append(f"@font-face{{font-family:'YunYue Serif';font-style:normal;font-weight:400;font-display:swap;src:url('/type/{filename}') format('woff2');unicode-range:{ranges};}}")
+    if index == 0:
+        core = filename
     print(f'{index}: {len(codes)} glyphs, {len(blob)} bytes', flush=True)
+css.append('/* Keep live quotes on the shared core font. A few rare characters can otherwise pull in many CJK subsets. */')
+css.append(f"@font-face{{font-family:'YunYue UI';font-style:normal;font-weight:400;font-display:swap;src:url('/type/{core}') format('woff2');}}")
 (root / 'src/styles/reading-fonts.css').write_text('\n'.join(css)+'\n',encoding='utf-8')
 for previous in out.glob('reading-serif-*.woff2'):
     if previous.name not in generated:

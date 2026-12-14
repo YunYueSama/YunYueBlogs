@@ -3,7 +3,7 @@ import { ThemeSelect } from '@/components/ThemeSelect';
 import type { Prisma } from '@prisma/client';
 import { Search } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
-import { Empty, PageTitle, PostRow } from '@/components/content/Common';
+import { Empty, PageTitle, PostList } from '@/components/content/Common';
 import {
   dateOfPost,
   dateText,
@@ -46,7 +46,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   ]);
   const total = publicCount ?? dates.length;
   const months = [...new Set(dates.map((p) => dateText(dateOfPost(p)).slice(0, 7)))];
-  const allowedMonth = months.includes(month) ? month : '';
+  const allowedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
+  if (allowedMonth && !months.includes(allowedMonth)) months.unshift(allowedMonth);
   const hits = dates.filter(
     (p) => !allowedMonth || dateText(dateOfPost(p)).startsWith(allowedMonth),
   ).length;
@@ -93,6 +94,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
       <PageTitle description={total + ' 篇公开文章，按时间与主题翻阅。'}>文章归档</PageTitle>
       <form className="collection-filters" role="search">
         <label>
+          {allowedMonth && <input type="hidden" name="month" value={allowedMonth} />}
           <span>关键词</span>
           <span className="search-field">
             <Search size={16} />
@@ -137,7 +139,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
             {hits} 篇{allowedMonth ? ' · ' + month : ''}
           </p>
           {selected.length ? (
-            selected.map((p) => <PostRow key={p.id} post={p} />)
+            <PostList posts={selected} chronological={sort !== 'hot' && sort !== 'title'} />
           ) : (
             <Empty>没有符合条件的文章。可以重置筛选后重新查找。</Empty>
           )}

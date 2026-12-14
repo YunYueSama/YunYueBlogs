@@ -1,9 +1,24 @@
 import { notFound, permanentRedirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { Article } from '@/components/content/Article';
-import { realCover, articleUrl } from '@/components/content/data';
-import { segmentCandidates } from '@/components/content/data';
+import { realCover, articleUrl, segmentCandidates } from '@/components/content/data';
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
+import { seriesTag } from '@/lib/series-cache';
+
+function nextInSeries(seriesName: string, seriesOrder: number) {
+  const tag = seriesTag(seriesName);
+  return unstable_cache(
+    () => prisma.post.findFirst({
+      where: { published: true, seriesName, seriesOrder: { gt: seriesOrder } },
+      select: { slug: true, title: true },
+      orderBy: [{ seriesOrder: 'asc' }, { id: 'asc' }],
+    }),
+    ['series-next', tag, String(seriesOrder)],
+    { tags: [tag], revalidate: 1800 },
+  )();
+}
+
 const lookup = cache((slug: string) =>
   prisma.post.findFirst({
     where: { slug: { in: segmentCandidates(slug) }, published: true },
@@ -26,8 +41,12 @@ export default async function Page({ params }: Props) {
     if (alias) permanentRedirect(articleUrl(alias.post.slug));
     notFound();
   }
+  const next = post.seriesName && post.seriesOrder != null
+    ? await nextInSeries(post.seriesName, post.seriesOrder)
+    : null;
   return (
     <Article
+      next={next}
       kind="post"
       title={post.title}
       excerpt={post.excerpt}

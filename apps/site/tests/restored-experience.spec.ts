@@ -143,3 +143,34 @@ test('首次打开 Robin 时聊天窗口能在后续脚本请求被阻断时显�
   await expect(dialog.locator('textarea')).toBeVisible();
   await expect(page).toHaveURL(/\/about$/);
 });
+
+
+test('窄屏导航保留一言，三个角色分别记住换过的语录', async ({page})=>{
+  await page.setViewportSize({width:320,height:568});
+  await page.route('https://v1.hitokoto.cn/**', r=>r.fulfill({json:{hitokoto:'风吹过书页',from:'诗集',uuid:'test-mobile'}}));
+  await page.goto('/');
+  const header=page.locator('.shell-header').getByRole('complementary',{name:'一言'});
+  await expect(header.getByText('风吹过书页')).toBeInViewport();
+  await expect(header).toContainText('诗集');
+  const quote=page.getByRole('complementary',{name:'魔夜角色语录'});
+  const line=quote.locator('blockquote');
+  const picks=new Map<string,string>();
+  const theme=async(id:string)=>page.evaluate(t=>{
+    document.documentElement.dataset.theme=t;
+    window.dispatchEvent(new Event('yunyue:theme'));
+  },id);
+  for(const [id,name] of [['aoko','苍崎青子'],['alice','久远寺有珠'],['soujuurou','静希草十郎']]){
+    await theme(id);
+    await expect(quote).toContainText(name);
+    const before=await line.innerText();
+    await quote.getByRole('button',{name:'换一句角色语录'}).click();
+    await expect(line).not.toHaveText(before);
+    picks.set(id,await line.innerText());
+    await expect(quote.getByRole('link')).toHaveAttribute('href',/^https:/);
+  }
+  await page.reload();
+  for(const [id,text] of picks) {
+    await theme(id);
+    await expect(line).toHaveText(text);
+  }
+});

@@ -133,6 +133,7 @@ export function ThemeSwitcher() {
             <button
               type="button"
               key={t.id}
+              data-palette={t.id}
               aria-pressed={theme === t.id}
               onClick={() => {
                 setTheme(t.id);
@@ -149,6 +150,7 @@ export function ThemeSwitcher() {
                   alt=""
                 />
               )}
+              {open && <span className="theme-scene" aria-hidden="true" />}
               <span className="theme-swatches">
                 {t.swatches.map((s) => (
                   <i key={s} style={{ background: s }} />

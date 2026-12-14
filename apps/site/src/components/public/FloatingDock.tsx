@@ -38,7 +38,16 @@ export function FloatingDock() {
   const pointer = useRef<number | null>(null);
   const titleViewport = useRef<HTMLSpanElement>(null);
   const active = model.phase === 'playing' || model.phase === 'resolving-track';
-  const hasAudio = !!model.track && path !== '/music';
+  const [inView, setInView] = useState(path === '/');
+  useEffect(() => {
+    const radio = document.querySelector('.study-hero .home-radio');
+    setInView(!!radio);
+    if (!radio) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(radio);
+    return () => observer.disconnect();
+  }, [path]);
+  const hasAudio = !!model.track && path !== '/music' && !(desktop && path === '/' && inView);
   const openRobin = () => {
     setAside(false);
     setTab('chat');

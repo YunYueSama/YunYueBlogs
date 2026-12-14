@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '../styles/reading-fonts.css';
+
 @source not "../../public";
 :root,
 [data-theme='aoko'] {
@@ -115,26 +116,9 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    linear-gradient(
-      var(--scene-beam),
-      transparent 9%,
-      var(--scene-light) 15%,
-      transparent 28% 65%,
-      var(--scene-light) 66%,
-      transparent 77%
-    ),
-    radial-gradient(ellipse at 0% 50%, var(--scene-west), transparent 65%),
-    radial-gradient(ellipse at 100% 5%, var(--scene-east), transparent 68%), var(--bg-base);
-}
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.022;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath d='M0 0h150v150H0z' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E");
-  background-size: 150px;
+    radial-gradient(ellipse 60% 70% at 2% 2%, color-mix(in srgb,var(--scene-west) 47%,transparent),transparent),
+    radial-gradient(ellipse 60% 52% at 94% 88%,color-mix(in srgb,var(--scene-east) 23%,transparent),transparent),
+    linear-gradient(var(--scene-beam),transparent 22%,var(--scene-light) 73%,transparent),var(--bg-base);
 }
 a,
 button,
@@ -202,3 +186,10 @@ svg.lucide {
     scroll-padding-top: 64px;
   }
 }
+
+
+.missing-page {max-width:580px;margin:16vh auto;padding:32px}
+.missing-page small {letter-spacing:.14em;color:var(--accent-ink)}
+.missing-page h1 {font-size:clamp(28px,4vw,42px);margin-block:18px 8px}
+.missing-page p {color:var(--text-secondary);margin-bottom:22px}
+.missing-page a {display:inline-flex;padding:12px 20px;margin-right:14px;background:var(--accent-soft);color:var(--accent-ink);border-radius:12px}

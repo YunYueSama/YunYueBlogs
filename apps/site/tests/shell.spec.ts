@@ -172,7 +172,7 @@ test('音乐页准备一次当前地址，切换面板复用歌词，网关 HTML
   // The scene exposes the current and neighboring lines, not the old scrolling transcript.
   await expect(lyricPanel.locator('.scene-neighbor').filter({hasText:'第一句'})).toHaveCount(1);
   await expect(lyricPanel.locator('[aria-current] small')).toHaveText('Vocal credit');
-  await expect(lyricPanel.getByText('译文', {exact:true})).toHaveCount(0);
+  await expect(lyricPanel.locator('.scene-neighbor').filter({hasText:'第一句'}).locator('small')).toHaveText('译文');
   await expect(lyricPanel.getByRole('checkbox')).toHaveCount(0);
   await expect(lyricPanel.getByText('yue', {exact:true})).toHaveCount(0);
   await expect(lyricPanel.getByText(/^\d+:\d\d$/)).toHaveCount(0);

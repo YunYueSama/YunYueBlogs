@@ -1,10 +1,10 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useSpring } from 'framer-motion';
-import { Bookmark, Check, Copy, Focus, List, Share2, X } from 'lucide-react';
+import { Copy, Focus, List, Share2, X } from 'lucide-react';
 import type { Heading } from '@/lib/markdown';
 import { CodeCopy } from './CodeCopy';
-import { readBookmarks, saveBookmarks } from './bookmarks';
+import { BookmarkButton } from './BookmarkButton';
 const pendingViews = new Set<string>();
 function recordView(slug: string) {
   const key = 'yunyue:view:' + slug;
@@ -53,16 +53,11 @@ export function Reader({
   const toc = useRef<HTMLDialogElement>(null);
   const [focus, setFocus] = useState(false);
   const [size, setSize] = useState('normal');
-  const [saved, setSaved] = useState(false);
   const [message, setMessage] = useState('');
   const [active, setActive] = useState(headings[0]?.id || '');
   const progress = useSpring(0, { stiffness: 230, damping: 34 });
   useEffect(() => {
     if (slug) recordView(slug);
-    const read = () => setSaved(readBookmarks().items.some((item) => item.url === url));
-    read();
-    window.addEventListener('yunyue:bookmarks', read);
-    window.addEventListener('storage', read);
     try {
       setFocus(localStorage.getItem('yunyue:reading-focus') === 'true');
       const stored = localStorage.getItem('yunyue:reading-size');
@@ -70,11 +65,20 @@ export function Reader({
         stored === 'larger' ? 'large' : choices.some((row) => row.value === stored) ? stored! : 'normal',
       );
     } catch {}
-    return () => {
-      window.removeEventListener('yunyue:bookmarks', read);
-      window.removeEventListener('storage', read);
+  }, [slug]);
+  useEffect(() => {
+    if (!focus) return;
+    const leave = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        setFocus(false);
+        try {
+          localStorage.setItem('yunyue:reading-focus', 'false');
+        } catch {}
+      }
     };
-  }, [url, slug]);
+    document.addEventListener('keydown', leave);
+    return () => document.removeEventListener('keydown', leave);
+  }, [focus]);
   useEffect(() => {
     const shell = root.current;
     if (!shell) return;
@@ -132,28 +136,17 @@ export function Reader({
       if (!(error instanceof DOMException && error.name === 'AbortError')) await copyUrl();
     }
   }
-  function toggleBookmark() {
-    const { items, available } = readBookmarks();
-    if (!available) {
-      setMessage('浏览器未允许读取本机收藏。');
-      return;
-    }
-    const exists = items.some((item) => item.url === url);
-    const entries = items.filter((item) => item.url !== url);
-    if (!exists) entries.unshift({ title, url, updatedAt: Date.now() });
-    setMessage(
-      saveBookmarks(entries)
-        ? exists
-          ? '已移出本机收藏。'
-          : '已加入本机收藏。'
-        : '浏览器未允许保存收藏。',
-    );
-  }
-  const sectionDepth = Math.min(...headings.map(heading => heading.depth));
-  const activeIndex = headings.findIndex(heading => heading.id === active);
+  const sectionDepth = Math.min(...headings.map((heading) => heading.depth));
+  const activeIndex = headings.findIndex((heading) => heading.id === active);
   let parentIndex = activeIndex;
   while (parentIndex > 0 && headings[parentIndex].depth > sectionDepth) parentIndex--;
-  const shownHeadings = headings.filter((heading,index) => heading.depth === sectionDepth || (heading.depth <= sectionDepth + 1 && index > parentIndex && !headings.slice(parentIndex + 1,index).some(row => row.depth === sectionDepth)));
+  const shownHeadings = headings.filter(
+    (heading, index) =>
+      heading.depth === sectionDepth ||
+      (heading.depth <= sectionDepth + 1 &&
+        index > parentIndex &&
+        !headings.slice(parentIndex + 1, index).some((row) => row.depth === sectionDepth)),
+  );
   const contents = (drawer: boolean) => (
     <nav aria-label={drawer ? '移动端文章目录' : '文章目录'}>
       {shownHeadings.map((h) => (
@@ -178,6 +171,15 @@ export function Reader({
       <motion.div className="reading-progress" style={{ scaleX: progress }} aria-hidden="true" />
       <article className="reader-column">
         {header}
+        <CodeCopy>{children}</CodeCopy>
+      </article>
+      <aside className="reader-side">
+        {!focus && !!headings.length && (
+          <section className="reader-directory">
+            <strong>本文目录</strong>
+            {contents(false)}
+          </section>
+        )}
         <div className="reader-tools" aria-label="阅读工具">
           {!!headings.length && (
             <button className="mobile-toc-trigger" onClick={() => toc.current?.showModal()}>
@@ -202,14 +204,21 @@ export function Reader({
               </button>
             ))}
           </div>
-          <button onClick={() => {setFocus(!focus);try{localStorage.setItem('yunyue:reading-focus',String(!focus));}catch{}}} aria-pressed={focus}>
+          <button
+            className="reader-focus"
+            title={focus ? '退出专注' : '专注'}
+            onClick={() => {
+              setFocus(!focus);
+              try {
+                localStorage.setItem('yunyue:reading-focus', String(!focus));
+              } catch {}
+            }}
+            aria-pressed={focus}
+          >
             <Focus />
             专注
           </button>
-          <button onClick={toggleBookmark} aria-pressed={saved}>
-            {saved ? <Check /> : <Bookmark />}
-            {saved ? '已收藏' : '收藏'}
-          </button>
+          <BookmarkButton title={title} url={url} notify={setMessage} />
           <button onClick={copyUrl}>
             <Copy />
             复制链接
@@ -224,14 +233,12 @@ export function Reader({
             {message}
           </p>
         )}
-        <CodeCopy>{children}</CodeCopy>
-      </article>
-      {!focus && !!headings.length && (
-        <aside className="reader-side">
-          <section className="reader-directory"><strong>本文目录</strong>{contents(false)}</section>
-          <a className="reader-explore" href="/archive">返回文章归档 →</a>
-        </aside>
-      )}
+        {!focus && (
+          <a className="reader-explore" href="/archive">
+            返回文章归档 →
+          </a>
+        )}
+      </aside>
       <dialog
         className="toc-sheet"
         aria-label="本文目录"

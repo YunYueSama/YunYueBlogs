@@ -22,8 +22,10 @@ export function Gallery({
   const [opened, setOpened] = useState(previewOnly);
   const [index, setIndex] = useState(initialIndex),
     [zoom, setZoom] = useState(false);
+  const [failed, setFailed] = useState(false);
   const pos = useRef<number | null>(null);
   const select = (next: number) => {
+    setFailed(false);
     setIndex((next + images.length) % images.length);
     setZoom(false);
   };
@@ -108,8 +110,9 @@ export function Gallery({
                   select(index + (event.changedTouches[0].clientX < start ? 1 : -1));
               }}
             >
-              {opened && (
-                <img
+              {opened && (failed ?
+                <button className="lightbox-retry" onClick={() => setFailed(false)}>图片加载失败，点击重试</button> :
+                <img key={item.url} onError={() => setFailed(true)}
                   src={item.preview || item.url}
                   alt={item.caption || label}
                   onDoubleClick={() => setZoom(!zoom)}

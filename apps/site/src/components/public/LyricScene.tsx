@@ -36,7 +36,7 @@ function arrangeCloud(root: HTMLElement, words: HTMLElement[]) {
       for (let n = 0; n < 140; n++) {
         const angle = n * 2.4 + i;
         const radius = 18 * Math.sqrt(n + 1);
-        x = Math.max(minX, Math.min(maxX, side * width * 0.22 + radius * Math.cos(angle)));
+        x = Math.max(minX, Math.min(maxX, side * Math.min(width * 0.22, 158) + radius * Math.cos(angle)));
         y = Math.sin(angle) * radius * 0.78;
         if (free(x, y)) break;
         if (n === 139) y = Math.max(...boxes.map((b) => b.y + b.h / 2)) + h / 2 + 16;
@@ -53,19 +53,38 @@ function arrangeCloud(root: HTMLElement, words: HTMLElement[]) {
   });
 }
 
+// Keep whole words together, reserving one per remaining column. The source
+// offset is also the index into the media timestamps after punctuation is joined.
+function splitWords(words: { offset: number }[], length: number, count: number) {
+  const cuts = [0];
+  for (let i = 1; i < words.length && cuts.length < count; i++) {
+    const nextOffset = words[i + 1]?.offset ?? length;
+    if (
+      (words[i].offset + nextOffset) / 2 >= (length * cuts.length) / count ||
+      words.length - i === count - cuts.length
+    )
+      cuts.push(i);
+  }
+  return cuts;
+}
+
 /** Layout is prepared once; playback frames only paint the active line's existing nodes. */
 const SceneWords = memo(function SceneWords({ row, style, moving, motion, position, getPosition }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const timed = Boolean(row.line.words?.length);
+  const writing = useRef<((cursor: number) => void) | undefined>(undefined);
+  const written = useRef(0);
   const seekPosition = moving ? null : position;
   const prepared = useMemo(() => {
     const characters = Array.from(row.line.text);
-    const timings = row.line.words?.length
-      ? compileLyricCharacters(row.line, row.end)
-      : characters.map(() => ({ start: row.line.time, duration: 0.001 }));
+    const timings =
+      row.line.words?.length || style === 'nebbia'
+        ? compileLyricCharacters(row.line, row.end)
+        : characters.map(() => ({ start: row.line.time, duration: 0.001 }));
     const words: { text: string; offset: number; start: number; end: number }[] = [];
     let offset = 0;
-    for (const { segment } of new Intl.Segmenter('zh', { granularity: 'word' }).segment(row.line.text)) {
+    const locale = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(row.line.text) ? 'ja' : 'zh';
+    for (const { segment } of new Intl.Segmenter(locale, { granularity: 'word' }).segment(row.line.text)) {
       const count = Array.from(segment).length,
         first = timings[offset],
         last = timings[offset + count - 1];
@@ -75,11 +94,68 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
       offset += count;
     }
     const middle = (words.length - 1) / 2;
-    const weight = (index: number) =>
-      Math.min(4, words[index].text.trim().length) * 0.04 - Math.abs(index - middle) / words.length;
+    const weight = (index: number) => {
+      const text = words[index].text.trim();
+      // The browser tokenizer separates Japanese particles into individual words.
+      const particle = /^(は|の|に|へ|で|が|を|と|も|的|了|着|和|地)$/u.test(text);
+      const emphasis = /\p{Script=Han}/u.test(text) ? 0.2 : Math.min(0.36, text.length * 0.08);
+      return emphasis - (0.18 * Math.abs(index - middle)) / words.length - (particle ? 0.36 : 0);
+    };
     const hero = words.reduce((at, _, i) => (weight(i) > weight(at) ? i : at), 0);
-    return { characters, timings, words, hero };
-  }, [row]);
+    const length = characters.length;
+    const columns =
+      (style === 'nebbia' || style === 'lumiere') &&
+      characters.filter((ch) =>
+        /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(ch),
+      ).length >=
+        length * 0.65 &&
+      length <= 32 &&
+      words.every((w) => w.text.length <= 8);
+    // The window has a large handwritten opening followed by smaller groups.
+    const groups =
+      style === 'partita'
+        ? Math.min(5, Math.max(2, Math.ceil(length / 4)))
+        : style === 'tilt'
+          ? length < 6
+            ? 1
+            : length < 17
+              ? 2
+              : length < 30
+                ? 3
+                : 4
+          : style === 'nebbia'
+            ? Math.min(6, 1 + Math.ceil((length - 1) / 3))
+            : Math.ceil(length / 6);
+    const cuts = splitWords(words, length, Math.min(words.length, groups));
+    const rows = cuts.map((start, i) => {
+      const end = cuts[i + 1] ?? words.length;
+      return { start, end, size: (words[end]?.offset ?? length) - words[start].offset };
+    });
+    return { characters, timings, words, hero, rows, columns };
+  }, [row, style]);
+
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el || style !== 'nebbia' || !motion) return;
+    const abort = new AbortController();
+    // Defer the dictionary until the reader actually chooses the fog scene.
+    void import('./mist-writing')
+      .then(async ({ mistWriter }) => {
+        if (abort.signal.aborted) return;
+        const paint = await mistWriter(el, prepared.characters, abort.signal);
+        if (abort.signal.aborted) return;
+        writing.current = paint;
+        paint?.(written.current);
+      })
+      .catch(() => {
+        /* The normal text remains available if the lazy chunk fails offline. */
+      });
+    return () => {
+      abort.abort();
+      writing.current = undefined;
+    };
+  }, [style, prepared, motion]);
+
   useLayoutEffect(() => {
     const el = root.current;
     if (!el || style !== 'cadenza') return;
@@ -96,10 +172,22 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    // Plain LRC has no word boundaries. Highlight the whole line without inventing timings.
-    if (!timed && style !== 'claddagh') return;
+    // Plain LRC highlights the whole line. The fog scene can still draw it over its duration.
+    if (!timed && style !== 'claddagh' && style !== 'nebbia') return;
     const chars = [...el.querySelectorAll<HTMLElement>('[data-character]')];
     const words = [...el.querySelectorAll<HTMLElement>('[data-word]')];
+    const steps =
+      style === 'partita' || style === 'tilt'
+        ? Array.from(el.querySelectorAll<HTMLElement>('.scene-word-row'), (node, i) => {
+            const { start, end } = prepared.rows[i];
+            return {
+              node,
+              begin: prepared.words[start].start,
+              finish: prepared.words[end - 1].end,
+              last: '',
+            };
+          })
+        : [];
     const lastPaint = new Float64Array(chars.length).fill(-1);
     const lastEnter = new Float64Array(words.length).fill(-1);
     const lastPulse = new Float64Array(words.length).fill(-1);
@@ -125,64 +213,101 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
       if (stamp - lastFrame >= 1000 / 60 - 1) {
         lastFrame = stamp;
         const time = getPosition();
+        // Following the audio clock keeps a paused seek and a live frame identical.
+        // When browsing a future line, show the composition without waiting for playback.
+        const preview = !motion || time < row.line.time || (time === 0 && !moving);
+        for (const step of steps) {
+          const elapsed = time - step.begin + (style === 'tilt' ? 0.25 : 0.18);
+          const phase = preview ? 1 : clamp(elapsed / (style === 'tilt' ? 0.55 : 0.4));
+          const passed = time > step.finish;
+          const key = phase.toFixed(3) + passed;
+          if (step.last === key) continue;
+          step.last = key;
+          const t = phase * 4;
+          const spring = phase === 1 ? 1 : 1 - Math.exp(-t) * (Math.cos(t) + Math.sin(t));
+          step.node.style.setProperty('--arrival', String(spring));
+          step.node.style.setProperty('--guide', String(1 - (1 - phase) ** 3));
+          step.node.style.setProperty('--step-opacity', String(Math.min(1, phase * 4)));
+          step.node.style.setProperty('--guide-alpha', passed ? '0.22' : '0.78');
+        }
         let sung = 0;
         prepared.timings.forEach((mark, i) => {
           const amount = clamp((time - mark.start) / mark.duration);
           sung += amount;
           const progress = timed ? Math.round(amount * 1000) / 10 : 100;
-          if (chars[i] && progress !== lastPaint[i]) {
+          if (!writing.current && chars[i] && progress !== lastPaint[i]) {
             chars[i].style.setProperty('--character-progress', progress + '%');
             // Only the syllable being sung needs clipped gradient text.
             chars[i].style.color =
               progress === 0 ? 'var(--music-ink)' : progress === 100 ? 'var(--accent-ink)' : '';
+            if (style === 'lumiere' || style === 'tilt') {
+              chars[i].style.setProperty('--lit', motion ? Math.sin(amount * Math.PI).toFixed(3) : '0');
+            }
             lastPaint[i] = progress;
           }
         });
-        words.forEach((word, i) => {
-          const mark = prepared.words[i];
-          const enter = motion ? 1 - Math.pow(1 - clamp((time - mark.start + 0.16) / 0.5), 3) : 1;
-          const light = time < mark.start ? 0.79 : time <= mark.end ? 1 : 0.9;
-          if (motion && style !== 'monet') {
-            const t = Math.max(0, time - mark.start);
-            const pulse =
-              Math.min(1.06, 1 - Math.exp(-10 * t) * (Math.cos(10 * t) + Math.sin(10 * t))) *
-              (1 - clamp((time - mark.end) / 0.48)) ** 2;
-            if (pulse !== lastPulse[i]) {
-              word.style.setProperty('--pulse', pulse.toFixed(3));
-              lastPulse[i] = pulse;
+        if (style === 'nebbia') {
+          written.current = preview ? chars.length : Math.min(chars.length, sung);
+          writing.current?.(written.current);
+        }
+        if (style !== 'claddagh' && !(style === 'nebbia' && writing.current))
+          words.forEach((word, i) => {
+            const mark = prepared.words[i];
+            const enter = preview ? 1 : 1 - Math.pow(1 - clamp((time - mark.start + 0.16) / 0.5), 3);
+            const light = time < mark.start ? 0.79 : time <= mark.end ? 1 : 0.9;
+            if (style === 'monet' && motion) {
+              const rise = Math.max(0.08, (mark.end - mark.start) * 1.18);
+              const fade = Math.max(row.end, mark.end + 1.05) - mark.start - rise;
+              const t = time - mark.start;
+              const amount = clamp(t < rise ? t / rise : 1 - (t - rise) / Math.max(0.18, fade));
+              if (lastPulse[i] !== amount) {
+                word.style.setProperty('--pulse', (amount * amount * (3 - 2 * amount)).toFixed(3));
+                lastPulse[i] = amount;
+              }
+              return;
             }
-          }
-          if (lastEnter[i] !== enter) {
-            word.style.setProperty('--word-enter', enter.toFixed(3));
-            lastEnter[i] = enter;
-          }
-          if (lastLight[i] !== light) {
-            word.style.setProperty('--word-light', String(light));
-            lastLight[i] = light;
-          }
-        });
+            if (motion && (style === 'classic' || style === 'cadenza' || style === 'partita')) {
+              const t = Math.max(0, time - mark.start);
+              const pulse =
+                Math.min(1.06, 1 - Math.exp(-10 * t) * (Math.cos(10 * t) + Math.sin(10 * t))) *
+                (1 - clamp((time - mark.end) / 0.48)) ** 2;
+              if (pulse !== lastPulse[i]) {
+                word.style.setProperty('--pulse', pulse.toFixed(3));
+                lastPulse[i] = pulse;
+              }
+            }
+            if (lastEnter[i] !== enter) {
+              word.style.setProperty('--word-enter', enter.toFixed(3));
+              lastEnter[i] = enter;
+            }
+            if (lastLight[i] !== light) {
+              word.style.setProperty('--word-light', String(light));
+              lastLight[i] = light;
+            }
+          });
         if (style === 'claddagh' && motion && advances.length) {
-          const radius = width * 0.54;
+          // Leave space for the largest focused glyph and for the translation below.
+          const travel = Math.max(0, (height - glyphHeight * 1.65) / 2);
+          const radius = Math.max(1, Math.min(width * 0.59, travel * 1.46));
           const index = Math.min(sung, chars.length - 1);
           const left = Math.floor(index);
           const center = (advances[0] + advances[advances.length - 1]) / 2;
           const current = advances[left] + (index - left) * (advances[Math.ceil(index)] - advances[left]);
-          const focus = timed
-            ? center + (current - center) * clamp(1 + (time - row.line.time) / 0.42)
-            : center;
+          const focus =
+            timed && !preview
+              ? center + (current - center) * clamp(1 + (time - row.line.time) / 0.42)
+              : center;
           const span = Math.max(1, advances[advances.length - 1]);
-          const scale = Math.min(1, ((timed ? 3.9 : 1.84) * radius) / span);
-          // Tilt and curvature share the vertical space left above the paired translation.
-          const travel = Math.max(0, (height - glyphHeight * 1.2) / 2);
-          const arcHeight = Math.min(radius * 0.09, travel * 0.53);
-          const tilt = -Math.min(0.25, (travel - arcHeight) / Math.max(1, radius));
+          const scale = Math.min(1.32, ((timed && !preview ? 4.2 : 1.95) * radius) / span);
+          const arcHeight = radius * 0.16;
+          const tilt = -Math.PI / 4;
           chars.forEach((node, i) => {
             const angle = ((advances[i] - focus) * scale) / Math.max(1, radius);
             const depth = (1 + Math.cos(angle)) / 2;
-            const u = radius * Math.sin(angle) * (0.48 + 0.52 * depth);
-            const v = arcHeight * Math.cos(angle);
+            const u = radius * Math.sin(angle * 0.88);
+            const v = arcHeight * (Math.cos(angle) - 0.7);
             const x = u * Math.cos(tilt) - v * Math.sin(tilt);
-            const y = u * Math.sin(tilt) + v * Math.cos(tilt);
+            const y = Math.max(-travel, Math.min(travel, u * Math.sin(tilt) + v * Math.cos(tilt)));
             const rotation =
               tilt -
               Math.atan(
@@ -194,15 +319,19 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
               'px,' +
               y.toFixed(1) +
               'px) rotate(' +
-              rotation.toFixed(3) +
+              Math.max(-0.663, Math.min(0.663, rotation)).toFixed(3) +
               'rad) scale(' +
-              (Math.max(0.6, scale) * (0.55 + 0.45 * depth)).toFixed(3) +
+              (
+                Math.min(1, Math.max(0.45, scale)) *
+                (0.28 + 0.72 * depth ** 1.5) *
+                (1 + 0.28 * clamp(1 - Math.abs(angle) / 0.46) ** 2)
+              ).toFixed(3) +
               ')';
-            node.style.opacity = String(clamp((1.64 - Math.abs(angle)) / 0.65) * (0.38 + 0.62 * depth));
+            node.style.opacity = String(clamp((1.32 - Math.abs(angle)) / 0.48) * (0.38 + 0.62 * depth));
           });
         }
       }
-      if (moving && timed) frame = requestAnimationFrame(paint);
+      if (moving && (timed || style === 'nebbia')) frame = requestAnimationFrame(paint);
     };
     const resize = new ResizeObserver(([entry]) => {
       width = entry.contentRect.width;
@@ -221,12 +350,7 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
     };
   }, [prepared, style, moving, motion, seekPosition, getPosition, timed]);
   const character = (text: string, index: number) => (
-    <span
-      key={index}
-      data-character={index}
-      className="lyric-karaoke-character sung-word"
-      aria-hidden="true"
-    >
+    <span key={index} data-character={index} className="lyric-karaoke-character sung-word" aria-hidden="true">
       {text === ' ' ? '\u00a0' : text}
     </span>
   );
@@ -241,42 +365,41 @@ const SceneWords = memo(function SceneWords({ row, style, moving, motion, positi
       {Array.from(item.text).map((text, i) => character(text, item.offset + i))}
     </span>
   );
-  const length = prepared.characters.length;
-  const count = Math.min(
-    prepared.words.length,
-    style === 'tilt' ? (length < 6 ? 1 : length < 17 ? 2 : length < 30 ? 3 : 4) : length < 10 ? 2 : 3,
+  const { columns, rows } = prepared;
+  const group = ({ start, end }: (typeof rows)[number], i: number) => (
+    <span className="scene-word-row" data-emphasis={i === Math.floor(rows.length / 2) || undefined} key={i}>
+      {prepared.words.slice(start, end).map((item, j) => word(item, start + j))}
+    </span>
   );
-  const cuts = [0];
-  let cursor = 0;
-  for (let i = 0; i < prepared.words.length; i++) {
-    cursor += Array.from(prepared.words[i].text).length;
-    const remaining = prepared.words.length - i - 1,
-      needed = count - cuts.length;
-    const nextLength = Array.from(prepared.words[i + 1]?.text || '').length;
-    if (needed > 0 && (cursor + nextLength / 2 >= (length * cuts.length) / count || remaining === needed))
-      cuts.push(i + 1);
-  }
   return (
     <div
       ref={root}
       className={'scene-words' + (!timed ? ' line-timed' : '')}
       data-timing={timed ? 'word' : 'line'}
       data-long={prepared.characters.length > 28 || undefined}
+      data-columns={columns || undefined}
+      style={
+        columns
+          ? ({
+              '--columns': rows.length,
+              '--tallest': Math.max(...rows.map((r) => r.size)),
+            } as CSSProperties)
+          : undefined
+      }
       aria-label={row.line.text}
     >
-      {style === 'claddagh'
-        ? prepared.characters.map(character)
-        : style === 'partita' || style === 'tilt'
-          ? cuts.map((start, i) => (
-              <span
-                className="scene-word-row"
-                data-emphasis={i === Math.floor(count / 2) || undefined}
-                key={i}
-              >
-                {prepared.words.slice(start, cuts[i + 1]).map((item, j) => word(item, start + j))}
-              </span>
-            ))
-          : prepared.words.map(word)}
+      {style === 'claddagh' ? (
+        prepared.characters.map(character)
+      ) : columns && style === 'nebbia' ? (
+        <>
+          {group(rows[0], 0)}
+          {rows.length > 1 && <span className="mist-columns">{rows.slice(1).map(group)}</span>}
+        </>
+      ) : columns || style === 'partita' || style === 'tilt' ? (
+        rows.map(group)
+      ) : (
+        prepared.words.map(word)
+      )}
     </div>
   );
 });
@@ -321,7 +444,10 @@ export function LyricScene({
       const focus = rail.indexOf(content);
       if (focus < 0) return;
       const heights = rail.map((node) => node.offsetHeight);
-      const gap = Math.min(22, scene.clientHeight * 0.028);
+      const gap =
+        style === 'still'
+          ? Math.min(32, scene.clientHeight * 0.07)
+          : Math.min(22, scene.clientHeight * 0.028);
       rail[focus].style.setProperty('--line-shift', '0px');
       for (const direction of [-1, 1]) {
         let edge = (heights[focus] * scale) / 2;
@@ -343,17 +469,18 @@ export function LyricScene({
   return (
     <div ref={root} className="lyric-scene" data-style={style} data-moving={moving} data-motion={motion}>
       {style === 'lumiere' && (
-        <div className="scene-echo" aria-hidden="true">
-          <span>{rows[focusIndex - 1]?.line.text}</span>
-          <span>{rows[focusIndex + 1]?.line.text}</span>
-        </div>
-      )}
-      {style === 'lumiere' && (
-        <div className="scene-light" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </div>
+        <>
+          <div className="scene-echo" aria-hidden="true">
+            <span>{rows[focusIndex - 1]?.line.text}</span>
+            <span>{current.line.text}</span>
+          </div>
+          <div className="scene-light" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+        </>
       )}
       {style === 'claddagh' && <div className="scene-orbit" aria-hidden="true" />}
       {neighbors ? (
@@ -370,6 +497,7 @@ export function LyricScene({
                 aria-label={[row.line.text, row.translation].filter(Boolean).join(' ')}
                 className="scene-neighbor"
                 data-distance={Math.abs(delta)}
+                data-upcoming={delta > 0 || undefined}
                 onClick={() => seek(row.line.time)}
               >
                 {selected && style === 'still' ? (

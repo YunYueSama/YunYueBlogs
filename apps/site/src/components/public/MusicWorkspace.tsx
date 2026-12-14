@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type RefObject,
 } from 'react';
 import {
   AudioLines,
@@ -75,6 +76,7 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 function TrackControls({
+  artwork,
   switchTab,
   ownBackground,
   fullscreen,
@@ -86,6 +88,7 @@ function TrackControls({
   tuning,
   setTuning,
 }: {
+  artwork: RefObject<HTMLImageElement | null>;
   switchTab: () => void;
   ownBackground: boolean;
   fullscreen: boolean;
@@ -102,6 +105,19 @@ function TrackControls({
   const disabled = !track || phase === 'loading-playlist';
   const mode = modes[model.mode];
   const [settingsTab, setSettingsTab] = useState<'lyrics' | 'background'>('lyrics');
+  const swatch = useRef<HTMLCanvasElement>(null);
+  const cover = coverImage(track);
+  // Reopening the picker used to re-request an unavailable or uncached cover.
+  // Reuse the background image even for CDNs that disallow pixel readback.
+  useLayoutEffect(() => {
+    const img = artwork.current;
+    const surface = swatch.current;
+    if (!surface || !img || settingsTab !== 'background') return;
+    const draw = () => surface.getContext('2d')?.drawImage(img, 0, 0, surface.width, surface.height);
+    if (img.naturalWidth) draw();
+    else img.addEventListener('load', draw);
+    return () => img.removeEventListener('load', draw);
+  }, [artwork, cover, settingsTab]);
   const [preview, setPreview] = useState<number | null>(null);
   const dragging = useRef(false);
   const dragValue = useRef(0);
@@ -311,9 +327,7 @@ function TrackControls({
                 onClick={() => setBackground(value)}
               >
                 <span className={'music-background-preview ' + value} aria-hidden="true">
-                  {value === 'latent' && coverImage(track) && (
-                    <img src={coverImage(track)} alt="" decoding="async" referrerPolicy="no-referrer" />
-                  )}
+                  {value === 'latent' && cover && <canvas key={cover} ref={swatch} width={16} height={10} />}
                 </span>
                 <span>{label}</span>
               </button>
@@ -537,6 +551,7 @@ export function MusicWorkspace() {
   const { track, phase } = usePlayer();
   const [tab, setTab] = useState<'lyrics' | 'playlist'>('lyrics');
   const stage = useRef<HTMLElement>(null);
+  const artwork = useRef<HTMLImageElement>(null);
   const disc = useRef<HTMLDivElement>(null);
   const previousRect = useRef<DOMRect | undefined>(undefined);
   const changeTab = (next: typeof tab) => {
@@ -687,6 +702,7 @@ export function MusicWorkspace() {
         onFocusCapture={wake}
       >
         <MusicBackdrop
+          artworkRef={artwork}
           mode={background}
           tuning={tuningByMode[background]}
           cover={cover}
@@ -741,9 +757,6 @@ export function MusicWorkspace() {
                 )}{' '}
                 {status}
               </span>
-              {tab === 'lyrics' && appearance === 'monet' && track?.artist && (
-                <div className="poster-artist">{track.artist}</div>
-              )}
               <h2>{track?.title || '云端音乐'}</h2>
               <p>
                 {tab === 'lyrics' && appearance === 'monet'
@@ -775,6 +788,7 @@ export function MusicWorkspace() {
         </div>
         <div className="music-transport">
           <TrackControls
+            artwork={artwork}
             ownBackground={scene !== background}
             switchTab={() => changeTab(tab === 'lyrics' ? 'playlist' : 'lyrics')}
             fullscreen={fullscreen}

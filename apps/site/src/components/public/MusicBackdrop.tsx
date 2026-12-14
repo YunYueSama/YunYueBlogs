@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { backgroundDefaults, type MusicBackground, type BackgroundTuning } from './music-appearance';
 
 type Scene = MusicBackground | 'nebbia' | 'still';
@@ -50,6 +50,25 @@ function palette(img: HTMLImageElement | null) {
   });
 }
 
+// Reuse one refracted bead instead of calculating a new gradient per drop and frame.
+function rainBead() {
+  const sprite = document.createElement('canvas');
+  sprite.width = 32;
+  sprite.height = 40;
+  const pen = sprite.getContext('2d')!;
+  const reflection = pen.createRadialGradient(20, 28, 1, 16, 20, 18);
+  reflection.addColorStop(0, '#fffadc');
+  reflection.addColorStop(0.2, '#fff2c494');
+  reflection.addColorStop(0.47, '#24222d4a');
+  reflection.addColorStop(0.87, '#12121ca1');
+  reflection.addColorStop(1, '#f0f0ff66');
+  pen.fillStyle = reflection;
+  pen.beginPath();
+  pen.ellipse(16, 20, 14, 18, 0, 0, 2 * Math.PI);
+  pen.fill();
+  return sprite;
+}
+
 function Field({
   kind,
   seed,
@@ -71,7 +90,8 @@ function Field({
     if (!ctx) return;
     const noise = texture.current?.getContext('2d');
     const colors = kind === 'latent' ? palette(image) : [];
-    const dots = points(seed, kind === 'sora' ? 150 : kind === 'common' ? 35 : 88);
+    const bead = kind === 'nebbia' ? rainBead() : null;
+    const dots = points(seed, kind === 'sora' ? 150 : kind === 'common' ? 35 : 175);
     let w = 0,
       h = 0,
       frame = 0,
@@ -148,22 +168,17 @@ function Field({
             }
             if (i >= 15 || i % 3 === 0) ctx.fill();
             else ctx.stroke();
-          } else {
-            const cy = ((y + time * (0.025 + v * v * 0.14)) % 1) * h;
-            const cx = x * w + Math.sin(cy * 0.055 + p) * 1.4;
-            ctx.globalAlpha = 0.13 + 0.38 * r;
-            ctx.fillStyle = '#08111c99';
-            ctx.strokeStyle = '#ddf8ff96';
-            ctx.beginPath();
-            ctx.ellipse(cx, cy, 0.7 + r * 1.8, 1.4 + r * 3.3, 0.08, 0, 6.29);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(cx, cy, 1 + r, 0.3, 2.7);
-            ctx.stroke();
-            if (v > 0.5) {
-              ctx.fillStyle = '#c6e3f73a';
-              ctx.fillRect(cx - 0.5, cy - 25 * v, 1, 25 * v);
+          } else if (bead) {
+            const speed = Math.max(0, v - 0.72) ** 2;
+            const cy = ((y + time * speed) % 1) * h;
+            const cx = x * w + Math.sin(cy * 0.045 + p) * 1.4;
+            const radius = (1.4 + r * r * 4 + speed * 88) * Math.min(1, w / 650);
+            ctx.globalAlpha = 0.36 + 0.56 * r;
+            if (speed > 0.018) {
+              ctx.fillStyle = '#27252e38';
+              ctx.fillRect(cx - 0.7, cy - speed * 900, 1.4, speed * 900);
             }
+            ctx.drawImage(bead, cx - radius, cy - radius * 1.25, radius * 2, radius * 2.5);
           }
           ctx.restore();
         });
@@ -252,6 +267,7 @@ function WatercolorFilter() {
 }
 
 export function MusicBackdrop({
+  artworkRef,
   mode,
   cover,
   playing,
@@ -259,6 +275,7 @@ export function MusicBackdrop({
   tuning = backgroundDefaults[mode],
   seed,
 }: {
+  artworkRef: RefObject<HTMLImageElement | null>;
   mode: MusicBackground;
   cover: string;
   playing: boolean;
@@ -293,6 +310,7 @@ export function MusicBackdrop({
   const source = image?.getAttribute('src') === cover ? image : null;
   const artwork = cover && (
     <img
+      ref={artworkRef}
       key={cover}
       alt=""
       src={cover}
@@ -333,7 +351,12 @@ export function MusicBackdrop({
         </svg>
       )}
       <div className="backdrop-field">
-        {scene === 'nebbia' && <div className="street-lights" />}
+        {scene === 'nebbia' && (
+          <>
+            <div className="street-lights" />
+            <canvas className="mist-glass" />
+          </>
+        )}
         <div className="backdrop-texture">
           {artwork}
           {scene !== 'monet' && scene !== 'still' && (

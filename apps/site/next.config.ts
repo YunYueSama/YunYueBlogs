@@ -27,6 +27,7 @@ const config: NextConfig = {
   async headers() {
     const immutable = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
     return [
+      { source: '/nebbia/:file(nebbia-strokes\\.[a-f0-9]{8}\\.bin\\.gz)', headers: immutable },
       { source: '/shelf/:file([a-f0-9]{16}\\.webp)', headers: immutable },
       { source: '/shelf/:file([a-f0-9]{16}\\.avif)', headers: immutable },
       { source: '/type/:font([a-zA-Z0-9.-]+\\.[a-f0-9]{8,}\\.woff2)', headers: immutable },
@@ -38,6 +39,7 @@ const config: NextConfig = {
       // Content-addressed image names change when their bytes change.
       { source: '/images/optimized/:file([a-f0-9]{16}-[0-9]+\\.webp)', headers: immutable },
       { source: '/images/robin/:file([a-z0-9-]+-[a-f0-9]{8}\\.webp)', headers: immutable },
+      { source: '/images/mahoyo/:file([a-z0-9-]+-[a-f0-9]{8}\\.webp)', headers: immutable },
       {
         source: '/brand/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' }],

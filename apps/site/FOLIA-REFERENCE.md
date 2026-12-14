@@ -12,7 +12,11 @@
 
 参考 [registry.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/registry.rs) 和 [now_playing.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-ui/src/now_playing.rs)，保留九种网页构图：流光、云阶、静止、倾诉、回环、心象、雾笺、绘光、莫奈。
 
-布局参考 folia-visualizer/src/styles 下各样式的实现。流光与云阶按媒体时钟抬字和发光。云阶加交错引导角，倾诉按句长分行并突出重音行。回环按字宽沿斜椭圆分布，心象先放主词再按词框避让。静止只换三句，雾笺自带雨夜，绘光以横排窗口和光束显示，莫奈将歌手与标题放在左侧歌词上方，右侧是方形画框，窄于 768 像素或横屏高度不足时省略画框。
+对照 [folia-visualizer/src/styles](https://github.com/Techuouo520/Folia-rust/tree/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/styles) 逐项调整。流光按词入场、回落，云阶的左右引导线按每行首词展开。倾诉突出倾斜的重音行，回环沿 45 度斜椭圆移动，心象按词组权重排布并避让。静止保留前后各一句。绘光用暖色光框，中日文短句优先从右到左竖排，长句和拉丁文本横排。莫奈左上角只显示歌名与专辑，保留当前词扫光、上下句层次和右侧海报。
+
+雾笺使用 Canvas 2D 绘制雾面，按笔顺和路径长度逐段擦开。逐词歌词直接使用时间标记，普通 LRC 的手写过程按本句时长分配，不能当作实际演唱时间。没有笔顺的字符使用本机字形。拖动时按对应媒体位置重画，减少动态、浏览器不支持解压或字库加载失败时保留可读的文本。
+
+[AnimCJK 笔顺数据](https://github.com/Techuouo520/Folia-rust/tree/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/assets/nebbia) 取自 Folia 0.1.4 随附的独立数据文件，保持原始字节。文件放在 [public/nebbia](public/nebbia)，随附 [Arphic Public License](public/nebbia/ARPHICPL.TXT)、[权利说明](public/nebbia/COPYING.txt) 和 [来源说明](public/nebbia/NOTICE.txt)。只有启用雾笺且当前句包含汉字或假名时才请求这份约 1.31 MiB 的压缩数据，按内容哈希长期缓存。更新数据时同步修改文件名中的 SHA-256 前八位和加载路径，回退时恢复同版文件及代码。
 
 原文译文组成同一组，居中、缩放、换句一起发生；莫奈按当前句左边线配对，静止保留三句上下文。长译文在当前句附近换行，不放在播放器底部。小屏缩减构图幅度，设置页只渲染静态预览，未选场景不持续运行。
 
@@ -22,7 +26,7 @@
 
 五种背景为通用、莫奈、漫游、隐现、空。参考 [background.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/background.rs)、[monet_background.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/monet_background.rs) 与 [latent.wgsl](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/shaders/backgrounds/latent.wgsl) 的封面色彩、明度映射、柔焦和漂移关系。
 
-通用按曲目固定 15 个形状和 20 个粒子。空在深色底绘制 150 颗漂移星。莫奈按亮度映射三段颜色，采用 240 秒漂移。漫游采用默认网点分色，未提供原生五种滤镜的完整调参。隐现使用同一张封面的六块低分辨率采样合成流动色网与独立变化的有序抖动。网页不读取跨域封面像素，不新增代理。静止和雾笺不加载共享绘制场景，选择的背景在切回其他样式或歌单时生效。浓度限制为 0.10–0.60，模糊为 4–64px，每类型记忆并可恢复默认。切换时短时预览，播放时运行；离屏、隐藏页和减少动态设置会停止背景动画。色网绘制上限 16 帧每秒，星点、雨滴和几何上限 24 帧每秒，逐词时间线独立。雾笺和绘光采用浏览器绘制，未实现原生的笔画擦除、体积光或实时音频频谱。
+通用按曲目固定 15 个形状和 20 个粒子。空在深色底绘制 150 颗漂移星。莫奈按亮度映射三段颜色，采用 240 秒漂移。漫游采用默认网点分色，未提供原生五种滤镜的完整调参。隐现使用同一张封面的六块低分辨率采样合成流动色网与独立变化的有序抖动。网页不读取跨域封面像素，不新增代理。静止和雾笺不加载共享绘制场景，选择的背景在切回其他样式或歌单时生效。浓度限制为 0.10–0.60，模糊为 4–64px，每类型记忆并可恢复默认。切换时短时预览，播放时运行；离屏、隐藏页和减少动态设置会停止背景动画。色网绘制上限 16 帧每秒，星点、雨滴和几何上限 24 帧每秒，逐词时间线独立。网页使用手写擦雾和二维光效，未移植原生 GPU 体积光、实时音频频谱或完整的水滴物理模拟。
 
 玻璃外壳与歌词对比分开控制，阅读和编辑区提高遮罩。触屏限制叠加模糊，优先使用透明度和 transform 过渡；不采用覆盖整站的实时折射画布。
 

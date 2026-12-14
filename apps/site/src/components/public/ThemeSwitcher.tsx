@@ -101,27 +101,74 @@ export function useTheme() {
     () => undefined,
   );
 }
+// Changing src on a hidden dialog can discard the first bitmap before the new
+// request finishes. Keep the same crop visible until the HD image has decoded.
+type SceneLoad = 'preview' | 'low' | 'auto';
+function ThemePicture({ id, priority }: { id: Theme; priority: SceneLoad }) {
+  const { preview, src } = portraits[id];
+  const [ready, setReady] = useState(false);
+  return (
+    <>
+      {!ready && <img className="theme-scene" src={preview} decoding="sync" alt="" />}
+      {priority !== 'preview' && (
+        <img
+          className="theme-scene"
+          alt=""
+          fetchPriority={priority}
+          src={src}
+          hidden={!ready}
+          decoding="async"
+          onLoad={event => {
+            void event.currentTarget.decode().then(() => setReady(true), () => setReady(false));
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 export function ThemeSwitcher() {
   const [open, setOpen] = useState(false);
-  const [primed, setPrimed] = useState(false);
+  const [priority, setPriority] = useState<SceneLoad>();
+  const prepareScenes = () => setPriority('auto');
   const theme = useTheme();
   useEffect(() => {
-    // Decode the small bundled portraits in idle time, before a first tap on touch screens.
-    if (typeof window.requestIdleCallback === 'function') {
-      const idle = window.requestIdleCallback(() => setPrimed(true));
-      return () => window.cancelIdleCallback(idle);
-    }
-    const timer = window.setTimeout(() => setPrimed(true), 350);
-    return () => window.clearTimeout(timer);
-  }, []);
+    if (priority) return;
+    // Keep idle downloads behind the page's own images. An early tap takes priority.
+    let cancel: (() => void) | undefined;
+    const preload = () => {
+      if (document.hidden) return;
+      const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+      setPriority(current => current ?? (connection?.saveData ? 'preview' : 'low'));
+    };
+    const schedule = () => {
+      cancel?.();
+      if (document.readyState !== 'complete' || document.hidden) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        const idle = window.requestIdleCallback(preload);
+        cancel = () => window.cancelIdleCallback(idle);
+      } else {
+        const timer = window.setTimeout(preload, 600);
+        cancel = () => window.clearTimeout(timer);
+      }
+    };
+    schedule();
+    window.addEventListener('load', schedule);
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      cancel?.();
+      window.removeEventListener('load', schedule);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [priority]);
   return (
     <>
       <button
         type="button"
         className="shell-icon"
-        onPointerEnter={() => setPrimed(true)}
-        onFocus={() => setPrimed(true)}
-        onClick={() => { setPrimed(true); setOpen(true); }}
+        onPointerEnter={prepareScenes}
+        onFocus={prepareScenes}
+        onClick={() => { prepareScenes(); setOpen(true); }}
         aria-label="切换角色主题"
         aria-haspopup="dialog"
       >
@@ -140,17 +187,7 @@ export function ThemeSwitcher() {
                 setOpen(false);
               }}
             >
-              {primed && (
-                <img
-                  className="theme-portrait"
-                  src={portraits[t.id]}
-                  width={40}
-                  height={44}
-                  decoding="sync"
-                  alt=""
-                />
-              )}
-              {open && <span className="theme-scene" aria-hidden="true" />}
+              {priority && <ThemePicture id={t.id} priority={priority} />}
               <span className="theme-swatches">
                 {t.swatches.map((s) => (
                   <i key={s} style={{ background: s }} />

@@ -10,24 +10,30 @@ export const legacyRoot = resolve(
 
 export async function prepareThemePortraits() {
   const files = {
-    aoko: 'aoko-mini-5e70c72d.webp',
-    alice: 'alice-mini-a0ad67b3.webp',
-    soujuurou: 'souju-mini-eef9767c.webp',
+    aoko: 'aoko-twilight-832c3b5a.webp',
+    alice: 'alice-window-24d3c35e.webp',
+    soujuurou: 'souju-classmates-official-606ec313.webp',
   };
   const portraits = {};
   for (const [theme, file] of Object.entries(files)) {
-    const bytes = await sharp(resolve(legacyRoot, 'public/images/robin', file))
-      .resize(80, 88, { fit: 'cover', position: 'north' })
-      .webp({ quality: 76, effort: 6 })
+    // Keep the full frame so the mobile and desktop crops match during a slow load.
+    const bytes = await sharp(resolve(appRoot, 'public/images/mahoyo', file))
+      .resize({ height: 176 })
+      .webp({ quality: 58, effort: 6 })
       .toBuffer();
-    portraits[theme] = 'data:image/webp;base64,' + bytes.toString('base64');
+    portraits[theme] = {
+      src: '/images/mahoyo/' + file,
+      preview: 'data:image/webp;base64,' + bytes.toString('base64'),
+    };
   }
   await mkdir(resolve(appRoot, 'src/lib'), { recursive: true });
   await writeFile(resolve(appRoot, 'src/lib/generated-theme-portraits.json'), JSON.stringify(portraits));
 }
 
+// Refresh stale local previews on upgrade without re-running database setup.
+if (process.argv[1] === fileURLToPath(import.meta.url)) await prepareThemePortraits();
+
 export async function prepareAssets() {
-  await prepareThemePortraits();
   const dest = resolve(appRoot, 'public');
   await mkdir(dest, { recursive: true });
   await Promise.all(
@@ -35,6 +41,7 @@ export async function prepareAssets() {
       cp(resolve(legacyRoot, 'public', name), resolve(dest, name), { recursive: true }),
     ),
   );
+  await prepareThemePortraits();
   await mkdir(resolve(dest, 'brand'), { recursive: true });
   await sharp(resolve(dest, 'images/yunyue-avatar.webp'))
     .resize(48, 48)

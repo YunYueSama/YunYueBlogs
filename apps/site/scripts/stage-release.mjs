@@ -24,6 +24,8 @@ const runtime = gitFiles(appRoot, [
   '--cached', '--others', '--exclude-standard', '--',
   ':(glob)src/**/*.ts', ':(glob)src/**/*.tsx', ':(glob)src/**/*.css',
   'src/components/public/robin-chat-small.webp', 'src/lib/shelf-covers.json', 'public/shelf/*.avif', 'public/shelf/*.webp',
+  'public/nebbia/nebbia-strokes.*.bin.gz', 'public/nebbia/ARPHICPL.TXT',
+  'public/nebbia/COPYING.txt', 'public/nebbia/NOTICE.txt',
   'public/type/*.woff2', 'public/type/OFL.txt', 'public/type/OFL-Noto-Serif-SC.txt',
   'prisma/migrations/*.toml', 'prisma/migrations/*/migration.sql',
   'prisma/postgres/migrations/*.toml', 'prisma/postgres/migrations/*/migration.sql',

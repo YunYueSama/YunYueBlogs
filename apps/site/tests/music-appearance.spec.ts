@@ -11,6 +11,11 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
   await page.goto('/music');
   const player=page.getByRole('region',{name:'播放器'}),panel=page.getByRole('region',{name:'同步歌词'});
   await expect(panel).toContainText('月光漫过窗台与书页');
+  // The poster used to spend an extra row and separator on the artist.
+  const heading=player.locator('.music-page-track-heading');
+  await expect(heading.locator(':scope > :visible:not([role="status"])')).toHaveCount(2);
+  expect(await heading.locator('h2').evaluate(node=>parseFloat(getComputedStyle(node).fontSize))).toBeLessThanOrEqual(34);
+  expect(await heading.locator('p').evaluate(node=>parseFloat(getComputedStyle(node).fontSize))).toBeLessThanOrEqual(15);
   await player.getByRole('button',{name:'播放设置',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'播放设置'});
   for(const [id,name] of [['classic','流光'],['partita','云阶'],['still','静止'],['tilt','倾诉'],['claddagh','回环'],['cadenza','心象'],['nebbia','雾笺'],['lumiere','绘光'],['monet','莫奈']]) {
@@ -71,6 +76,13 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
       }
     }
   }
+  // The disabled external network in this suite exposes retries of failed covers.
+  let repeatCovers = 0;
+  page.on('request', r => {
+    if (r.resourceType() === 'image' && /music\.126\.net|kugou\.com/.test(r.url())) repeatCovers++;
+  });
+  await settings.getByRole('tab',{name:'背景类型',exact:true}).click();
+  await settings.getByRole('tab',{name:'歌词样式',exact:true}).click();
   await settings.getByRole('tab',{name:'背景类型',exact:true}).click();
   for(const [id,name,layer] of [['monet','莫奈','.backdrop-field'],['nomand','漫游','.backdrop-texture'],['latent','隐现','.latent-mesh'],['common','通用','.backdrop-field'],['sora','空','.backdrop-field']]){
     await settings.getByRole('group',{name:'背景类型'}).getByRole('button',{name,exact:true}).click();
@@ -83,7 +95,7 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
     const start = await transform();
     await expect.poll(transform).not.toBe(start);
   }
-  expect(sources).toBe(1);expect(media).toBe(0);
+  expect(sources).toBe(1);expect(media).toBe(0);expect(repeatCovers).toBe(0);
   await expect(panel.locator('.lyric-list')).toHaveCount(0);
   const stars = player.locator('.backdrop-field');
   await expect(stars).toHaveCSS('animation-play-state','paused');
@@ -191,4 +203,91 @@ test('手机触摸拖动列表行调整顺序，全程不触发播放', async ({
   await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect(rows.nth(1).locator('strong')).toHaveText(title);
   expect(await page.locator('audio').getAttribute('src')).toBe(null);
+});
+
+
+// Equal text and in-bounds boxes did not distinguish horizontal text from vertical
+// light columns or a real, time-driven staircase from three static rows.
+test('绘光竖列、雾笺错落排字、云阶随音频时钟入场且可回退', async ({page}) => {
+  let strokeRequests = 0;
+  page.on('request',request=>{ if (request.url().includes('/nebbia/nebbia-strokes.')) strokeRequests++; });
+  await page.setViewportSize({width:1200,height:800});
+  await page.route('**/api/music/*',route=>route.fulfill({json:
+    new URL(route.request().url()).searchParams.has('part')
+      ? {original:'[0,9000]<0,1500,0>自分<1500,900,0>を<2400,1500,0>愛す<3900,1800,0>ること<5700,3200,0>ほど\n[9000,1200]<0,1200,0>夜の空',translation:'[00:00.00]像爱自己一样'}
+      : {url:'/studio-audio/study-1.wav'}}));
+  await page.goto('/music');
+  const player=page.getByRole('region',{name:'播放器'}), settings=page.getByRole('dialog',{name:'播放设置'});
+  const scene=player.locator('.lyric-scene');
+  await expect(scene).toContainText('自分');
+  await player.getByRole('button',{name:'播放',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('audio')!.currentTime>0.05);
+  await player.getByRole('button',{name:'暂停播放',exact:true}).click();
+  const seek=async (t:number)=>page.locator('audio').evaluate((el:HTMLAudioElement,t)=>{el.currentTime=t;},t);
+  await seek(3.2);
+  await player.getByRole('button',{name:'播放设置',exact:true}).click();
+  const choose=async (name:string)=>settings.getByRole('button',{name,exact:true}).click();
+  const geometry=()=>scene.locator('[data-character]').evaluateAll(chars=>chars.map(node=>{
+    const r=node.getBoundingClientRect();
+    return {x:r.x+r.width/2,y:r.y+r.height/2,size:parseFloat(getComputedStyle(node).fontSize)};
+  }));
+  await choose('绘光');
+  await expect.poll(async()=>{
+    const glyphs=await geometry();
+    return glyphs[1].y>glyphs[0].y+15 && Math.abs(glyphs[1].x-glyphs[0].x)<6 && glyphs.at(-1)!.x<glyphs[0].x-18;
+  }).toBe(true);
+  expect(strokeRequests).toBe(0);
+  await choose('雾笺');
+  // A word-shaped fill could pass the DOM checks without ever clearing the glass.
+  // Check actual transparent pixels, including an unfinished first character.
+  const erased = () => player.locator('canvas.mist-glass').evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data;
+    let holes = 0;
+    for(let i=3; i<pixels.length; i+=4) if(pixels[i]<128) holes++;
+    return holes;
+  });
+  await expect(player.locator('canvas.mist-glass[data-ready]')).toBeVisible();
+  await seek(.34);
+  await expect.poll(erased).toBeLessThan(2600);
+  const partial=await erased();
+  expect(partial).toBeGreaterThan(10);
+  await seek(6.4);
+  await expect.poll(erased).toBeGreaterThan(partial*2);
+  await seek(.34);
+  await expect.poll(erased).toBe(partial);
+  expect(strokeRequests).toBe(1);
+  await expect.poll(async()=>{
+    const glyphs=await geometry();
+    return Math.max(...glyphs.map(g=>g.size))>1.4*Math.min(...glyphs.map(g=>g.size)) &&
+      glyphs.some((g,i)=>i>0 && g.y>glyphs[i-1].y+15 && Math.abs(g.x-glyphs[i-1].x)<10);
+  }).toBe(true);
+  await choose('云阶');
+  const rows=scene.locator('.scene-word-row');
+  const visible=()=>rows.evaluateAll(nodes=>nodes.filter(n=>Number(getComputedStyle(n).opacity)>.1).length);
+  await seek(0.35);
+  await expect.poll(visible).toBe(1);
+  await seek(7.6);
+  await expect.poll(visible).toBeGreaterThanOrEqual(3);
+  await seek(0.35);
+  await expect.poll(visible).toBe(1);
+  // Previously the ring was practically horizontal and the centre word could be
+  // a particle. Verify geometry and visible emphasis at an actual playback time.
+  await seek(3.4);
+  await choose('回环');
+  await expect.poll(async () => {
+    const glyphs=await geometry();
+    return glyphs[2].y - glyphs[5].y > 45 && glyphs[5].x > glyphs[2].x;
+  }).toBe(true);
+  await choose('心象');
+  const hero=scene.locator('[data-hero]');
+  await expect(hero).not.toHaveText(/^(を|の|が|は)$/);
+  await expect(hero).toBeVisible();
+  await choose('倾诉');
+  await expect(scene.locator('[data-emphasis]')).not.toHaveCSS('transform','none');
+  await seek(.35);
+  await expect.poll(visible).toBe(1);
+  await choose('云阶');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect.poll(visible).toBe(await rows.count());
+  await expect(scene.locator('.scene-translation')).toHaveText('像爱自己一样');
 });

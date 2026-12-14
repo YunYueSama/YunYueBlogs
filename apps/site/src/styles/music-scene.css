@@ -139,9 +139,7 @@
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.music-page-stage:is(:fullscreen, [data-immersive])[data-idle='true']:not(
-    :has(:focus-visible, :popover-open)
-  )
+.music-page-stage:is(:fullscreen, [data-immersive])[data-idle='true']:not(:has(:focus-visible, :popover-open))
   .music-transport:not(:hover) {
   opacity: 0;
   transform: translateY(10px);
@@ -212,7 +210,7 @@
 .latent-dither {
   image-rendering: pixelated;
   mix-blend-mode: soft-light;
-  opacity: 0.22;
+  opacity: 0.08;
   animation-direction: alternate-reverse;
 }
 @keyframes mesh-breathe {
@@ -330,60 +328,44 @@
   background: radial-gradient(ellipse at center, #192337, #090d18 62%, #03050b);
 }
 [data-scene='nebbia'] {
-  background: linear-gradient(#06182c, #204453 53%, #18222f);
+  background: linear-gradient(#1c1d23, #565761 26%, #aaa8b7 52%, #676876 77%, #161718);
 }
 .street-lights {
-  filter: blur(9px);
   background:
-    radial-gradient(circle at 17% 58%, #ffd79d 0 1%, transparent 2%),
-    radial-gradient(circle at 20% 60%, #ff885d 0 0.7%, transparent 1.6%),
-    radial-gradient(circle at 80% 56%, #5ae0ef 0 1.4%, transparent 2%),
-    radial-gradient(circle at 85% 63%, #ffb681 0 2%, transparent 3%),
-    radial-gradient(ellipse at 25% 68%, #dc623877, transparent 17%),
-    linear-gradient(130deg, #19344399, #33506022, #23657866);
+    radial-gradient(ellipse 20% 35% at 47% 60%, #fff 0%, #f5f4ff 12%, #ddddffb0 36%, transparent 72%),
+    radial-gradient(ellipse 19% 31% at 14% 53%, #fcfff0, #dfebd785 38%, transparent 76%),
+    radial-gradient(ellipse 14% 23% at 85% 52%, #fbe4ba, transparent 74%),
+    radial-gradient(ellipse 8% 11% at 37% 34%, #e3b384de, transparent 67%),
+    radial-gradient(ellipse 9% 14% at 3% 34%, #ffd19ce3, transparent 68%),
+    radial-gradient(ellipse at 50% 50%, #e2dfed94, transparent 66%);
 }
-.street-lights::before,
-.street-lights::after {
+.street-lights::before {
   content: '';
   position: absolute;
-  inset: 22% -4% 35%;
-  background: repeating-linear-gradient(90deg, #071729aa 0 4%, #1a394dad 5% 11%, #101f31cd 13% 17%);
-  clip-path: polygon(
-    0 0,
-    16% 10%,
-    16% 45%,
-    26% 45%,
-    26% 27%,
-    34% 27%,
-    34% 64%,
-    57% 64%,
-    57% 43%,
-    72% 43%,
-    72% 9%,
-    82% 9%,
-    82% 24%,
-    100% 13%,
-    100% 85%,
-    0 81%
-  );
+  inset: 10% 0 0;
+  background:
+    radial-gradient(ellipse at 52% 15%, #24242e, transparent 42%),
+    repeating-linear-gradient(94deg, #141219 1%, transparent 6% 15%, #100e13 18%, transparent 21% 31%);
+  opacity: 0.34;
+  filter: blur(22px);
+  mask-image: linear-gradient(transparent, #000 25%, transparent 61%, #000);
 }
-.street-lights::after {
-  inset: 65% 0 0;
-  transform: scaleY(-1);
-  background: linear-gradient(
-    90deg,
-    #081a30 8%,
-    #ae603490 19%,
-    #194558 26%,
-    #061733 52%,
-    #098aa277 79%,
-    #ee8a4666 84%,
-    #051426 92%
-  );
-  filter: blur(14px);
+/* The unblurred street only shows through the strokes erased from the glass. */
+.street-lights:has(+ .mist-glass[data-ready]) {
+  background:
+    radial-gradient(ellipse 1% 2% at 42% 58%, #fffadc, transparent),
+    radial-gradient(ellipse 1.2% 1.8% at 58% 52%, #ffdaa4, transparent),
+    radial-gradient(ellipse at 50% 60%, #383544, #16161d 51%, #09090e);
+}
+.mist-glass {
+  position: absolute;
+  inset: 0;
 }
 [data-scene='nebbia'] .backdrop-wash {
-  background: radial-gradient(ellipse at 52% 43%, #97ced524, #09182d44 72%, #030a18aa);
+  background:
+    linear-gradient(#0a0b1399, transparent 26% 70%, #0d0e15cc),
+    radial-gradient(ellipse at center, transparent 48%, #09091370 95%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='mist'%3E%3CfeTurbulence baseFrequency='.79' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23mist)' opacity='.16' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
 }
 .music-backdrop[data-moving='false'] :is(.backdrop-field, .backdrop-texture, .latent-mesh) {
   animation-play-state: paused;
@@ -474,7 +456,7 @@
   transform: none;
 }
 .music-style-preview.claddagh b {
-  transform: rotate(-28deg);
+  transform: rotate(-38deg);
 }
 .music-style-preview.cadenza {
   display: grid;
@@ -485,20 +467,6 @@
   grid-column: 1/-1;
   grid-row: 2;
   text-align: center;
-}
-.music-style-preview.nebbia {
-  background: linear-gradient(120deg, var(--glass-panel), var(--accent-soft));
-}
-.music-style-preview.nebbia b {
-  opacity: 0.6;
-  transform: rotate(-3deg);
-}
-.music-style-preview.lumiere {
-  flex-direction: row;
-  background: linear-gradient(110deg, transparent 35%, var(--accent-soft) 40%, transparent 47%);
-}
-.music-style-preview.lumiere b {
-  writing-mode: vertical-rl;
 }
 .music-style-preview.monet {
   align-items: flex-start;
@@ -555,7 +523,7 @@
 .music-background-preview.latent::before {
   display: none;
 }
-.music-background-preview.latent img {
+.music-background-preview.latent canvas {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -664,16 +632,8 @@
   align-items: flex-start;
   max-width: 100%;
 }
-.poster-artist {
-  font-size: clamp(15px, 1.8vw, 28px);
-  max-width: 100%;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  line-height: 1.4;
-}
 .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-track-heading h2 {
-  font-size: clamp(21px, 3.3vw, 45px);
+  font-size: clamp(18px, 2.45vw, 34px);
   font-weight: 600;
   line-height: 1.24;
   letter-spacing: 0;
@@ -682,7 +642,7 @@
 .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-track-heading p {
   max-width: 100%;
   margin-top: 4px;
-  font-size: clamp(12px, 1.2vw, 17px);
+  font-size: clamp(12px, 1.03vw, 15px);
 }
 @media (min-height: 541px) {
   .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc {
@@ -733,14 +693,6 @@
       1px 2px 2px #01041066,
       inset 1px 1px 2px #0104104d;
   }
-  .poster-artist::after {
-    content: '';
-    display: block;
-    height: clamp(14px, 5dvh, 56px);
-    width: 1px;
-    background: var(--music-muted);
-    margin: 6px 0 10px;
-  }
   .music-page-stage[data-tab='lyrics']:not([data-appearance='monet']) .music-page-console {
     position: absolute;
     top: clamp(12px, 2.6dvh, 26px);
@@ -761,17 +713,61 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(#060711c9, #08081cd1 90%);
+  background:
+    radial-gradient(ellipse at 52% 44%, #443f3666, transparent 55%),
+    radial-gradient(ellipse at 16% 39%, #212222ba, transparent 58%),
+    linear-gradient(120deg, #111110f0, #060605e8 58%, #0c0b09f7);
+}
+.music-page-stage[data-appearance='lumiere'][data-tab='lyrics'] .music-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.42;
+  background:
+    radial-gradient(circle at 39% 32%, #e9cd9980 0 2px, transparent 4px),
+    radial-gradient(circle at 32% 65%, #e9cd9980 0 1px, transparent 3px),
+    radial-gradient(circle at 62% 55%, #e9cd99 0 1px, transparent 2px),
+    radial-gradient(circle at 51% 26%, #ffd69a75 0 1px, transparent 2px);
+}
+.music-page-stage[data-appearance='partita'][data-tab='lyrics'] .latent-dither {
+  opacity: 0.045;
 }
 .music-style-preview.lumiere {
-  flex-direction: column;
-  background: linear-gradient(115deg, #080915 30%, #565884 45%, #090923 62%);
+  flex-direction: row-reverse;
+  background: #100e0b;
+  color: #ffeed3;
+  text-shadow: 0 0 4px #fac48b;
+}
+.music-style-preview.lumiere::before {
+  content: '';
+  position: absolute;
+  inset: 8% -1px 8% 15%;
+  border: 1px solid #ffedc59c;
 }
 .music-style-preview.lumiere b {
-  writing-mode: horizontal-tb;
+  writing-mode: vertical-rl;
+  font-size: 7px;
 }
 .music-style-preview.nebbia {
-  background: linear-gradient(130deg, #0b1627, #385663 60%, #987158);
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  color: #181823;
+  background: radial-gradient(ellipse, #ebedff, #898897 62%, #3a3942);
+}
+.music-style-preview.nebbia b {
+  line-height: 1;
+}
+.music-style-preview.nebbia b:first-child {
+  grid-column: 1 / -1;
+  font-size: 10px;
+}
+.music-style-preview.nebbia b:not(:first-child) {
+  writing-mode: vertical-rl;
+  font-size: 6px;
+}
+.music-style-preview.partita b {
+  border-bottom: 1px solid #eae9e799;
 }
 .music-style-preview.still {
   background: radial-gradient(ellipse, #212939, #070814);

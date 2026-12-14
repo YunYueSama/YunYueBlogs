@@ -1,6 +1,42 @@
 import { expect, test } from './browser';
 
-test('角色主题窗口复用内嵌预览，连续换色以最后一次选择为准', async ({ page }) => {
+const scenes = /\/images\/mahoyo\/(aoko-twilight|alice-window|souju-classmates-official)-/;
+
+// The original first-frame checks clicked immediately and missed missing idle loads.
+test('页面空闲时解码三张角色场景图，首次打开不再请求', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (scenes.test(request.url())) requests.push(request.url());
+  });
+  await page.goto('/');
+  const panel = page.locator('.theme-dialog');
+  await expect(panel).not.toBeVisible();
+  const sizes = () => panel.locator('img:not([hidden])').evaluateAll(nodes =>
+    nodes.map(node => (node as HTMLImageElement).naturalWidth),
+  );
+  await expect.poll(sizes).toEqual([1213, 1084, 1600]);
+  expect(requests).toHaveLength(3);
+  await page.getByRole('button', { name: '切换角色主题' }).click();
+  await expect(panel).toBeVisible();
+  expect(await sizes()).toEqual([1213, 1084, 1600]);
+  expect(requests).toHaveLength(3);
+});
+
+test('省流量时按需加载，角色主题窗口复用预览，连续换色以最后一次选择为准', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+  });
+  // A decoded but unrelated avatar also passed the old first-frame check. Hold back
+  // the large scenes and verify the original portrait, square and landscape crops.
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  const requests: string[] = [];
+  await page.route(scenes, async route => {
+    requests.push(route.request().url());
+    await blocked;
+    if (route.request().url().includes('souju-classmates')) await route.abort();
+    else await route.continue();
+  });
   const portraits: string[] = [];
   page.on('request', (request) => {
     if (/\/images\/robin\/[^/]+-mini-/.test(request.url())) portraits.push(request.url());
@@ -8,23 +44,34 @@ test('角色主题窗口复用内嵌预览，连续换色以最后一次选择�
   await page.goto('/');
   // The restored page quote owns one lazy portrait; the picker uses embedded thumbnails.
   expect(portraits.every(url => /aoko-mini-/.test(url))).toBe(true);
+  await page.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => resolve())));
+  expect(requests).toHaveLength(0);
   const dialog = page.getByRole('dialog', { name: '角色主题' });
   let firstImages: Awaited<ReturnType<typeof dialog.elementHandles>> | undefined;
+  const visible = dialog.locator('img:not([hidden])');
   for (let visit = 0; visit < 3; visit++) {
     // A later load event can hide a blank first frame; sample as soon as the browser presents the dialog.
     const firstFrame = await page.evaluate(() => new Promise<boolean>((resolve) => {
       const panel = document.querySelector<HTMLDialogElement>('.theme-dialog')!;
       const frame = () => {
         if (!panel.open) { requestAnimationFrame(frame); return; }
-        const images = [...panel.querySelectorAll('img')];
-        resolve(images.length === 3 && images.every((img) => img.complete && img.naturalWidth === 80)
+        const images = [...panel.querySelectorAll<HTMLImageElement>('img:not([hidden])')];
+        resolve(images.length === 3 && images.every((img,i) => img.naturalWidth > 100 &&
+          Math.abs(img.naturalWidth / img.naturalHeight - [1213/1600,1084/960,1600/900][i]) < 0.01)
           && getComputedStyle(panel).opacity === '1');
       };
       requestAnimationFrame(frame);
       document.querySelector<HTMLButtonElement>('button[aria-label="切换角色主题"]')!.click();
     }));
     expect(firstFrame).toBe(true);
-    if (!firstImages) firstImages = await dialog.locator('img').elementHandles();
+    if (!firstImages) {
+      await expect.poll(()=>requests.length).toBe(3);
+      release();
+    }
+    await expect.poll(() => visible.evaluateAll(nodes => nodes.map(node => (node as HTMLImageElement).naturalWidth))).toEqual([1213, 1084, 313]);
+    await expect(visible.last()).toHaveAttribute('src', /^data:image\/webp/);
+    if (!firstImages) firstImages = await visible.elementHandles();
+    expect(requests).toHaveLength(3);
     for (const image of firstImages) expect(await image.evaluate((node) => node.isConnected)).toBe(true);
     if (visit < 2) await dialog.getByRole('button', { name: '关闭' }).click();
   }

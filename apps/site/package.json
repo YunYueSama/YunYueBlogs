@@ -6,7 +6,9 @@
     "node": "^22.12.0 || 24.x"
   },
   "scripts": {
+    "predev": "node scripts/assets.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/assets.mjs",
     "build": "node scripts/generate-client.mjs && next build",
     "release:stage": "node scripts/stage-release.mjs",
     "start": "next start",

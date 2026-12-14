@@ -187,11 +187,12 @@
   background:var(--bg-surface);box-shadow:0 5px 16px var(--glass-depth);
 }
 .theme-options button[aria-pressed=true] {outline:2px solid var(--accent);outline-offset:4px}
-.theme-options :is(.theme-portrait,.theme-scene),.theme-options button::before {position:absolute;inset:0;width:100%;height:100%;z-index:-3;object-fit:cover;object-position:top}
-.theme-options .theme-scene {z-index:-2;background-size:cover;background-position:center}
-.theme-options [data-palette=aoko] .theme-scene {background-image:url(/images/mahoyo/aoko-twilight-832c3b5a.webp);background-position:58% center}
-.theme-options [data-palette=alice] .theme-scene {background-image:url(/images/mahoyo/alice-window-24d3c35e.webp);background-position:40% center}
-.theme-options [data-palette=soujuurou] .theme-scene {background-image:url(/images/mahoyo/souju-classmates-official-606ec313.webp);background-position:20% center}
+.theme-options .theme-scene,.theme-options button::before {position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover}
+.theme-options [data-palette=aoko] {--scene-x:58%}
+.theme-options [data-palette=alice] {--scene-x:40%}
+.theme-options [data-palette=soujuurou] {--scene-x:20%}
+.theme-options .theme-scene[hidden] {display:none}
+.theme-options .theme-scene {object-position:var(--scene-x) var(--scene-y,50%)}
 .theme-options button::before {content:'';z-index:-1;background:linear-gradient(transparent 30%,#0a1726e0)}
 .theme-options button strong {font-size:clamp(18px,2vw,23px);color:white}
 .theme-options button small {color:#f3f5fd;font-size:14px;letter-spacing:.12em}
@@ -225,7 +226,7 @@
   .theme-options button {min-height:clamp(104px,18svh,160px);padding:14px 20px}
   .theme-options button::before {background:linear-gradient(90deg,#0a1726df,transparent 85%)}
   .theme-options button>svg {left:auto;right:14px}
-  .theme-options .theme-scene {background-position-y:32%!important}
+  .theme-options {--scene-y:32%}
   .theme-swatches i {width:12px;height:12px}
   .theme-swatches {margin-top:6px}
   .theme-options button small {font-size:12px}

@@ -578,6 +578,7 @@ export function PlayerProvider({
       <audio
         ref={audioRef}
         data-yunyue-audio
+        aria-busy={phase === 'resolving-track'}
         preload="none"
         loop={mode === 'single'}
         onLoadedMetadata={(e) => {

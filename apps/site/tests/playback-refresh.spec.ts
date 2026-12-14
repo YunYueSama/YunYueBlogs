@@ -30,7 +30,8 @@ test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位',
   const play = page.locator('.home-radio .radio-play');
   await expect(play).toBeEnabled();
   expect(addresses).toBe(0);
-  await play.hover();
+  // The whole radio signals intent before the pointer reaches the small play target.
+  await page.locator('.home-radio-copy').hover();
   await expect.poll(() => addresses).toBe(1);
   expect(ranges).toEqual([]);
   await play.click();

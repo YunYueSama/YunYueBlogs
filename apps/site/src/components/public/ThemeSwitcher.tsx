@@ -134,23 +134,27 @@ export function ThemeSwitcher() {
   const theme = useTheme();
   useEffect(() => {
     if (priority) return;
-    // Keep idle downloads behind the page's own images. An early tap takes priority.
+    // The first idle callback often fires before a reader can tap play. Leave
+    // the connection free for that tap and any first buffer still in progress.
     let cancel: (() => void) | undefined;
     const preload = () => {
       if (document.hidden) return;
+      if (document.querySelector('audio[data-yunyue-audio][aria-busy="true"]')) {
+        schedule();
+        return;
+      }
       const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
       setPriority(current => current ?? (connection?.saveData ? 'preview' : 'low'));
     };
     const schedule = () => {
       cancel?.();
       if (document.readyState !== 'complete' || document.hidden) return;
-      if (typeof window.requestIdleCallback === 'function') {
+      const timer = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback !== 'function') return preload();
         const idle = window.requestIdleCallback(preload);
         cancel = () => window.cancelIdleCallback(idle);
-      } else {
-        const timer = window.setTimeout(preload, 600);
-        cancel = () => window.clearTimeout(timer);
-      }
+      }, 1500);
+      cancel = () => window.clearTimeout(timer);
     };
     schedule();
     window.addEventListener('load', schedule);

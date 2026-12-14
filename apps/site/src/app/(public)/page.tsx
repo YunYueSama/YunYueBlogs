@@ -57,15 +57,24 @@ export default async function Home() {
   const companions = [
     ...new Map([...relatedRows, ...posts.slice(1)].map((post) => [post.id, post])).values(),
   ].slice(0, 2);
+  const defaultCover = !settings?.desktopHeroImg || settings.desktopHeroImg === '/images/home-hero.webp';
+  const mobileCover = settings?.mobileHeroImg && settings.mobileHeroImg !== '/images/home-hero-mobile.webp'
+    ? settings.mobileHeroImg : '';
   return (
     <div className="content-wrap home-content">
+      {defaultCover && !mobileCover && (
+        <>
+          <link rel="preload" as="image" type="image/avif" media="(max-width: 859px)" href="/images/study-wide.avif" fetchPriority="high" />
+          <link rel="preload" as="image" type="image/avif" media="not all and (max-width: 859px)" href="/images/study-portrait.avif" fetchPriority="high" />
+        </>
+      )}
       <div className="study-spread">
         <section className="study-hero" aria-labelledby="study-title">
           <picture>
-            {settings?.mobileHeroImg && settings.mobileHeroImg !== '/images/home-hero-mobile.webp' && (
-              <source media="(max-width:767px)" srcSet={usableImage(settings.mobileHeroImg)} />
+            {mobileCover && (
+              <source media="(max-width:767px)" srcSet={usableImage(mobileCover)} />
             )}
-            {(!settings?.desktopHeroImg || settings.desktopHeroImg === '/images/home-hero.webp') && (
+            {defaultCover && (
               <>
                 <source type="image/avif" media="(max-width: 859px)" srcSet="/images/study-wide.avif" />
                 <source type="image/avif" srcSet="/images/study-portrait.avif" />

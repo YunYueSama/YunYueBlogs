@@ -48,7 +48,9 @@ export function bufferRelay(
     try {
       const response = await fetch(url, {
         headers: { Range: 'bytes=' + next + '-' + last },
-        credentials: 'omit', referrerPolicy: 'no-referrer', priority: 'high',
+        // A credentialless fetch opens a separate connection in Chromium. This
+        // path stays on the reader origin. The Worker forwards only Range.
+        mode: 'same-origin', referrerPolicy: 'no-referrer', priority: 'high',
         // A full refill spans ~39 seconds of 320 kbps audio, even at playback speed.
         signal: AbortSignal.any([signal, AbortSignal.timeout(next ? 55000 : 22000)]),
       });

@@ -79,10 +79,17 @@ export function useCurrentLyric() {
 }
 
 export function HomeRadio() {
-  const { track, phase, message, time, duration, next } = usePlayer();
+  const { track, phase, message, time, duration, next, prepareTrack } = usePlayer();
   const lyric = useCurrentLyric();
   return (
-    <div className="home-radio" data-playing={phase === 'playing'}>
+    <div
+      className="home-radio"
+      data-playing={phase === 'playing'}
+      onPointerEnter={(event) => {
+        if (phase === 'idle' && event.pointerType === 'mouse' && !event.buttons) prepareTrack(track?.id);
+      }}
+      onPointerLeave={() => prepareTrack()}
+    >
       <Cover track={track} small />
       <div className="home-radio-copy">
         <small>云端旋律</small>

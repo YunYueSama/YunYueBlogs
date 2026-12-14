@@ -2,6 +2,34 @@ import { expect, test } from './browser';
 
 const scenes = /\/images\/mahoyo\/(aoko-twilight|alice-window|souju-classmates-official)-/;
 
+// Checking idle preload alone missed the three large requests racing the first audio buffer.
+test('首页等待音源时让出带宽，暂停后补齐角色场景', async ({ page }) => {
+  const images: string[] = [];
+  page.on('request', request => {
+    if (scenes.test(request.url())) images.push(request.url());
+  });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/music/*', async route => {
+    await pending;
+    await route.fulfill({ json: { url: '/studio-audio/study-1.wav' } });
+  });
+  await page.clock.install();
+  await page.goto('/');
+  const play = page.locator('.home-radio .radio-play');
+  try {
+    await play.click();
+    await expect(play).toHaveAccessibleName('暂停播放');
+    await page.clock.fastForward(2100);
+    await page.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => resolve())));
+    expect(images).toHaveLength(0);
+    await play.click();
+  } finally {
+    release();
+  }
+  await expect.poll(() => images.length).toBe(3);
+});
+
 // The original first-frame checks clicked immediately and missed missing idle loads.
 test('页面空闲时解码三张角色场景图，首次打开不再请求', async ({ page }) => {
   const requests: string[] = [];

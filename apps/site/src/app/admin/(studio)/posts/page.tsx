@@ -17,6 +17,9 @@ export default async function Posts({
   const { q = '', state = '', series = '', category = '', tag = '', sort = '' } = params;
   const filters = { q, state, series, category, tag, sort };
   const page = adminPage(params.page);
+  const listParams = new URLSearchParams(Object.entries(filters).filter(([,value]) => value));
+  if (page > 1) listParams.set('page', String(page));
+  const listQuery = listParams.size ? '?' + listParams : '';
   const seriesList = await prisma.post.findMany({
     where: { seriesName: { not: null } },
     distinct: ['seriesName'],
@@ -55,7 +58,7 @@ export default async function Posts({
           <h1>文稿管理</h1>
           <p>整理文章、系列与未公开的草稿。</p>
         </div>
-        <Link prefetch={false} className="studio-primary" href="/admin/posts/new">
+        <Link prefetch={false} className="studio-primary" href={'/admin/posts/new'+listQuery}>
           写文章
         </Link>
       </header>
@@ -104,7 +107,7 @@ export default async function Posts({
           </Link>
         ))}
       </nav>
-      <PostList key={JSON.stringify(filters)+':'+page} rows={rows.map(({updatedAt,...row})=>({...row,version:updatedAt.toISOString()}))} categories={categories.map(row=>[row.id,row.name])} showViews={sort==='views'}/>
+      <PostList listQuery={listQuery} key={JSON.stringify(filters)+':'+page} rows={rows.map(({updatedAt,...row})=>({...row,version:updatedAt.toISOString()}))} categories={categories.map(row=>[row.id,row.name])} showViews={sort==='views'}/>
       <Pagination page={page} total={total} params={filters}/>
     </>
   );

@@ -22,7 +22,7 @@ function mockMetadata(t: TestContext) {
           response.end(JSON.stringify({ url: 'https://media.example/full.mp3' }));
         });
       },
-      destroy(error: Error) { this.emit('error', error); },
+      destroy(this: EventEmitter, error: Error) { this.emit('error', error); },
     });
     return request;
   });

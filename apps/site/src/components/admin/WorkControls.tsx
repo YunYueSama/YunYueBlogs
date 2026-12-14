@@ -4,6 +4,7 @@ import { togglePublished } from '@/actions/posts';
 import { useRouter } from 'next/navigation';
 import { ArrowUp, ArrowDown, Disc3, GripVertical, Pencil, X } from 'lucide-react';
 import { setVisibility, reorder, usePhotoCover } from '@/actions/content';
+import { StudioImage } from './StudioImage';
 import { imageVariant } from '@/lib/image-variants';
 import { mediaReferences } from '@/actions/media-references';
 export function Drawer({
@@ -276,14 +277,9 @@ export function FilterBar({
 }
 
 export function TrackThumb({ url }: { url: string }) {
-  const [failed, setFailed] = useState(false);
   return (
     <span className="track-thumb">
-      {url && !failed ? (
-        <img src={url} alt="" loading="lazy" width="36" height="36" onError={() => setFailed(true)} />
-      ) : (
-        <Disc3 size={20} aria-hidden="true" />
-      )}
+      <StudioImage url={url} music alt="" fallback={<Disc3 size={20} aria-hidden="true" />} />
     </span>
   );
 }

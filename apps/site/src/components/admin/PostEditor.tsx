@@ -1,16 +1,19 @@
 'use client';
 import { useUnsavedNavigation } from './useUnsavedNavigation';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { Expand, Minimize2, ListTree } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { savePost } from '@/actions/posts';
 import { MediaPicker } from './MediaPicker';
 import { MarkdownTools } from './MarkdownTools';
 import { CodeCopy } from '@/components/content/CodeCopy';
 import { fieldLabels, type PostFields } from './PostFields';
 import { readDraft, removeDraft, writeDraft, type LocalDraft } from './drafts';
-const MarkdownPreview = dynamic(() => import('./MarkdownPreview'), { loading: () => <p>正在准备阅读预览…</p> });
+const MarkdownPreview = dynamic(() => import('./MarkdownPreview'), {
+  loading: () => <p>正在准备阅读预览…</p>,
+});
 
 type Props = {
   options: Awaited<ReturnType<typeof import('./editor-options').editorOptions>>;
@@ -39,6 +42,47 @@ export function PostEditor({ id, version, fields, options }: Props) {
   const drawer = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLTextAreaElement>(null),
     snapshot = useRef(draft);
+  const listParams = useSearchParams();
+  const listQuery = listParams.size ? '?' + listParams : '';
+  const [phonePreview, setPhonePreview] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const { count, outline } = useMemo(() => {
+    const outline: { title: string; start: number; level: number }[] = [];
+    let start = 0,
+      fence = '';
+    for (const line of draft.content.split('\n')) {
+      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/);
+      if (marker) {
+        if (!fence) fence = marker[1];
+        else if (marker[1].startsWith(fence) && !line.slice(marker[0].length).trim()) fence = '';
+      } else if (!fence) {
+        const h = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*$/);
+        if (h) outline.push({ title: h[2], start, level: h[1].length });
+      }
+      start += line.length + 1;
+    }
+    return { count: draft.content.replace(/\s/g, '').length, outline };
+  }, [draft.content]);
+  function jump(start: number) {
+    const el = body.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(start, start);
+    // Measure the wrapped prefix with the editor's actual width and type, only on a jump.
+    const copy = el.cloneNode(false) as HTMLTextAreaElement;
+    copy.removeAttribute('form');
+    copy.value = el.value.slice(0, start) + ' ';
+    Object.assign(copy.style, {
+      position: 'absolute',
+      visibility: 'hidden',
+      width: el.clientWidth + 'px',
+      minHeight: '0',
+      height: '0',
+    });
+    el.after(copy);
+    el.scrollTop = Math.max(0, copy.scrollHeight - el.clientHeight * 0.3);
+    copy.remove();
+  }
   const [uploading, setUploading] = useState(false);
   const originalDirty = useRef(false);
   function openSettings() {
@@ -127,6 +171,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
   useUnsavedNavigation(dirty, persist, true);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setFocused(false);
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
         document.querySelector<HTMLFormElement>('#post-editor')?.requestSubmit();
@@ -138,24 +183,26 @@ export function PostEditor({ id, version, fields, options }: Props) {
   async function verifyPreview() {
     const source = draft.content;
     setPreviewStatus('正在核对发布效果…');
-      try {
-        const res = await fetch('/api/admin/preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source }),
-        });
-        if (!res.ok) throw new Error();
-        const preview = await res.json();
-        setHtml(preview.html); setVerifiedSource(source);
-        setPreviewStatus('已核对服务器渲染效果');
-      } catch {
-        setPreviewStatus('发布效果暂时无法核对，可重试。正文仍可编辑。');
-      }
+    try {
+      const res = await fetch('/api/admin/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source }),
+      });
+      if (!res.ok) throw new Error();
+      const preview = await res.json();
+      setHtml(preview.html);
+      setVerifiedSource(source);
+      setPreviewStatus('已核对服务器渲染效果');
+    } catch {
+      setPreviewStatus('发布效果暂时无法核对，可重试。正文仍可编辑。');
+    }
   }
   function change<K extends keyof PostFields>(name: K, value: PostFields[K]) {
     setDraft((v) => ({ ...v, [name]: value }));
     setDirty(true);
     setSaved('');
+    setLocalStatus('');
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -181,11 +228,12 @@ export function PostEditor({ id, version, fields, options }: Props) {
       }
       latest.current = async () => {};
       setDirty(false);
-      setServerFields(draft);
+      setServerFields({ ...draft, slug: result.slug });
+      if (result.slug !== draft.slug) setDraft((value) => ({ ...value, slug: result.slug }));
       setBase(result.version);
       setLocalStatus('已与服务器同步');
       await removeDraft(key).catch(() => {});
-      if (!id) router.replace('/admin/posts/' + result.id);
+      if (!id) router.replace('/admin/posts/' + result.id + listQuery);
     } catch {
       setSaved('保存未确认，请检查连接。修改仍保存在编辑器中。');
       await persist();
@@ -220,30 +268,44 @@ export function PostEditor({ id, version, fields, options }: Props) {
     );
   }
   return (
-    <div className="studio-editor">
+    <div className="studio-editor" data-focus={focused || undefined} data-mode={tab}>
       <header className="studio-heading">
         <div>
-          <Link prefetch={false} href="/admin/posts">
+          <Link prefetch={false} href={'/admin/posts' + listQuery}>
             ← 文稿管理
           </Link>
-          <label>
-            <span className="studio-visually-hidden">文章标题</span>
-            <input
-              form="post-editor"
-              className="studio-title-input"
-              value={draft.title}
-              disabled={busy || !!local}
-              onChange={(e) => change('title', e.target.value)}
-              placeholder="给这篇文章起个名字"
-              required
-              maxLength={300}
-            />
-          </label>
+        </div>
+        <div className="studio-editor-status" role="status">
+          {saved || localStatus || (dirty ? '有未保存的修改' : '已载入')}
+          {serverFields.published && serverFields.slug && (
+            <a href={'/posts/' + encodeURIComponent(serverFields.slug)} target="_blank" rel="noreferrer">
+              查看公开文章 ↗
+            </a>
+          )}
+        </div>
+        <div className="studio-mobile-tabs" role="group" aria-label="编辑区">
+          <button type="button" aria-pressed={tab === 'edit'} onClick={() => setTab('edit')}>
+            写作
+          </button>
+          <button type="button" aria-pressed={tab === 'split'} onClick={() => setTab('split')}>
+            双栏
+          </button>
+          <button type="button" aria-pressed={tab === 'preview'} onClick={() => setTab('preview')}>
+            预览
+          </button>
         </div>
         <div className="studio-actions">
           <button onClick={openSettings}>发布设置</button>
           <button disabled={busy || uploading || !!local} form="post-editor" className="studio-primary">
-            {busy ? '正在保存…' : draft.published ? serverFields.published ? '更新文章' : '保存并公开' : serverFields.published ? '撤回为草稿' : '保存草稿'}
+            {busy
+              ? '正在保存…'
+              : draft.published
+                ? serverFields.published
+                  ? '更新文章'
+                  : '保存并公开'
+                : serverFields.published
+                  ? '撤回为草稿'
+                  : '保存草稿'}
           </button>
         </div>
       </header>
@@ -306,18 +368,26 @@ export function PostEditor({ id, version, fields, options }: Props) {
         </div>
       )}
       <form id="post-editor" onSubmit={submit} className="studio-stack">
-        <div className="studio-mobile-tabs" role="group" aria-label="编辑区">
-          <button type="button" aria-pressed={tab === 'edit'} onClick={() => setTab('edit')}>
-            写作
-          </button>
-          <button type="button" aria-pressed={tab === 'split'} onClick={() => setTab('split')}>
-            双栏
-          </button>
-          <button type="button" aria-pressed={tab === 'preview'} onClick={() => setTab('preview')}>
-            预览
-          </button>
+        <div className="editor-heading">
+          <small>
+            {serverFields.published ? '已公开' : '草稿'}
+            {draft.seriesName && '　/　' + draft.seriesName}
+          </small>
+          <label>
+            <span className="studio-visually-hidden">文章标题</span>
+            <input
+              form="post-editor"
+              className="studio-title-input"
+              value={draft.title}
+              disabled={busy || !!local}
+              onChange={(e) => change('title', e.target.value)}
+              placeholder="给这篇文章起个名字"
+              required
+              maxLength={300}
+            />
+          </label>
         </div>
-        {tab !== 'preview' && <MarkdownTools insert={insert} disabled={!!local || busy || uploading}/>}
+        {tab !== 'preview' && <MarkdownTools insert={insert} disabled={!!local || busy || uploading} />}
         {slash && (
           <div className="studio-actions">
             {[
@@ -346,8 +416,8 @@ export function PostEditor({ id, version, fields, options }: Props) {
         )}
         <div className={'studio-split show-' + tab}>
           <label className="studio-source">
-            Markdown 正文
             <textarea
+              aria-label="Markdown 正文"
               disabled={busy || !!local}
               value={draft.content}
               onChange={(e) => change('content', e.target.value)}
@@ -369,18 +439,62 @@ export function PostEditor({ id, version, fields, options }: Props) {
               spellCheck={false}
             />
           </label>
-          {tab !== 'edit' && <section className="studio-preview">
-            <div className="preview-heading"><h2>阅读预览</h2><button type="button" onClick={verifyPreview}>核对发布效果</button></div>
-            {previewStatus && <p role="status">{previewStatus}</p>}
-            {verifiedSource === draft.content ? <CodeCopy>
-              <article className="reader-prose prose" dangerouslySetInnerHTML={{ __html: html }} />
-            </CodeCopy> : <MarkdownPreview source={draft.content}/>}
-          </section>}
+          {tab !== 'edit' && (
+            <section className="studio-preview" data-phone={phonePreview || undefined}>
+              <div className="preview-heading">
+                <h2>阅读预览</h2>
+                <button
+                  type="button"
+                  className="preview-width"
+                  aria-pressed={phonePreview}
+                  onClick={() => setPhonePreview((value) => !value)}
+                >
+                  手机宽度
+                </button>
+                <button type="button" onClick={verifyPreview}>
+                  核对发布效果
+                </button>
+              </div>
+              {draft.title && <h2 className="preview-title">{draft.title}</h2>}
+              {previewStatus && <p role="status">{previewStatus}</p>}
+              {verifiedSource === draft.content ? (
+                <CodeCopy>
+                  <article className="reader-prose prose" dangerouslySetInnerHTML={{ __html: html }} />
+                </CodeCopy>
+              ) : (
+                <MarkdownPreview source={draft.content} />
+              )}
+            </section>
+          )}
+          {tab === 'edit' && !!outline.length && (
+            <nav className="editor-outline" aria-label="文稿大纲">
+              <strong>
+                <ListTree size={17} />
+                本文目录
+              </strong>
+              {outline.map((h) => (
+                <button
+                  type="button"
+                  key={h.start}
+                  style={{ paddingLeft: Math.min(h.level, 4) * 9 }}
+                  onClick={() => jump(h.start)}
+                >
+                  {h.title}
+                </button>
+              ))}
+            </nav>
+          )}
         </div>
       </form>
-      <div className="studio-editor-status" role="status">
-        {saved || localStatus || (dirty ? '有未保存的修改' : '已载入')}
-      </div>
+      <footer className="editor-bottom">
+        <span>
+          {count.toLocaleString('zh-CN')} 字　·　约 {Math.max(1, Math.ceil(count / 500))} 分钟阅读
+        </span>
+        <button type="button" aria-pressed={focused} onClick={() => setFocused(!focused)}>
+          {focused ? <Minimize2 size={16} /> : <Expand size={16} />}
+          {focused ? '退出专注' : '专注'}
+        </button>
+      </footer>
       <dialog className="studio-drawer" ref={drawer} onCancel={cancel}>
         <header>
           <h2>发布设置</h2>
@@ -392,7 +506,12 @@ export function PostEditor({ id, version, fields, options }: Props) {
           <details>
             <summary>高级选项（地址 / 摘要）</summary>
             {text('slug', '文章地址标识', '例如 agent-day-7')}
-            {serverFields.published && draft.slug !== serverFields.slug && <p className="studio-banner">原地址 /posts/{serverFields.slug} 将自动跳转到新地址。收藏与外部链接继续有效；撤回文章后两处地址均停止公开。</p>}
+            {serverFields.published && draft.slug !== serverFields.slug && (
+              <p className="studio-banner">
+                原地址 /posts/{serverFields.slug}{' '}
+                将自动跳转到新地址。收藏与外部链接继续有效；撤回文章后两处地址均停止公开。
+              </p>
+            )}
             <label>
               摘要
               <textarea
@@ -464,7 +583,14 @@ export function PostEditor({ id, version, fields, options }: Props) {
               );
             })}
           </div>
-          <div className="studio-actions"><MediaPicker label="从素材库选封面" onSelect={url => change('coverImage', url)}/>{draft.coverImage && <button type="button" onClick={()=>change('coverImage','')}>移除封面</button>}</div>
+          <div className="studio-actions">
+            <MediaPicker label="从素材库选封面" onSelect={(url) => change('coverImage', url)} />
+            {draft.coverImage && (
+              <button type="button" onClick={() => change('coverImage', '')}>
+                移除封面
+              </button>
+            )}
+          </div>
           {draft.coverImage && <img alt="封面预览" className="studio-photo" src={draft.coverImage} />}
           {text('coverImage', '封面地址', 'HTTPS 或站内素材路径')}
           {check('hideCoverInDetail', '详情页隐藏封面')}

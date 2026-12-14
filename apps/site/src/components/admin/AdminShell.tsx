@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   KeyRound,
   Search,
@@ -62,6 +62,9 @@ export function AdminShell({
   );
   const workspace = workspaces.find((item) => item.paths.includes(current?.href || ''));
   const editing = path.startsWith('/admin/posts/');
+  const filters = useSearchParams();
+  const listHref = (href: string) =>
+    editing && href === '/admin/posts' && filters.size ? href + '?' + filters : href;
   const menuButton = useRef<HTMLButtonElement>(null),
     sidebar = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -108,7 +111,9 @@ export function AdminShell({
     }
   }
   return (
-    <div className={`studio-layout ${compact ? 'is-compact' : ''} ${opened ? 'menu-open' : ''} ${editing ? 'studio-writing' : ''}`}>
+    <div
+      className={`studio-layout ${compact ? 'is-compact' : ''} ${opened ? 'menu-open' : ''} ${editing ? 'studio-writing' : ''}`}
+    >
       <button
         type="button"
         ref={menuButton}
@@ -135,7 +140,7 @@ export function AdminShell({
       )}
       <aside ref={sidebar} id="studio-sidebar" className="studio-sidebar">
         <Link prefetch={false} className="studio-brand" href="/admin" onClick={() => setOpened(false)}>
-          <span>月</span>
+          <span>YY</span>
           <b>云月创作间</b>
         </Link>
         <button className="mobile-close" onClick={() => setOpened(false)}>
@@ -144,14 +149,14 @@ export function AdminShell({
         <button className="command-open" onClick={openSearch} aria-label="搜索创作间">
           <Search size={16} />
           <span>搜索创作间</span>
-          <kbd>⌘ K</kbd>
+          <kbd>Ctrl K</kbd>
         </button>
         <nav aria-label="创作间导航">
           {workspaces.map(({ paths, text, icon: Icon }) => (
+            <Fragment key={text}>
               <Link
                 prefetch={false}
-                key={text}
-                href={paths[0]}
+                href={listHref(paths[0])}
                 aria-label={text}
                 title={text}
                 aria-current={workspace?.text === text ? 'page' : undefined}
@@ -160,6 +165,27 @@ export function AdminShell({
                 <Icon size={18} />
                 <span>{text}</span>
               </Link>
+              {workspace?.text === text && paths.length > 1 && (
+                <div className="studio-subnav" role="group" aria-label={text + '工作区'}>
+                  {navigation
+                    .filter((item) => paths.includes(item.href))
+                    .map((item) => (
+                      <Link
+                        key={item.href}
+                        prefetch={false}
+                        href={listHref(item.href)}
+                        title={item.text}
+                        aria-label={item.text}
+                        onClick={() => setOpened(false)}
+                        aria-current={current?.href === item.href ? 'page' : undefined}
+                      >
+                        <item.icon size={16} />
+                        <span>{item.text}</span>
+                      </Link>
+                    ))}
+                </div>
+              )}
+            </Fragment>
           ))}
         </nav>
         <div className="studio-sidebar-foot">
@@ -220,13 +246,7 @@ export function AdminShell({
       </dialog>
       <main inert={opened || undefined} className="studio-main">
         {error && <p role="alert">{error}</p>}
-        {!editing && workspace && workspace.paths.length > 1 && (
-          <nav className="studio-workspace-nav" aria-label={workspace.text + '工作区'}>
-            {navigation.filter(item => workspace.paths.includes(item.href)).map(item => (
-              <Link key={item.href} prefetch={false} href={item.href} aria-current={current?.href === item.href ? 'page' : undefined}>{item.text}</Link>
-            ))}
-          </nav>
-        )}
+
         {children}
       </main>
     </div>

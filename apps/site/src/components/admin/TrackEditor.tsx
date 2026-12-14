@@ -37,7 +37,7 @@ function TrackForm({track,options,provider,canChoose,reset}: Props & {reset:()=>
     return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',sample);};
   },[lines,getPosition,playing,tab,time]);
   async function preview() {
-    setBusy(true);setStatus('正在取得播放地址…');
+    setBusy(true);setUrl('');setStatus('正在取得播放地址…');
     try{const res=await fetch('/api/music/'+encodeURIComponent(track.id)+'?studio=1');const data=await res.json();if(!res.ok||!data.url)throw new Error(data.error||'未取得播放地址');setUrl(data.url);setStatus('音源已就绪');}
     catch(error){setStatus(error instanceof Error?error.message:'无法试听，请重试。');}finally{setBusy(false);}
   }
@@ -49,7 +49,7 @@ function TrackForm({track,options,provider,canChoose,reset}: Props & {reset:()=>
       <input type="hidden" name="lrcText" value={original}/><input type="hidden" name="translationText" value={translation}/><input type="hidden" name="romajiText" value={romaji}/>
       <div hidden={tab!=='basic'} className="studio-stack">
         <div className="studio-field-grid"><label>曲名<input name="title" defaultValue={track.title} required/></label><label>歌手<input name="artist" defaultValue={track.artist}/></label><label className="studio-wide">专辑<input name="album" defaultValue={track.album}/></label></div>
-        <ImageChoice label="歌曲封面" name="coverUrl" initial={track.coverUrl} onChange={()=>setDirty(true)}/>
+        <ImageChoice music label="歌曲封面" name="coverUrl" initial={track.coverUrl} onChange={()=>setDirty(true)}/>
         {canChoose&&<><input type="hidden" name="catalogVersion" value={track.catalogRecording||''}/><label>播放音源<ThemeSelect name="provider" label="曲目首选音源" defaultValue={provider} onValueChange={()=>setDirty(true)} options={[["","跟随站点"],...options]}/></label></>}
         <label className="studio-check"><input type="checkbox" name="active" defaultChecked={track.active}/>上架到歌单</label>
         <details><summary>音质与曲目资料来源</summary><div className="studio-stack">

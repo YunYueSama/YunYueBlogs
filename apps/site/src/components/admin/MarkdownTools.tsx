@@ -1,15 +1,41 @@
 'use client';
+import { Bold, Heading2, Italic, Code2, Quote, MessageSquareText, Link2, List } from 'lucide-react';
 import { MediaPicker } from './MediaPicker';
 
 /** Shared writing controls for articles and long journal entries. */
-export function MarkdownTools({ insert, disabled = false }: {
-  insert: (prefix: string, suffix?: string) => void; disabled?: boolean;
+export function MarkdownTools({
+  insert,
+  disabled = false,
+}: {
+  insert: (prefix: string, suffix?: string) => void;
+  disabled?: boolean;
 }) {
-  return <div className="studio-actions md-tools" role="group" aria-label="正文格式">
-    {[
-      ['加粗', '**', '**'], ['标题', '## ', ''], ['代码块', '~~~\n', '\n~~~'],
-      ['引用', '> ', ''], ['提示', '> [!NOTE]\n> ', ''],
-    ].map(([label, prefix, suffix]) => <button key={label} type="button" disabled={disabled} onClick={() => insert(prefix, suffix)}>{label}</button>)}
-    <MediaPicker label="插图" disabled={disabled} onSelect={url => insert('![](' + url + ')')}/>
-  </div>;
+  return (
+    <div className="studio-actions md-tools" role="group" aria-label="正文格式">
+      {(
+        [
+          ['标题', '## ', '', Heading2],
+          ['加粗', '**', '**', Bold],
+          ['斜体', '*', '*', Italic],
+          ['链接', '[', '](https://)', Link2],
+          ['代码块', '~~~\n', '\n~~~', Code2],
+          ['引用', '> ', '', Quote],
+          ['列表', '- ', '', List],
+          ['提示', '> [!NOTE]\n> ', '', MessageSquareText],
+        ] as const
+      ).map(([label, prefix, suffix, Icon]) => (
+        <button
+          key={label}
+          type="button"
+          aria-label={label}
+          title={label}
+          disabled={disabled}
+          onClick={() => insert(prefix, suffix)}
+        >
+          <Icon size={17} />
+        </button>
+      ))}
+      <MediaPicker label="插图" disabled={disabled} onSelect={(url) => insert('![](' + url + ')')} />
+    </div>
+  );
 }

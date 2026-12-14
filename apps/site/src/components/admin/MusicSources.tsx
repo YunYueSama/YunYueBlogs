@@ -85,18 +85,75 @@ export function SourceUpload() {
   );
 }
 
+export function SourceFiles({
+  files,
+  preferred,
+  children,
+}: {
+  files: { id: string; name: string }[];
+  preferred?: string | null;
+  children: React.ReactNode[];
+}) {
+  const [choice, setChoice] = useState('');
+  const selected =
+    files.find((file) => file.id === choice) ?? files.find((file) => file.id === preferred) ?? files[0];
+  if (!selected) return null;
+  return (
+    <>
+      {files.length > 1 && (
+        <div className="source-select" role="group" aria-label="选择已导入的音源文件">
+          {files.map((file) => (
+            <button
+              key={file.id}
+              type="button"
+              onClick={() => setChoice(file.id)}
+              aria-pressed={file.id === selected.id}
+            >
+              {file.name}
+              {file.id === preferred && <small>当前首选</small>}
+            </button>
+          ))}
+        </div>
+      )}
+      {children[files.indexOf(selected)]}
+    </>
+  );
+}
+
 export function SourceTrial({ id, tracks }: { id: string; tracks: Option[] }) {
+  const [track, selectTrack] = useState(tracks[0]?.[0]);
+  return <FileAttempt key={track} id={id} tracks={tracks} track={track} selectTrack={selectTrack} />;
+}
+function FileAttempt({
+  id,
+  tracks,
+  track,
+  selectTrack,
+}: {
+  id: string;
+  tracks: Option[];
+  track?: string;
+  selectTrack: (value: string) => void;
+}) {
+  const [startedAt, start] = useState<number>();
   const [state, action, pending] = useActionState(tryMusicSource, { message: '', url: '' });
   return (
-    <form action={action} className="studio-stack">
+    <form action={action} className="studio-stack" onSubmit={() => start(performance.now())}>
       <input type="hidden" name="id" value={id} />
-      <ThemeSelect label="试播曲目" name="track" options={tracks} defaultValue={tracks[0]?.[0]} />
+      <ThemeSelect
+        label="试播曲目"
+        name="track"
+        options={tracks}
+        value={track}
+        onValueChange={selectTrack}
+        disabled={pending}
+      />
       <button disabled={pending || !tracks.length} className="studio-secondary">
         {pending ? '正在取址…' : '检查并试播'}
       </button>
-      {state.message && <p role="status">{state.message}</p>}
-      {state.url && (
-        <StudioAudio url={state.url} title="后台试播" autoPlay/>
+      {!pending && state.message && <p role="status">{state.message}</p>}
+      {!pending && state.url && (
+        <StudioAudio key={startedAt} startedAt={startedAt} url={state.url} title="后台试播" autoPlay />
       )}
     </form>
   );
@@ -121,10 +178,8 @@ export function CatalogTrial({
       <button disabled={pending} className="studio-secondary">
         {pending ? '正在取址…' : '试听'}
       </button>
-      {state.message && <small role="status">{state.message}</small>}
-      {state.url && (
-        <StudioAudio url={state.url} title="曲目试听" autoPlay/>
-      )}
+      {!pending && state.message && <small role="status">{state.message}</small>}
+      {!pending && state.url && <StudioAudio url={state.url} title="曲目试听" autoPlay />}
     </form>
   );
 }

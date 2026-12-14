@@ -261,6 +261,16 @@ test('绘光竖列、雾笺错落排字、云阶随音频时钟入场且可回�
     return Math.max(...glyphs.map(g=>g.size))>1.4*Math.min(...glyphs.map(g=>g.size)) &&
       glyphs.some((g,i)=>i>0 && g.y>glyphs[i-1].y+15 && Math.abs(g.x-glyphs[i-1].x)<10);
   }).toBe(true);
+  // A uniformly scaled verse could still pass the relative-size and erase checks
+  // with its smallest column squeezed into a 12px box in landscape.
+  for (const [width,height] of [[390,844],[844,390]]) {
+    await page.setViewportSize({width,height});
+    await expect.poll(()=>scene.locator('[data-character]').evaluateAll(nodes=>Math.min(...nodes.map(node=>{
+      const r=node.getBoundingClientRect();
+      return Math.min(r.width,r.height);
+    })))).toBeGreaterThanOrEqual(28);
+  }
+  await page.setViewportSize({width:1200,height:800});
   await choose('云阶');
   const rows=scene.locator('.scene-word-row');
   const visible=()=>rows.evaluateAll(nodes=>nodes.filter(n=>Number(getComputedStyle(n).opacity)>.1).length);

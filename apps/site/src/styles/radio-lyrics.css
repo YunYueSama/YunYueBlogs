@@ -425,12 +425,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  font-size: clamp(19px, min(8.4cqw, 10.1cqh, 78cqw / var(--tallest) / 1.85, 83cqw / var(--columns)), 65px);
+  font-size: clamp(21px, min(10cqw, 10.6cqh, 80cqw / var(--tallest) / 1.7, 88cqw / var(--columns)), 70px);
   line-height: 1.1;
   gap: 0.44em;
 }
 [data-style='nebbia'] .scene-words > .scene-word-row {
-  font-size: 2em;
+  font-size: 1.8em;
   transform: rotate(-3deg);
   white-space: nowrap;
 }
@@ -439,7 +439,7 @@
   flex-flow: row-reverse;
   align-items: flex-start;
   justify-content: center;
-  gap: 0.5em;
+  gap: 0.42em;
 }
 .mist-columns .scene-word-row {
   align-self: flex-start;
@@ -448,16 +448,16 @@
 }
 .mist-columns .scene-word-row:nth-child(2) {
   margin-top: 0.7em;
-  font-size: 0.86em;
+  font-size: 1em;
 }
 .mist-columns .scene-word-row:nth-child(3) {
   margin-top: 0.34em;
-  font-size: 1.48em;
+  font-size: 1.32em;
   transform: rotate(-4deg);
 }
 .mist-columns .scene-word-row:nth-child(4) {
   margin-top: 1.4em;
-  font-size: 0.8em;
+  font-size: 0.98em;
 }
 .mist-columns .scene-word-row:nth-child(5) {
   margin-top: 0.88em;
@@ -517,6 +517,22 @@
 .mist-columns .lyric-karaoke-character,
 [data-style='lumiere'] [data-columns] .lyric-karaoke-character {
   --sweep: 180deg;
+}
+/* Fitting an opening row plus vertical groups into a short landscape player
+   shrinks the secondary characters below reading size. Keep their time order. */
+@container (max-height: 230px) and (min-aspect-ratio: 2/1) {
+  [data-style='nebbia'] .scene-words[data-columns] {
+    display: block;
+    max-width: none;
+    font-size: clamp(21px, min(4cqw, 22cqh), 36px);
+    line-height: 1.32;
+  }
+  [data-style='nebbia'] .scene-words :is(.mist-columns, .scene-word-row) {
+    display: contents;
+    writing-mode: horizontal-tb;
+    white-space: normal;
+    font-size: inherit;
+  }
 }
 [data-style='lumiere'] .scene-words {
   --music-ink: #bcb9b2;

@@ -59,9 +59,9 @@ function fog(width: number, height: number) {
   brush.scale(width, height);
   const base = brush.createLinearGradient(0, 0, 0, 1);
   base.addColorStop(0, '#26262c');
-  base.addColorStop(0.28, '#686872');
-  base.addColorStop(0.54, '#9a99a6');
-  base.addColorStop(0.78, '#72727c');
+  base.addColorStop(0.28, '#898994');
+  base.addColorStop(0.54, '#a4a3af');
+  base.addColorStop(0.78, '#81818c');
   base.addColorStop(1, '#242528');
   brush.fillStyle = base;
   brush.fillRect(0, 0, 1, 1);
@@ -77,6 +77,8 @@ function fog(width: number, height: number) {
     brush.restore();
   };
   for (let i = 0; i < 12; i++) pool(i * 0.094, 0.52, 0.042, 0.36, '#23212944');
+  // Tall verses put the opening characters against the dark upper edge.
+  pool(0.5, 0.28, 0.42, 0.23, '#e2e3fa79');
   pool(0.42, 0.53, 0.41, 0.36, '#d5d3e5b5');
   pool(0.47, 0.61, 0.15, 0.26, '#c9c8ff');
   pool(0.46, 0.62, 0.078, 0.15, '#ffffff');
@@ -89,12 +91,12 @@ function fog(width: number, height: number) {
 
 // Limit the last segment by arc length, leaving a small bead at the moving tip.
 function write(ctx: CanvasRenderingContext2D, ink: Ink, progress: number, size: number) {
+  const movingTip = progress < 1 && size > 28;
   const gap = Math.min(0.045, 0.22 / ink.strokes.length);
   const span = 1 - (ink.strokes.length - 1) * gap;
-  const thickness = Math.max(
-    1.4 / size,
-    0.094 * Math.min(1, Math.sqrt(8 / ink.strokes.length)) * Math.max(0.58, Math.min(1, size / 82)),
-  );
+  // Keep the counters in dense glyphs open. Pixel density should affect only
+  // the minimum raster width, never the relative weight of a character.
+  const thickness = Math.max(1.35 / size, 0.074 * Math.min(1, Math.sqrt(5 / ink.strokes.length)));
   ctx.lineWidth = thickness;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -123,7 +125,7 @@ function write(ctx: CanvasRenderingContext2D, ink: Ink, progress: number, size: 
     progress -= duration + gap;
   }
   ctx.stroke();
-  if (size > 28) {
+  if (movingTip) {
     ctx.globalCompositeOperation = 'source-over';
     const bead = ctx.createRadialGradient(x + 0.011, y + 0.018, 0.002, x, y, thickness * 0.67);
     bead.addColorStop(0, '#fffff0dc');
@@ -153,7 +155,7 @@ export async function mistWriter(root: HTMLElement, characters: string[], signal
   const nodes = [...root.querySelectorAll<HTMLElement>('[data-character]')];
   const glyphs = characters.map((ch) => lookup?.(ch));
   let glass: HTMLCanvasElement;
-  let boxes: { left: number; top: number; size: number; angle: number }[] = [];
+  let boxes: { left: number; top: number; size: number; fontSize: number; angle: number }[] = [];
   let last = -1;
   let target = 0;
   const paint = (cursor: number) => {
@@ -166,10 +168,12 @@ export async function mistWriter(root: HTMLElement, characters: string[], signal
       last = 0;
     }
     for (let i = Math.floor(last); i < cursor; i++) {
-      const { left, top, size, angle } = boxes[i];
+      const { left, top, size, fontSize, angle } = boxes[i];
       const ink = glyphs[i];
       const amount = Math.min(1, cursor - i);
-      if (last > i) {
+      // The entire fallback character has already faded in halfway through its mark.
+      if (!ink && last >= i + 0.5) continue;
+      if (ink && last > i) {
         const x = Math.round(left - size * 0.54),
           y = Math.round(top - size * 0.54);
         const side = Math.ceil(size * 1.08);
@@ -178,18 +182,20 @@ export async function mistWriter(root: HTMLElement, characters: string[], signal
       ctx.save();
       ctx.translate(left, top);
       ctx.rotate(angle);
-      ctx.scale(size, size);
-      ctx.translate(-0.5, -0.5);
       ctx.globalCompositeOperation = 'destination-out';
-      if (ink) write(ctx, ink, amount, size);
-      else {
-        // The dictionary does not cover Latin text, punctuation or every rare glyph.
-        ctx.font = '600 ' + size + 'px KaiTi, "Yu Gothic", serif';
-        ctx.scale(1 / size, 1 / size);
+      if (ink) {
+        ctx.scale(size, size);
+        ctx.translate(-0.5, -0.5);
+        write(ctx, ink, amount, size);
+      } else {
+        // A narrow Latin letter needs the same cap height as the rest of its word.
+        ctx.font = '600 ' + fontSize + 'px "Segoe Print", "Bradley Hand", KaiTi, "Yu Gothic", serif';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
-        ctx.globalAlpha = Math.min(1, amount * 2);
-        ctx.fillText(characters[i], size / 2, size / 2, size);
+        // Erase a fraction of the remaining fog without repainting a neighboring letter.
+        const cleared = Math.max(0, last - i) * 2;
+        ctx.globalAlpha = (Math.min(1, amount * 2) - cleared) / (1 - cleared);
+        ctx.fillText(characters[i], 0, 0, size);
       }
       ctx.restore();
     }
@@ -216,6 +222,7 @@ export async function mistWriter(root: HTMLElement, characters: string[], signal
         left: (r.x + r.width / 2 - rect.x) * scale,
         top: (r.y + r.height / 2 - rect.y) * scale,
         size: Math.max(1, Math.min(r.width, r.height) * scale * 0.93),
+        fontSize: r.height * scale * 0.82,
         angle: 0.055 * Math.sin(i * 3.8 + 1),
       };
     });

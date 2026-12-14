@@ -353,9 +353,11 @@
 /* The unblurred street only shows through the strokes erased from the glass. */
 .street-lights:has(+ .mist-glass[data-ready]) {
   background:
-    radial-gradient(ellipse 1% 2% at 42% 58%, #fffadc, transparent),
-    radial-gradient(ellipse 1.2% 1.8% at 58% 52%, #ffdaa4, transparent),
-    radial-gradient(ellipse at 50% 60%, #383544, #16161d 51%, #09090e);
+    radial-gradient(ellipse at 48% 58%, #21202d, #12121b 51%, #09090e);
+}
+[data-scene='nebbia'] .backdrop-texture {
+  /* Keep rain at the edges, away from the counters of handwritten glyphs. */
+  mask-image: radial-gradient(ellipse 53% 45% at 50% 49%, #0002 48%, #000 92%);
 }
 .mist-glass {
   position: absolute;

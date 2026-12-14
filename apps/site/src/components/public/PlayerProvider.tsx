@@ -13,6 +13,7 @@ import {
 import { usePathname } from 'next/navigation';
 import { emptyLyrics, type PublicTrack, type Quality, type LyricSet } from './music-types';
 import { addressPath, playbackAddress, prepareOnEntry, preparePlayback, type Address } from './prepare-playback';
+import { verifiedDestination } from './original-playback';
 import { coverImage } from './track-art';
 
 type PlayMode = 'loop' | 'single' | 'shuffle';
@@ -28,7 +29,8 @@ type Model = {
   changeMode: (mode: PlayMode) => void;
   tracks: PublicTrack[];
   moveTrack: (from: string, to: string) => void;
-  resetOrder: () => void;
+  order: string[];
+  saveOrder: (ids: string[]) => void;
   track?: PublicTrack;
   phase: Phase;
   message: string;
@@ -79,15 +81,21 @@ export function PlayerProvider({
     return [...sorted, ...remaining.values()];
   }, [catalog, order]);
 
+  const saveOrder = useCallback((ids: string[]) => {
+    setOrder(ids);
+    try {
+      if (ids.length) localStorage.setItem(queueKey, JSON.stringify(ids));
+      else localStorage.removeItem(queueKey);
+    } catch { /* Keep the order for this session. */ }
+  }, []);
   const moveTrack = useCallback((from: string, to: string) => {
     const ids = tracks.map(t => t.id);
     const start = ids.indexOf(from), end = ids.indexOf(to);
     if (start < 0 || end < 0 || start === end) return;
     ids.splice(start, 1);
     ids.splice(end, 0, from);
-    setOrder(ids);
-    try { localStorage.setItem(queueKey, JSON.stringify(ids)); } catch { /* Keep the session order. */ }
-  }, [tracks]);
+    saveOrder(ids);
+  }, [tracks,saveOrder]);
   const audioRef = useRef<HTMLAudioElement>(null);
   const selected = useRef(tracks[0]?.id || '');
   const [id, setId] = useState(selected.current);
@@ -197,7 +205,23 @@ export function PlayerProvider({
   useEffect(() => {
     if (!musicPage || wantsPlayback.current || !track?.adjustable || selected.current !== track.id ||
         loaded.current === track.id + '@' + defaultQuality) return;
-    preparePlayback(addressPath(track.id, defaultQuality));
+    const preparation = preparePlayback(addressPath(track.id, defaultQuality));
+    if (!preparation) return;
+    // Warm only the selected track's verified origin. No tickets, paths or media in the hint.
+    let disposed = false;
+    let hint: HTMLLinkElement | undefined;
+    void preparation.result.then(async response => {
+      if (!response?.ok) return;
+      const data = await response.clone().json().catch(() => null);
+      const target = verifiedDestination(data?.url);
+      if (!target || disposed || wantsPlayback.current || document.hidden ||
+          document.head.querySelector('link[rel="preconnect"][href="' + target.origin + '"]')) return;
+      hint = document.createElement('link');
+      hint.rel = 'preconnect';
+      hint.href = target.origin;
+      document.head.append(hint);
+    });
+    return () => { disposed = true; hint?.remove(); };
   }, [musicPage, track, tracks, defaultQuality]);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
   useEffect(() => {
@@ -489,7 +513,7 @@ export function PlayerProvider({
     toggleMute,
     changeMode,
     moveTrack,
-    resetOrder: () => {setOrder([]);try{localStorage.removeItem(queueKey);}catch{}},
+    order, saveOrder,
     tracks,
     track,
     phase,
@@ -512,7 +536,7 @@ export function PlayerProvider({
     <PlayerContext.Provider value={value}>
       {musicPage && (
         <script
-          data-tracks={JSON.stringify(tracks.map((row) => [row.id, row.legacyKey, row.adjustable,row.originalPlayback,row.originalQuality]))}
+          data-tracks={JSON.stringify(tracks.map((row) => [row.id, row.legacyKey, row.adjustable]))}
           data-quality={defaultQuality}
           dangerouslySetInnerHTML={{ __html: prepareOnEntry }}
         />

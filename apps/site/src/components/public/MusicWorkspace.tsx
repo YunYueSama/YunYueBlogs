@@ -1,7 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import {
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react';
+import {
+  AudioLines,
   Disc3,
   ListMusic,
   LoaderCircle,
@@ -29,7 +37,15 @@ import { Cover, PlayToggle } from './Player';
 import { coverImage } from './track-art';
 import { clock } from './lyrics';
 import { RadioLyrics } from './RadioLyrics';
-import { lyricStyles, musicBackgrounds, backgroundDefaults, boundedBackground, type BackgroundTuning, type LyricStyle, type MusicBackground } from './music-appearance';
+import {
+  lyricStyles,
+  musicBackgrounds,
+  backgroundDefaults,
+  boundedBackground,
+  type BackgroundTuning,
+  type LyricStyle,
+  type MusicBackground,
+} from './music-appearance';
 import { MusicBackdrop } from './MusicBackdrop';
 import { useQueueDrag } from './useQueueDrag';
 import { useWallDrag } from './useWallDrag';
@@ -44,9 +60,7 @@ const modes = {
 
 function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-  const buttons = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
-  );
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   const current = buttons.indexOf(event.target as HTMLButtonElement);
   if (current < 0) return;
   event.preventDefault();
@@ -60,11 +74,26 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next].focus();
 }
 
-function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appearance, setAppearance, background, setBackground, tuning, setTuning }: {
-  fullscreen: boolean; fullscreenAvailable: boolean; toggleFullscreen: () => void;
-  appearance: LyricStyle; setAppearance: (value: LyricStyle) => void;
-  background: MusicBackground; setBackground: (value: MusicBackground) => void;
-  tuning: BackgroundTuning; setTuning: (value: BackgroundTuning) => void;
+function TrackControls({
+  switchTab,
+  fullscreen,
+  toggleFullscreen,
+  appearance,
+  setAppearance,
+  background,
+  setBackground,
+  tuning,
+  setTuning,
+}: {
+  switchTab: () => void;
+  fullscreen: boolean;
+  toggleFullscreen: () => void;
+  appearance: LyricStyle;
+  setAppearance: (value: LyricStyle) => void;
+  background: MusicBackground;
+  setBackground: (value: MusicBackground) => void;
+  tuning: BackgroundTuning;
+  setTuning: (value: BackgroundTuning) => void;
 }) {
   const model = usePlayer();
   const { track, phase, time, duration } = model;
@@ -74,13 +103,20 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
   const [preview, setPreview] = useState<number | null>(null);
   const dragging = useRef(false);
   const dragValue = useRef(0);
-  const commit = (value: number) => { model.seek(value); setPreview(null); };
+  const commit = (value: number) => {
+    model.seek(value);
+    setPreview(null);
+  };
   const previewPointer = (input: HTMLInputElement, x: number) => {
     const box = input.getBoundingClientRect();
-    dragValue.current = Math.max(0, Math.min(1, (x - box.left - 5.5) / Math.max(1, box.width - 11))) * duration;
+    dragValue.current =
+      Math.max(0, Math.min(1, (x - box.left - 5.5) / Math.max(1, box.width - 11))) * duration;
     setPreview(dragValue.current);
   };
-  useEffect(() => { dragging.current = false; setPreview(null); }, [track?.id]);
+  useEffect(() => {
+    dragging.current = false;
+    setPreview(null);
+  }, [track?.id]);
   const position = preview ?? time;
   return (
     <>
@@ -98,12 +134,36 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
           disabled={!duration}
           aria-valuetext={clock(position)}
           style={{ '--progress': (duration ? (position / duration) * 100 : 0) + '%' } as CSSProperties}
-          onPointerDown={(event) => { if (event.button !== 0) return; event.preventDefault(); event.currentTarget.focus({preventScroll:true}); dragging.current = true; event.currentTarget.setPointerCapture(event.pointerId); previewPointer(event.currentTarget,event.clientX); }}
-          onPointerMove={(event) => { if (dragging.current) previewPointer(event.currentTarget,event.clientX); }}
-          onChange={(event) => { if (!dragging.current) commit(Number(event.currentTarget.value)); }}
-          onPointerUp={() => { if (dragging.current) { dragging.current = false; commit(dragValue.current); } }}
-          onPointerCancel={() => { dragging.current = false; setPreview(null); }}
-          onBlur={() => { if (dragging.current) { dragging.current = false; commit(dragValue.current); } }}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+            dragging.current = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            previewPointer(event.currentTarget, event.clientX);
+          }}
+          onPointerMove={(event) => {
+            if (dragging.current) previewPointer(event.currentTarget, event.clientX);
+          }}
+          onChange={(event) => {
+            if (!dragging.current) commit(Number(event.currentTarget.value));
+          }}
+          onPointerUp={() => {
+            if (dragging.current) {
+              dragging.current = false;
+              commit(dragValue.current);
+            }
+          }}
+          onPointerCancel={() => {
+            dragging.current = false;
+            setPreview(null);
+          }}
+          onBlur={() => {
+            if (dragging.current) {
+              dragging.current = false;
+              commit(dragValue.current);
+            }
+          }}
         />
         <div>
           <span>{clock(position)}</span>
@@ -111,7 +171,12 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
         </div>
       </div>
       <div className="music-controls">
-        <div className="music-tools">
+        <div className="music-tools" aria-hidden="true">
+          <AudioLines size={18} />
+          {lyricStyles.find(([id]) => id === appearance)?.[1]}　·　
+          {musicBackgrounds.find(([id]) => id === background)?.[1]}
+        </div>
+        <div className="music-primary-controls">
           <button
             type="button"
             disabled={disabled}
@@ -121,20 +186,16 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
           >
             <mode.icon size={18} />
           </button>
-          <button type="button" popoverTarget="music-settings" aria-label="播放设置" title="播放设置"><SlidersHorizontal size={18}/></button>
-        </div>
-        <div className="music-primary-controls">
-          <button
-            type="button"
-            disabled={disabled}
-            aria-label="上一首"
-            onClick={() => model.next(-1)}
-          >
+
+          <button type="button" disabled={disabled} aria-label="上一首" onClick={() => model.next(-1)}>
             <SkipBack size={20} />
           </button>
           <PlayToggle className="radio-play music-play-button" />
           <button type="button" disabled={disabled} aria-label="下一首" onClick={() => model.next()}>
             <SkipForward size={20} />
+          </button>
+          <button type="button" aria-label="切换歌单与歌词" onClick={switchTab}>
+            <ListMusic size={21} />
           </button>
         </div>
         <div className="music-secondary-controls">
@@ -160,39 +221,137 @@ function TrackControls({ fullscreen, fullscreenAvailable, toggleFullscreen, appe
           <button
             type="button"
             className="music-fullscreen-button"
-            disabled={!fullscreenAvailable}
             aria-label={fullscreen ? '退出全屏' : '全屏播放'}
-            title={!fullscreenAvailable ? '当前浏览器不支持全屏' : fullscreen ? '退出全屏（Esc）' : '全屏播放'}
+            title={fullscreen ? '退出全屏（Esc）' : '全屏播放'}
             onClick={toggleFullscreen}
           >
             {fullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
           </button>
         </div>
       </div>
-      <div id="music-settings" className="music-settings" popover="auto" role="dialog" aria-label="播放设置">
-        <header><div><small>正在聆听</small><strong>{track?.title || '播放设置'}</strong></div><button type="button" popoverTarget="music-settings" popoverTargetAction="hide" aria-label="关闭播放设置"><X size={18}/></button></header>
+      <div
+        id="music-settings"
+        className="music-settings"
+        popover="auto"
+        role="dialog"
+        aria-label="播放设置"
+      >
+        <header>
+          <div>
+            <small>正在聆听</small>
+            <strong>{track?.title || '播放设置'}</strong>
+          </div>
+          <button
+            type="button"
+            popoverTarget="music-settings"
+            popoverTargetAction="hide"
+            aria-label="关闭播放设置"
+          >
+            <X size={18} />
+          </button>
+        </header>
         <div className="music-setting-actions">
-          <button type="button" onClick={() => model.changeMode(mode.next)}><mode.icon size={18}/>{mode.name}</button>
-          <button type="button" disabled={disabled || phase === 'resolving-track'} onClick={model.refreshSource}><RefreshCw size={18}/>刷新音源</button>
+          <button type="button" onClick={() => model.changeMode(mode.next)}>
+            <mode.icon size={18} />
+            {mode.name}
+          </button>
+          <button
+            type="button"
+            disabled={disabled || phase === 'resolving-track'}
+            onClick={model.refreshSource}
+          >
+            <RefreshCw size={18} />
+            刷新音源
+          </button>
         </div>
         <div className="music-settings-tabs" role="tablist" aria-label="播放外观">
-          <button type="button" role="tab" aria-selected={settingsTab === 'lyrics'} onClick={() => setSettingsTab('lyrics')}>歌词样式</button>
-          <button type="button" role="tab" aria-selected={settingsTab === 'background'} onClick={() => setSettingsTab('background')}>背景类型</button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === 'lyrics'}
+            onClick={() => setSettingsTab('lyrics')}
+          >
+            歌词样式
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === 'background'}
+            onClick={() => setSettingsTab('background')}
+          >
+            背景类型
+          </button>
         </div>
-        {settingsTab === 'lyrics' ? <div className="music-appearance" role="group" aria-label="歌词外观">
-          {lyricStyles.map(([value,label,description]) => <button type="button" key={value} aria-label={label} title={description} aria-pressed={appearance === value} onClick={() => setAppearance(value)}>
-            <span className={'music-style-preview ' + value} aria-hidden="true"><b>风从书页间</b><b>轻轻经过</b><b>月色落进此刻</b></span><span>{label}</span>
-          </button>)}
-        </div> : <div className="music-appearance" role="group" aria-label="背景类型">
-          {musicBackgrounds.map(([value,label]) => <button type="button" key={value} aria-label={label} aria-pressed={background === value} onClick={() => setBackground(value)}>
-            <span className={'music-background-preview ' + value} aria-hidden="true">{value === 'latent' && coverImage(track) && <img src={coverImage(track)} alt="" decoding="async" referrerPolicy="no-referrer"/>}</span><span>{label}</span>
-          </button>)}
-        </div>}
-        {settingsTab === 'background' && <div className="music-background-tuning">
-          <label>背景浓度 <output>{Math.round(tuning.opacity*100)}%</output><input type="range" aria-label="背景浓度" min={10} max={60} value={Math.round(tuning.opacity*100)} onChange={event=>setTuning({...tuning,opacity:Number(event.target.value)/100})}/></label>
-          <label>柔焦 <output>{tuning.blur}</output><input type="range" aria-label="背景柔焦" min={4} max={64} step={2} value={tuning.blur} onChange={event=>setTuning({...tuning,blur:Number(event.target.value)})}/></label>
-          <button type="button" onClick={()=>setTuning(backgroundDefaults[background])}>恢复此背景默认值</button>
-        </div>}
+        {settingsTab === 'lyrics' ? (
+          <div className="music-appearance" role="group" aria-label="歌词外观">
+            {lyricStyles.map(([value, label, description]) => (
+              <button
+                type="button"
+                key={value}
+                aria-label={label}
+                title={description}
+                aria-pressed={appearance === value}
+                onClick={() => setAppearance(value)}
+              >
+                <span className={'music-style-preview ' + value} aria-hidden="true">
+                  <b>风从书页间</b>
+                  <b>轻轻经过</b>
+                  <b>月色落进此刻</b>
+                </span>
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="music-appearance" role="group" aria-label="背景类型">
+            {musicBackgrounds.map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-label={label}
+                aria-pressed={background === value}
+                onClick={() => setBackground(value)}
+              >
+                <span className={'music-background-preview ' + value} aria-hidden="true">
+                  {value === 'latent' && coverImage(track) && (
+                    <img src={coverImage(track)} alt="" decoding="async" referrerPolicy="no-referrer" />
+                  )}
+                </span>
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {settingsTab === 'background' && (
+          <div className="music-background-tuning">
+            <label>
+              背景浓度 <output>{Math.round(tuning.opacity * 100)}%</output>
+              <input
+                type="range"
+                aria-label="背景浓度"
+                min={10}
+                max={60}
+                value={Math.round(tuning.opacity * 100)}
+                onChange={(event) => setTuning({ ...tuning, opacity: Number(event.target.value) / 100 })}
+              />
+            </label>
+            <label>
+              柔焦 <output>{tuning.blur}</output>
+              <input
+                type="range"
+                aria-label="背景柔焦"
+                min={4}
+                max={64}
+                step={2}
+                value={tuning.blur}
+                onChange={(event) => setTuning({ ...tuning, blur: Number(event.target.value) })}
+              />
+            </label>
+            <button type="button" onClick={() => setTuning(backgroundDefaults[background])}>
+              恢复此背景默认值
+            </button>
+          </div>
+        )}
       </div>
       {phase === 'error' && (
         <div className="music-error radio-state" role="status">
@@ -215,6 +374,14 @@ function Playlist() {
   const [layout, setLayout] = useState<'covers' | 'list'>('covers');
   const wall = useRef<HTMLOListElement>(null);
   const [sorting, setSorting] = useState(false);
+  const previousOrder = useRef<string[]>([]);
+  const toggleSort = () => {
+    if (!sorting) {
+      previousOrder.current = model.order;
+      setQuery('');
+    }
+    setSorting(!sorting);
+  };
   useWallDrag(wall, layout === 'covers' && !sorting);
   useQueueDrag(wall, sorting, model.moveTrack);
   const term = query.trim().toLocaleLowerCase();
@@ -235,54 +402,135 @@ function Playlist() {
         <input
           aria-label="查找歌单"
           type="search"
+          disabled={sorting}
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
           placeholder="歌曲或歌手"
         />
       </label>
-      <div className="music-library-heading"><span>私人歌单 · {entries.length} 首</span><div role="group" aria-label="歌单视图"><button type="button" aria-label="封面视图" aria-pressed={layout === 'covers'} onClick={() => setLayout('covers')}><LayoutGrid size={17}/></button><button type="button" aria-label="列表视图" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={19}/></button><button type="button" className="queue-sort-toggle" aria-label="调整顺序" aria-pressed={sorting} onClick={() => setSorting(!sorting)}><ArrowDownUp size={15}/>{sorting ? '完成' : '调整顺序'}</button></div></div>
-      {sorting && <div className="queue-sort-hint">拖动歌曲调整顺序，也可聚焦歌曲后使用方向键。<button type="button" onClick={model.resetOrder}>恢复站点顺序</button></div>}
-      <ol ref={wall} data-sorting={sorting || undefined} className="playlist-list radio-queue" aria-label="歌曲卡片" tabIndex={0}>
-        {entries.map(({ track, index }) => {
-          const current = track.id === model.track?.id;
-          return (
-            <li key={track.id} data-track-id={track.id} className="music-playlist-row">
-              <button
-                type="button"
-                className="music-playlist-track"
-                aria-current={current ? 'true' : undefined}
-                onPointerEnter={(e) => {
-                  if (!sorting && e.pointerType === 'mouse' && !e.buttons) model.prepareTrack(track.id);
-                }}
-                onPointerLeave={() => model.prepareTrack()}
-                onPointerDown={(e) => {
-                  if (!sorting && e.pointerType === 'mouse' && e.button === 0) model.prepareTrack(track.id, true);
-                }}
-                onFocus={(e) => {
-                  if (!sorting && e.currentTarget.matches(':focus-visible')) model.prepareTrack(track.id);
-                }}
-                onBlur={() => model.prepareTrack()}
-                onKeyDown={e => {
-                  if (!sorting || !['ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.key)) return;
-                  e.preventDefault();
-                  const offset = ['ArrowUp','ArrowLeft'].includes(e.key) ? -1 : 1;
-                  const target = entries[entries.findIndex(entry => entry.track.id === track.id) + offset];
-                  if (target) model.moveTrack(track.id, target.track.id);
-                }}
-                onClick={() => { if (!sorting) model.play(track.id); }}
-              >
-                <span>{String(index + 1).padStart(2, '0')}</span>
-                <Cover track={track} small={layout === 'list'} thumbnail={layout === 'list'} size={256} lazy />
-                <span className="music-tile-copy">
-                  <strong>{track.title}</strong>
-                  <small>{track.artist}</small>
-                </span>
-                <span className="music-row-tail">{current ? (model.phase === 'playing' ? <Pause size={16} /> : <Play size={16} />) : track.durationMs ? clock(track.durationMs / 1000) : <Play size={16}/>}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="music-library-heading">
+        <span>私人歌单 · {entries.length} 首</span>
+        <div role="group" aria-label="歌单视图">
+          <button
+            type="button"
+            aria-label="封面视图"
+            aria-pressed={layout === 'covers'}
+            onClick={() => setLayout('covers')}
+          >
+            <LayoutGrid size={17} />
+          </button>
+          <button
+            type="button"
+            aria-label="列表视图"
+            aria-pressed={layout === 'list'}
+            onClick={() => setLayout('list')}
+          >
+            <List size={19} />
+          </button>
+          <button
+            type="button"
+            className="queue-sort-toggle"
+            aria-label="调整顺序"
+            aria-pressed={sorting}
+            onClick={toggleSort}
+          >
+            <ArrowDownUp size={15} />
+            {sorting ? '完成' : '调整顺序'}
+          </button>
+        </div>
+      </div>
+      {sorting && (
+        <div className="queue-sort-hint">
+          <span>拖动歌曲调整顺序，也可聚焦歌曲后使用方向键。</span>
+          <button type="button" onClick={() => model.saveOrder([])}>
+            恢复站点顺序
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              model.saveOrder(previousOrder.current);
+              setSorting(false);
+            }}
+          >
+            取消
+          </button>
+        </div>
+      )}
+      <div className="music-wall-viewport">
+        <ol
+          ref={wall}
+          data-sorting={sorting || undefined}
+          className="playlist-list"
+          aria-label="歌曲卡片"
+          tabIndex={0}
+        >
+          {entries.map(({ track, index }) => {
+            const current = track.id === model.track?.id;
+            return (
+              <li key={track.id} data-track-id={track.id} className="music-playlist-row">
+                <button
+                  type="button"
+                  className="music-playlist-track"
+                  title={[track.title, track.artist].filter(Boolean).join(' · ')}
+                  aria-current={current ? 'true' : undefined}
+                  onPointerEnter={(e) => {
+                    if (!sorting && e.pointerType === 'mouse' && !e.buttons)
+                      model.prepareTrack(track.id);
+                  }}
+                  onPointerLeave={() => model.prepareTrack()}
+                  onPointerDown={(e) => {
+                    if (!sorting && e.pointerType === 'mouse' && e.button === 0)
+                      model.prepareTrack(track.id, true);
+                  }}
+                  onFocus={(e) => {
+                    if (!sorting && e.currentTarget.matches(':focus-visible'))
+                      model.prepareTrack(track.id);
+                  }}
+                  onBlur={() => model.prepareTrack()}
+                  onKeyDown={(e) => {
+                    if (!sorting || !['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.key))
+                      return;
+                    e.preventDefault();
+                    const offset = ['ArrowUp', 'ArrowLeft'].includes(e.key) ? -1 : 1;
+                    const target =
+                      entries[entries.findIndex((entry) => entry.track.id === track.id) + offset];
+                    if (target) model.moveTrack(track.id, target.track.id);
+                  }}
+                  onClick={() => {
+                    if (!sorting) model.play(track.id);
+                  }}
+                >
+                  <span>{String(index + 1).padStart(2, '0')}</span>
+                  <Cover
+                    track={track}
+                    small={layout === 'list'}
+                    thumbnail={layout === 'list'}
+                    size={256}
+                    lazy
+                  />
+                  <span className="music-tile-copy">
+                    <strong>{track.title}</strong>
+                    <small>{track.artist}</small>
+                  </span>
+                  <span className="music-row-tail">
+                    {current ? (
+                      model.phase === 'playing' ? (
+                        <Pause size={16} />
+                      ) : (
+                        <Play size={16} />
+                      )
+                    ) : track.durationMs ? (
+                      clock(track.durationMs / 1000)
+                    ) : (
+                      <Play size={16} />
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
       {!entries.length && <p className="music-empty">没有匹配的歌曲</p>}
     </div>
   );
@@ -292,8 +540,39 @@ export function MusicWorkspace() {
   const { track, phase } = usePlayer();
   const [tab, setTab] = useState<'lyrics' | 'playlist'>('lyrics');
   const stage = useRef<HTMLElement>(null);
+  const disc = useRef<HTMLDivElement>(null);
+  const previousRect = useRef<DOMRect | undefined>(undefined);
+  const changeTab = (next: typeof tab) => {
+    if (next === tab) return;
+    previousRect.current = disc.current?.getBoundingClientRect();
+    setTab(next);
+  };
+  useLayoutEffect(() => {
+    const from = previousRect.current,
+      node = disc.current;
+    previousRect.current = undefined;
+    if (!from || !node || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = node.getBoundingClientRect();
+    if (!to.width || !from.width) return;
+    const dx = from.left - to.left,
+      dy = from.top - to.top;
+    const compact = matchMedia('(max-width: 760px)').matches;
+    const animation = node.animate(
+      compact
+        ? [{ opacity: 0.3 }, { opacity: 1 }]
+        : [
+            {
+              transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + from.width / to.width + ')',
+              transformOrigin: 'top left',
+            },
+            { transform: 'none', transformOrigin: 'top left' },
+          ],
+      { duration: compact ? 180 : tab === 'lyrics' ? 340 : 250, easing: 'cubic-bezier(.22,1,.36,1)' },
+    );
+    return () => animation.cancel();
+  }, [tab]);
   const [fullscreen, setFullscreen] = useState(false);
-  const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const [fullscreenError, setFullscreenError] = useState('');
   const [appearance, selectAppearance] = useState<LyricStyle>('monet');
   const [background, selectBackground] = useState<MusicBackground>('latent');
@@ -301,20 +580,37 @@ export function MusicWorkspace() {
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wake = () => {
-    setIdle(false); clearTimeout(idleTimer.current);
+    setIdle(false);
+    clearTimeout(idleTimer.current);
     if (fullscreen && phase === 'playing') idleTimer.current = setTimeout(() => setIdle(true), 3000);
   };
-  useEffect(() => { wake(); return () => clearTimeout(idleTimer.current); }, [fullscreen, phase]);
-  useEffect(() => { try {
-    const style = localStorage.getItem('yunyue:lyric-style'), backdrop = localStorage.getItem('yunyue:music-background');
-    const found = lyricStyles.find(([value]) => value === style); if (found) selectAppearance(found[0]);
-    const bg = musicBackgrounds.find(([value]) => value === backdrop); if (bg) selectBackground(bg[0]);
-    const saved = JSON.parse(localStorage.getItem('yunyue:background-tuning') || '{}');
-    selectTuning(Object.fromEntries(musicBackgrounds.map(([mode])=>[mode,boundedBackground(saved?.[mode] || {},mode)])) as typeof backgroundDefaults);
-  } catch {} }, []);
-  const setAppearance = (value: LyricStyle) => { selectAppearance(value); try { localStorage.setItem('yunyue:lyric-style', value); } catch {} };
   useEffect(() => {
-    setFullscreenAvailable(document.fullscreenEnabled);
+    wake();
+    return () => clearTimeout(idleTimer.current);
+  }, [fullscreen, phase]);
+  useEffect(() => {
+    try {
+      const style = localStorage.getItem('yunyue:lyric-style'),
+        backdrop = localStorage.getItem('yunyue:music-background');
+      const found = lyricStyles.find(([value]) => value === style);
+      if (found) selectAppearance(found[0]);
+      const bg = musicBackgrounds.find(([value]) => value === backdrop);
+      if (bg) selectBackground(bg[0]);
+      const saved = JSON.parse(localStorage.getItem('yunyue:background-tuning') || '{}');
+      selectTuning(
+        Object.fromEntries(
+          musicBackgrounds.map(([mode]) => [mode, boundedBackground(saved?.[mode] || {}, mode)]),
+        ) as typeof backgroundDefaults,
+      );
+    } catch {}
+  }, []);
+  const setAppearance = (value: LyricStyle) => {
+    selectAppearance(value);
+    try {
+      localStorage.setItem('yunyue:lyric-style', value);
+    } catch {}
+  };
+  useEffect(() => {
     // Esc and browser controls can exit without clicking our button.
     const changed = () => {
       setFullscreen(document.fullscreenElement === stage.current);
@@ -323,18 +619,49 @@ export function MusicWorkspace() {
     document.addEventListener('fullscreenchange', changed);
     return () => document.removeEventListener('fullscreenchange', changed);
   }, []);
+  useEffect(() => {
+    if (!immersive) return;
+    const leave = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !stage.current?.querySelector(':popover-open')) {
+        setImmersive(false);
+        setFullscreen(false);
+      }
+    };
+    document.addEventListener('keydown', leave);
+    return () => document.removeEventListener('keydown', leave);
+  }, [immersive]);
   const toggleFullscreen = async () => {
+    if (immersive) {
+      setFullscreen(false);
+      setImmersive(false);
+      return;
+    }
     setFullscreenError('');
     try {
       if (document.fullscreenElement === stage.current) await document.exitFullscreen();
-      else await stage.current!.requestFullscreen();
+      else if (document.fullscreenEnabled) await stage.current!.requestFullscreen();
+      else {
+        setFullscreen(true);
+        setImmersive(true);
+      }
     } catch {
       // The browser can refuse fullscreen after a permission or active-tab change.
       setFullscreenError('暂时无法切换全屏，请重试。');
     }
   };
-  const setBackground = (value: MusicBackground) => { selectBackground(value); try { localStorage.setItem('yunyue:music-background',value); } catch {} };
-  const setTuning = (value: BackgroundTuning) => { const next={...tuningByMode,[background]:boundedBackground(value,background)};selectTuning(next);try{localStorage.setItem('yunyue:background-tuning',JSON.stringify(next));}catch{} };
+  const setBackground = (value: MusicBackground) => {
+    selectBackground(value);
+    try {
+      localStorage.setItem('yunyue:music-background', value);
+    } catch {}
+  };
+  const setTuning = (value: BackgroundTuning) => {
+    const next = { ...tuningByMode, [background]: boundedBackground(value, background) };
+    selectTuning(next);
+    try {
+      localStorage.setItem('yunyue:background-tuning', JSON.stringify(next));
+    } catch {}
+  };
   const cover = coverImage(track);
   const status =
     phase === 'resolving-track'
@@ -346,16 +673,65 @@ export function MusicWorkspace() {
           : '私人歌单';
   return (
     <main id="music-room" className="music-room radio-page">
-      <header className="radio-masthead">
-        <h1>云端旋律</h1>
-        <p>给此刻，一段配乐。</p>
-      </header>
-      <section ref={stage} className="music-page-stage radio-deck" aria-label="播放器" data-tab={tab} data-appearance={appearance} data-idle={idle}
-        onPointerMove={wake} onPointerDown={wake} onKeyDown={wake} onFocusCapture={wake}>
-        <MusicBackdrop mode={background} tuning={tuningByMode[background]} cover={cover} playing={phase === 'playing'} />
+      <h1 className="shell-sr">云端旋律</h1>
+      <section
+        ref={stage}
+        className="music-page-stage"
+        aria-label="播放器"
+        data-immersive={immersive || undefined}
+        data-tab={tab}
+        data-appearance={appearance}
+        data-idle={idle}
+        onPointerMove={wake}
+        onPointerDown={wake}
+        onKeyDown={wake}
+        onFocusCapture={wake}
+      >
+        <MusicBackdrop
+          mode={background}
+          tuning={tuningByMode[background]}
+          cover={cover}
+          playing={
+            phase === 'playing' &&
+            (tab !== 'lyrics' || (appearance !== 'still' && appearance !== 'nebbia'))
+          }
+        />
+        <header className="radio-masthead">
+          <strong aria-hidden="true">
+            <AudioLines size={19} />
+            云端旋律
+          </strong>
+          <div className="music-tabs" role="tablist" aria-label="音乐详情" onKeyDown={navigateTabs}>
+            {(['lyrics', 'playlist'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                id={'music-' + key + '-tab'}
+                role="tab"
+                aria-selected={tab === key}
+                tabIndex={tab === key ? 0 : -1}
+                aria-controls={'music-' + key + '-panel'}
+                onClick={() => changeTab(key)}
+              >
+                {key === 'lyrics' ? '歌词' : '歌单'}
+              </button>
+            ))}
+          </div>
+          <button type="button" popoverTarget="music-settings" aria-label="播放设置" title="播放设置">
+            <SlidersHorizontal size={18} />
+            <span>播放设置</span>
+          </button>
+        </header>
         <div className="music-page-grid">
           <div className="music-page-console">
-            <div className="music-disc" data-playing={phase === 'playing'}>
+            {tab === 'playlist' && (
+              <button
+                className="music-open-lyrics"
+                aria-label="展开当前歌曲歌词"
+                onClick={() => changeTab('lyrics')}
+              />
+            )}
+            <div ref={disc} className="music-disc" data-playing={phase === 'playing'}>
               {cover ? <Cover track={track} /> : <Disc3 aria-hidden="true" />}
             </div>
             <div className="music-page-track-heading">
@@ -368,33 +744,10 @@ export function MusicWorkspace() {
                 {status}
               </span>
               <h2>{track?.title || '云端音乐'}</h2>
-              <p>
-                {[track?.artist, track?.album].filter(Boolean).join(' · ') || '选择一首歌开始聆听'}
-              </p>
+              <p>{[track?.artist, track?.album].filter(Boolean).join(' · ') || '选择一首歌开始聆听'}</p>
             </div>
           </div>
           <section className="music-page-reading" aria-label="音乐详情">
-            <div
-              className="music-tabs"
-              role="tablist"
-              aria-label="音乐详情"
-              onKeyDown={navigateTabs}
-            >
-              {(['lyrics', 'playlist'] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  id={'music-' + key + '-tab'}
-                  role="tab"
-                  aria-selected={tab === key}
-                  tabIndex={tab === key ? 0 : -1}
-                  aria-controls={'music-' + key + '-panel'}
-                  onClick={() => setTab(key)}
-                >
-                  {key === 'lyrics' ? '歌词' : '歌单'}
-                </button>
-              ))}
-            </div>
             <div
               className="music-detail-panel"
               id="music-lyrics-panel"
@@ -416,8 +769,22 @@ export function MusicWorkspace() {
           </section>
         </div>
         <div className="music-transport">
-          <TrackControls fullscreen={fullscreen} fullscreenAvailable={fullscreenAvailable} toggleFullscreen={toggleFullscreen} appearance={appearance} setAppearance={setAppearance} background={background} setBackground={setBackground} tuning={tuningByMode[background]} setTuning={setTuning} />
-          {fullscreenError && <p className="music-fullscreen-error" role="status">{fullscreenError}</p>}
+          <TrackControls
+            switchTab={() => changeTab(tab === 'lyrics' ? 'playlist' : 'lyrics')}
+            fullscreen={fullscreen}
+            toggleFullscreen={toggleFullscreen}
+            appearance={appearance}
+            setAppearance={setAppearance}
+            background={background}
+            setBackground={setBackground}
+            tuning={tuningByMode[background]}
+            setTuning={setTuning}
+          />
+          {fullscreenError && (
+            <p className="music-fullscreen-error" role="status">
+              {fullscreenError}
+            </p>
+          )}
         </div>
       </section>
     </main>

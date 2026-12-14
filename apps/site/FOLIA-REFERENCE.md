@@ -6,7 +6,7 @@
 
 阅读 [wall.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-ui/src/wall.rs)、[wall_pan.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-ui/src/wall_pan.rs) 与 [wall_hover.rs](https://github.com/Techuouo520/Folia-rust/blob/8ad439f92a635ad1873e3f676951f774e2a85279/crates/folia-ui/src/wall_hover.rs) 的封面分档、按需加载、拖动阈值和局部交互。
 
-本版采用两排小方封面，桌面 116px、手机 104px，标题歌手放在封面下方，横向浏览。点击和拖动区分，切换歌单/歌词保留位置。列表视图保留；不再使用混排大小封面墙。个人排序保存在当前浏览器，后台排序维护站点默认队列。封面按 96/256/480px 选择地址，支持缩放的来源使用其 CDN 参数；失败显示唱片占位，不无限重试。不宣称复制了 Folia 的原生解码内存预算。
+封面视图按搜索、工具栏和播放器之间的可用高度显示一到三整排。宽屏一排约八张，手机约三张，横向拖动浏览。切换歌单和歌词保留浏览位置与播放进度。进入「调整顺序」后才会移动歌曲，可拖动或使用方向键，也可取消本轮调整或恢复站点顺序。个人顺序仅保存在当前浏览器，后台维护全站默认顺序。浏览器不支持原生全屏时可在页内沉浸播放。封面按 96/256/480px 选择地址，支持缩放的来源使用其 CDN 参数；失败显示唱片占位，不无限重试。不宣称复制了 Folia 的原生解码内存预算。
 
 ## 歌词
 

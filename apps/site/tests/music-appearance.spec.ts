@@ -49,7 +49,7 @@ test('九种歌词与五种背景即时切换并保存，选择样式不会重�
           const pair = el.parentElement.getBoundingClientRect();
           const line = el.getBoundingClientRect();
           const style = el.closest('.lyric-scene')?.getAttribute('data-style');
-          const [min,max] = style === 'claddagh' ? [19,21] : [13,23];
+          const [min,max] = style === 'claddagh' ? [11,13] : [6,13];
           return gap >= min && gap <= max && Math.abs(line.left + line.width/2 - pair.left - pair.width/2) < 2;
         })).toBe(true);
       }
@@ -93,7 +93,19 @@ test('平铺小封面下方显示标题，横向拖动不误播，切页签保�
   const wall=page.getByRole('list',{name:'歌曲卡片'});
   expect((await wall.locator('button').first().boundingBox())!.width).toBeLessThan(160);
   const covers=await wall.locator('.radio-cover').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {w:r.width,h:r.height};}));
-  expect(covers.every(cover=>cover.w>=96&&cover.w<=120&&Math.abs(cover.w-cover.h)<1)).toBe(true);
+  expect(covers.every(cover=>cover.w>=96&&cover.w<=144&&Math.abs(cover.w-cover.h)<1)).toBe(true);
+  // A fixed two-row wall used to clip the second row at laptop heights.
+  for (const [width,height] of [[1440,900],[1280,720],[390,844],[768,900]]) {
+    await page.setViewportSize({width,height});
+    await expect.poll(()=>wall.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return [...el.querySelectorAll('li')].every(item=>{
+        const rect=item.getBoundingClientRect();
+        return rect.height>0 && rect.top>=box.top-1 && rect.bottom<=box.bottom+1;
+      });
+    })).toBe(true);
+  }
+  await page.setViewportSize({width:1440,height:900});
   const first=wall.locator('button').first();
   expect((await first.locator('.music-tile-copy').boundingBox())!.y).toBeGreaterThanOrEqual((await first.locator('.radio-cover').boundingBox())!.y+covers[0].h);
   // The fixture now fits on a wide screen; use a tablet viewport to exercise actual overflow.

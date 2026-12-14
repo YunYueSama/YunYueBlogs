@@ -85,7 +85,7 @@ export function MusicBackdrop({ mode, cover, playing, tuning = backgroundDefault
   return <div ref={root} className="music-backdrop" data-background={mode} data-moving={(playing || previewing) && visible} style={{'--background-alpha':tuning.opacity,'--background-blur':tuning.blur+'px'} as CSSProperties} aria-hidden="true">
     {mode === 'latent' && <LatentMesh key={cover} cover={cover}/>}
     {mode === 'monet' && <WatercolorFilter/>}
-    {cover && (mode === 'monet' || mode === 'nomand') && <img src={cover} alt="" decoding="async" referrerPolicy="no-referrer"/>}
+    {cover && mode !== 'latent' && <img src={cover} alt="" decoding="async" referrerPolicy="no-referrer"/>}
     <div className="backdrop-field"/><div className="backdrop-texture"/><div className="backdrop-wash"/>
   </div>;
 }

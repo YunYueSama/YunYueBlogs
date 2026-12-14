@@ -123,7 +123,7 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
       const focus = rail.indexOf(content);
       if (focus < 0) return;
       const heights = rail.map(node => node.offsetHeight);
-      const gap = Math.min(22, scene.clientHeight * .035);
+      const gap = Math.min(22, scene.clientHeight * .028);
       rail[focus].style.setProperty('--line-shift', '0px');
       for (const direction of [-1, 1]) {
         let edge = heights[focus] * scale / 2;
@@ -133,11 +133,14 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
         }
       }
     };
+    const next = rows[Math.max(0, active) + 1];
+    const duration = next ? (next.line.time - current.line.time) * 1000 : 1000;
+    scene.style.setProperty('--line-duration', Math.max(0, Math.min(340, duration * .6)) + 'ms');
     const resize = new ResizeObserver(fit);
     for (const node of new Set([scene, content.parentElement!, content, ...rail])) resize.observe(node);
     fit();
     return () => resize.disconnect();
-  }, [current,style,rows]);
+  }, [current,active,style,rows]);
   const neighbors = style === 'still' || style === 'monet';
   return <div ref={root} className="lyric-scene" data-style={style} data-moving={moving} data-motion={motion}>
     {style === 'nebbia' && <div className="scene-fog" aria-hidden="true"><i/><i/><i/><i/><i/><i/></div>}
@@ -149,7 +152,7 @@ export function LyricScene({ rows, active, style, moving, motion, position, getP
       return <button key={row.line.time+':'+row.line.text} type="button" aria-current={selected || undefined} aria-label={[row.line.text,row.translation].filter(Boolean).join(' ')}
         className="scene-neighbor" data-distance={Math.abs(delta)} onClick={()=>seek(row.line.time)}>
         {selected ? <SceneWords row={row} style={style} moving={moving} motion={motion && style!=='still'} position={position} getPosition={getPosition}/> : <span>{row.line.text}</span>}
-        {row.translation && (selected || style === 'still') && <small>{row.translation}</small>}
+        {row.translation && <small>{row.translation}</small>}
       </button>;
     })}</div> : <>
       <div key={current.line.time+current.line.text} className="scene-current" aria-current="true">

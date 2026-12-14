@@ -35,12 +35,13 @@ export function useWallDrag(ref: RefObject<HTMLOListElement | null>, enabled: bo
       if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
       if (!current.moved || event.type !== 'pointerup' || event.timeStamp - current.at > 100 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       let velocity = current.velocity, velocityX = current.velocityX, last = performance.now(), began = last;
+      const decay = Math.abs(velocityX) > .8 ? 245 : 145;
       const coast = (now: number) => {
         const dt = Math.min(32, now - last); last = now;
         const before = el.scrollTop, beforeX = el.scrollLeft;
         el.scrollTop += velocity * dt; el.scrollLeft += velocityX * dt;
         velocity *= Math.exp(-dt / 180);
-        velocityX *= Math.exp(-dt / 180);
+        velocityX *= Math.exp(-dt / decay);
         if (Math.hypot(velocity,velocityX) > .025 && (el.scrollTop !== before || el.scrollLeft !== beforeX) && now - began < 700) frame = requestAnimationFrame(coast);
       };
       frame = requestAnimationFrame(coast);

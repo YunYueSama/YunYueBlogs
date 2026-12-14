@@ -95,3 +95,29 @@ test('浏览器拒绝全屏时保留面板并提供可重试反馈', async ({ pa
   await expect(player.getByRole('button',{name:'全屏播放'})).toBeEnabled();
   expect(await page.evaluate(()=>document.fullscreenElement)).toBeNull();
 });
+
+
+test('页内全屏能用 Esc 恢复，取消歌曲排序不改变原顺序',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}));
+  await page.route('**/api/music/*',r=>r.fulfill({json:{original:'[00:00.00]序曲',url:'/studio-audio/study-1.wav'}}));
+  await page.goto('/music');
+  await page.getByRole('button',{name:'全屏播放',exact:true}).click();
+  await expect(page.locator('.shell-header')).toBeHidden();
+  await expect(page.getByRole('button',{name:'退出全屏'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.shell-header')).toBeVisible();
+  await page.getByRole('tab',{name:'歌单'}).click();
+  const rows=page.locator('.music-playlist-row');
+  const first=await rows.first().getAttribute('data-track-id');
+  await page.getByRole('button',{name:'调整顺序'}).click();
+  await rows.first().getByRole('button').press('ArrowRight');
+  await expect(rows.nth(1)).toHaveAttribute('data-track-id',first!);
+  await page.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(rows.first()).toHaveAttribute('data-track-id',first!);
+  for(const [width,height] of [[320,568],[390,844],[844,390]]){
+    await page.setViewportSize({width,height});
+    await expect(page.getByRole('button',{name:'全屏播放'})).toBeInViewport({ratio:.95});
+    await page.getByRole('button',{name:'全屏播放'}).click({trial:true,timeout:3000});
+    await expect(rows.first()).toBeInViewport({ratio:.95});
+  }
+});

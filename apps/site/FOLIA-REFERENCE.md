@@ -4,10 +4,17 @@
 
 ## 源码与发布
 
-[公开源码索引](public/folia/index.html) 链接两个 Worker 使用的全部 JavaScript、WGSL 和许可文本。运行文件就是可编辑源文件，无需额外打包。播放设置中的「Folia · 动效源码与许可」可打开同版索引。动效程序按 GNU AGPL-3.0-only 提供，Paper Shaders 相关说明和 Apache-2.0 许可随附。保留上游署名和修改记录，仓库其他材料的许可未变。公开发布前应按实际组合和分发方式核对 AGPL 的适用范围。
+© 2026 chthollyphile 及 Folia 上游贡献者。2026 年 12 月 15 日将以下代码适配到网站。Folia 移植部分按 [GNU AGPL-3.0-only](public/folia/LICENSE.txt) 提供，不提供担保。Powered by [Paper Shaders](https://shaders.paper.design) · Copyright 2026 Paper · [Apache-2.0](public/folia/Apache-2.0.txt) · [NOTICE](public/folia/Paper-NOTICE.txt)。音乐、歌词和封面不属于动效代码。
 
-发布时需同时包含 `public/folia`、索引和播放器适配代码。`release:stage` 已纳入这些文件。模块和着色器按版本目录缓存，浏览器一天，边缘七天。升级需同步更新 Worker 入口、索引、缓存规则与发布清单，保留上一版直到旧页面过期。回滚时恢复对应构建及资源目录，无需数据库迁移。
+- [播放器组件](src/components/public/folia) 与 [样式](src/styles/folia-player.css) 适配 FloatingPlayerControls、TrackTitleNavigator、VisualizerMonet、monetRailLayout、AudioOverlay、CladdaghRingLine、claddaghLayout、partitaLayout 和 classic/Visualizer。useTrackTitlePreview 保留上游逻辑。浏览器使用 DOM 实测行高，保留全屏居中、移动端常显按钮、横向音量滑杆和本站的播放队列。
+- [接入组件](src/components/public/MusicWorkspace.tsx)、[歌词](src/components/public/LyricScene.tsx)、[背景](src/components/public/MusicBackdrop.tsx)、[画布](src/components/public/FoliaSurface.tsx)、[歌词样式](src/styles/radio-lyrics.css) 和 [加载逻辑](src/components/public/lyric-motion.ts) 在本仓库提供。按 [站点说明](README.md) 安装锁定的依赖和构建。
+- [基础 Worker 和着色器](public/folia/v1) 与 [隐现 Worker 和取色](public/folia/v2) 均为直接执行的源码。旧说明网址跳转至本文件。资源响应头提供源码和许可链接。
 
+发布脚本随站点复制两个版本的运行模块及许可。隐现使用 v2 入口并复用 v1 的原版着色器，其他背景和歌词仍使用 v1。浏览器缓存一天，边缘缓存七天。升级时同步调整入口、缓存规则与发布清单，保留仍被旧页面使用的文件。回滚时恢复对应构建及资源目录，无需数据库迁移。
+
+## 播放条
+
+桌面歌词页播放时收起为进度条，悬停或键盘聚焦后展开。触屏及歌单保留展开状态。鼠标经过左右箭头可预览相邻曲名，随机播放不预报下一首。莫奈右上角的封面把手可水平移动 150 像素，双击或按 End 复位，偏移量仅保存在当前浏览器。
 
 ## 歌单和封面
 
@@ -29,13 +36,17 @@
 
 原文译文组成同一组，居中、缩放、换句一起发生；莫奈按当前句左边线配对，静止保留三句上下文。长译文在当前句附近换行，不放在播放器底部。小屏缩减构图幅度，设置页只渲染静态预览，未选场景不持续运行。
 
+回环使用上游的字距、椭圆投影、深度与切线旋转算法。短译文沿同一轨道随原文移动，弧长不足以显示整句时使用横排换行。页面只计算当前句，减少动态时使用静态文字。
+
 逐词只使用真实 YRC/KRC/增强 LRC 时间，预先解析词时间后读取 audio 媒体时钟；普通 LRC 逐行高亮，不按字符数量伪造词时间。暂停、隐藏和离开歌词视图时停止不必要的帧更新。系统减少动态效果时保留文字同步、取消装饰过渡。无时间戳列、翻译开关或“跟随播放”按钮，手动浏览最后一次操作三秒后自动恢复跟随。制作人员属于歌词，确认器乐时显示“纯音乐”。
 
 ## 背景与玻璃
 
 五种背景为通用、莫奈、漫游、隐现、空。参考 [background.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/background.rs)、[monet_background.rs](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/src/monet_background.rs) 与 [latent.wgsl](https://github.com/Techuouo520/Folia-rust/blob/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/crates/folia-visualizer/shaders/backgrounds/latent.wgsl) 的封面色彩、明度映射、柔焦和漂移关系。
 
-[backdrop.js](public/folia/v1/backdrop.js) 按当前场景加载绘图模块。隐现、莫奈直接运行上游 WGSL。漫游使用 halftone-dots.wgsl，为符合浏览器对导数一致性的要求，把跳过采样改为采样后遮罩。通用用固定种子绘制 15 个形状和 20 个粒子。空使用 SoraBackground 的 WebGL 顶点、片元着色器绘制 150 颗星。莫奈的封面预处理和 240 秒漂移按 Rust 版适配。漫游仅使用默认网点效果。未移植完整原生体积光、实时频谱或全部场景滤镜。
+[backdrop.js](public/folia/v1/backdrop.js) 按当前场景加载绘图模块。隐现、莫奈直接运行上游 WGSL。漫游使用 halftone-dots.wgsl，为符合浏览器对导数一致性的要求，把跳过采样改为采样后遮罩。通用用固定种子绘制 15 个形状和 20 个粒子。空使用 SoraBackground 的 WebGL 顶点、片元着色器绘制 150 颗星。莫奈的封面预处理和 240 秒漂移按 Rust 版适配。漫游仅使用默认网点效果。未移植完整原生体积光或全部场景滤镜。
+
+[隐现](public/folia/v2/backdrop.js) 使用上游 LatentBackground 的 cover-theme 配色和频带响应，[colorPalette.js](public/folia/v2/colorPalette.js) 是上游 colorPalette.ts 去除类型后的代码，按封面 50 × 50 像素的颜色权重分组。支持 captureStream 的浏览器可在播放同源媒体时读取五个频带并绘制莫奈频谱。仅分析页面现有播放器的输出，频带留在本地。跨域音频和不支持该 API 的浏览器保留按时间变化的背景，跳过频谱。暂停、切走或减少动态时停止分析。
 
 绘图只使用同源图片及支持匿名跨域的已知封面 CDN。封面与背景使用相同的请求模式。匿名请求失败时回到普通图片显示，保留二维背景，不增加图片中转。浏览器不支持 Worker、OffscreenCanvas 或所需 GPU 功能时使用 CSS 和 Canvas 2D。省流量或减少动态时不启动背景 Worker。浓度为 0.10–0.60，柔焦为 4–64，按类型记忆。画布上限约 92 万像素。莫奈和隐现最多每秒 16 帧，其余活动画面最多每秒 24 帧。漫游只在初次绘制或尺寸改变时计算网点。短时预览结束后，暂停、离屏或隐藏页停止连续绘制。
 

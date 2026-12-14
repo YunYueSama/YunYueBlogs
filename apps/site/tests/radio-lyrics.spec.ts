@@ -1,6 +1,6 @@
 import { expect, test } from './browser';
 
-test('合并面板共享全宽进度区，手机首屏保留歌词和播放控制，切换歌单不打断播放', async ({ page }) => {
+test('悬浮控制条在歌词下居中，切换歌单不断播，手机可拖动进度', async ({ page }) => {
   let lyricRequests = 0;
   await page.route('**/api/music/*', route => {
     if (new URL(route.request().url()).searchParams.get('part') === 'lyrics') {
@@ -16,10 +16,16 @@ test('合并面板共享全宽进度区，手机首屏保留歌词和播放控�
   for (const size of [{width:1440,height:900},{width:768,height:900},{width:390,height:844}]) {
     await page.setViewportSize(size);
     const panel = (await player.boundingBox())!;
+    const capsule = (await player.locator('.music-capsule').boundingBox())!;
     const progress = (await player.getByLabel('播放进度').boundingBox())!;
     const play = (await player.getByRole('button',{name:'播放',exact:true}).boundingBox())!;
     const text = (await lyrics.boundingBox())!;
-    expect(progress.width).toBeGreaterThan(panel.width * .8);
+    // Folia uses a 480px transport row. Mobile keeps the music page's side gutters.
+    expect(capsule.width).toBeCloseTo(size.width === 390 ? 350 : 480, 0);
+    expect(capsule.x + capsule.width / 2).toBeCloseTo(panel.x + panel.width / 2, 0);
+    expect(progress.x).toBeGreaterThan(capsule.x);
+    expect(progress.x + progress.width).toBeLessThan(capsule.x + capsule.width);
+    expect(progress.width).toBeGreaterThan(180);
     expect(progress.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
     expect(play.y + play.height).toBeLessThan(size.height);
     expect(text.height).toBeGreaterThan(230);
@@ -36,9 +42,16 @@ test('合并面板共享全宽进度区，手机首屏保留歌词和播放控�
   expect(await page.locator('audio').count()).toBe(1);
   await expect.poll(()=>page.evaluate(()=>document.querySelector<HTMLAudioElement>('audio')!.currentTime)).toBeGreaterThan(before);
   await player.getByRole('button',{name:'暂停播放'}).click();
+  const bar = (await player.getByLabel('播放进度').boundingBox())!;
+  const y = bar.y + bar.height / 2;
+  await page.mouse.move(bar.x + bar.width * .2, y);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width * .5, y, {steps: 6});
+  await page.mouse.up();
+  await expect.poll(() => page.locator('audio').evaluate((a: HTMLAudioElement) => a.currentTime / a.duration)).toBeCloseTo(.5, 2);
 });
 
-test('莫奈当前句居中，邻句可定位，保留译文与逐字扫色', async ({ page }) => {
+test('莫奈普通视图按原版 46% 焦点排版，邻句可定位，保留译文与逐字扫色', async ({ page }) => {
   await page.route('**/api/music/*', async route => {
     const url = new URL(route.request().url());
     return route.fulfill({json: url.searchParams.get('part') === 'lyrics'
@@ -48,9 +61,13 @@ test('莫奈当前句居中，邻句可定位，保留译文与逐字扫色', as
   await page.goto('/music');
   const panel=page.getByRole('region',{name:'同步歌词'});
   const current=panel.locator('[aria-current="true"]');
-  const centered=()=>current.evaluate(el=>{const r=el.getBoundingClientRect(),box=el.parentElement!.getBoundingClientRect();return Math.abs(r.top+r.height/2-box.top-box.height/2);});
+  // Folia monetRailLayout.ts anchors the active line at 46%. Fullscreen has its own centring test.
+  const focusError = () => current.evaluate(el => {
+    const r = el.getBoundingClientRect(), box = el.parentElement!.getBoundingClientRect();
+    return Math.abs(r.top + r.height / 2 - box.top - box.height * .46);
+  });
   await expect(current).toContainText('第一句');
-  await expect.poll(centered).toBeLessThan(3);
+  await expect.poll(focusError).toBeLessThan(3);
   await expect(current.locator('small')).toHaveText('First line');
   await expect(current.locator('.sung-word')).toHaveCount(3);
   await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'播放',exact:true}).click();
@@ -60,9 +77,9 @@ test('莫奈当前句居中，邻句可定位，保留译文与逐字扫色', as
   await expect(current).toContainText('第二句');
   await panel.getByRole('button',{name:'第三句',exact:true}).click();
   await expect(current).toContainText('第三句');
-  await expect.poll(centered).toBeLessThan(3);
+  await expect.poll(focusError).toBeLessThan(3);
   await page.setViewportSize({width:390,height:844});
-  await expect.poll(centered).toBeLessThan(3);
+  await expect.poll(focusError).toBeLessThan(3);
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(current).toHaveCSS('transition-duration','0s');
 });

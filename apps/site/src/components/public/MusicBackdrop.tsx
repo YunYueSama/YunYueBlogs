@@ -271,6 +271,7 @@ export function MusicBackdrop({
   source,
   mode,
   playing,
+  spectrum,
   scene = mode,
   tuning = backgroundDefaults[mode],
   seed,
@@ -278,15 +279,19 @@ export function MusicBackdrop({
   source: HTMLImageElement | null;
   mode: MusicBackground;
   playing: boolean;
+  spectrum: boolean;
   scene?: Scene;
   tuning?: BackgroundTuning;
   seed: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const engine = useRef<Worker | null>(null);
+  const bars = useRef<HTMLCanvasElement>(null);
   const fallback = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const [roomForBars, setRoomForBars] = useState(false);
   useEffect(() => {
     const preferences = matchMedia(
       '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)',
@@ -298,6 +303,14 @@ export function MusicBackdrop({
     preferences.addEventListener('change', sync);
     return () => preferences.removeEventListener('change', sync);
   }, []);
+  useEffect(() => {
+    const wide = matchMedia('(min-width: 1001px) and (min-height: 541px)');
+    const update = () => setRoomForBars(wide.matches);
+    update();
+    wide.addEventListener('change', update);
+    return () => wide.removeEventListener('change', update);
+  }, []);
+  const showBars = spectrum && enabled && roomForBars;
   const [preview, setPreview] = useState(false);
   useEffect(() => {
     setPreview(true);
@@ -319,6 +332,23 @@ export function MusicBackdrop({
     };
   }, []);
   const moving = enabled && visible && (playing || preview) && scene !== 'still';
+  const reactive = scene === 'latent' && rendered;
+  useEffect(() => {
+    if (!playing || !visible || !enabled || (!reactive && !showBars)) return;
+    let closed = false;
+    let stop: (() => void) | undefined;
+    void import('./folia/audioOverlay').then(({observeSpectrum}) => {
+      if (closed) return;
+      stop = observeSpectrum(bars.current, reactive ? bands => engine.current?.postMessage({bands}) : undefined);
+    }).catch(() => {
+      // A restricted captureStream or an unavailable chunk leaves the time-driven scene intact.
+    });
+    return () => {
+      closed = true;
+      stop?.();
+      if (reactive) engine.current?.postMessage({bands: [0, 0, 0, 0, 0, 0]});
+    };
+  }, [playing, enabled, visible, reactive, showBars, seed]);
   const needsCover = scene === 'latent' || scene === 'monet' || scene === 'nomand';
   const readable = source && (source.crossOrigin === 'anonymous' || source.getAttribute('src')?.startsWith('/'));
   // Display-only images can still be drawn into a canvas as long as no pixels are read back.
@@ -381,6 +411,7 @@ export function MusicBackdrop({
         </div>
         {enabled && scene !== 'still' && (!needsCover || readable) && (
           <FoliaSurface
+            instance={engine}
             key={scene + ':' + seed}
             mode={scene}
             seed={seed}
@@ -391,6 +422,7 @@ export function MusicBackdrop({
         )}
       </div>
       <div className="backdrop-wash" />
+      {showBars && <canvas ref={bars} className="monet-spectrum" width={338} height={40} />}
     </div>
   );
 }

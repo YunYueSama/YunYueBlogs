@@ -111,13 +111,14 @@
   letter-spacing: 0.03em;
   line-height: 1.35;
   font-weight: 700;
+  font-size: clamp(30px, min(6vw, 12cqh), 72px);
 }
 :is([data-style='classic'], [data-style='partita']) .scene-word {
   margin-inline: 0.09em;
   opacity: calc(var(--word-enter, 1) * var(--word-light, 1));
-  transform: translateY(calc((1 - var(--word-enter, 1) - var(--pulse, 0)) * 0.13em))
+  transform: translate(calc(var(--offset-x) * var(--pulse, 0)), calc(var(--offset-y) * var(--pulse, 0) + (1 - var(--word-enter, 1)) * .13em))
     rotate(calc(var(--word-angle) * (1 - var(--pulse, 0))))
-    scale(calc(0.65 + 0.35 * var(--word-enter, 1) + min(.26, var(--word-growth, .21)) * var(--pulse, 0)));
+    scale(calc(0.65 + 0.35 * var(--word-enter, 1) + (var(--growth, 1.21) - 1) * var(--pulse, 0)));
   text-shadow: 0 0 calc(0.42em * var(--pulse, 0)) rgb(179 255 244 / calc(0.58 * var(--pulse, 0)));
 }
 [data-style='classic'][data-moving='true'] .scene-words {
@@ -145,7 +146,7 @@
 [data-style='partita'] .scene-words {
   --accent-ink: #fff;
   --music-ink: #d9dadd;
-  --stagger: min(8cqw, 94px);
+  --stagger: 0px;
   align-items: center;
   gap: clamp(5px, 1.6cqh, 14px);
   margin: auto;
@@ -157,7 +158,7 @@
 }
 [data-style='partita'] .scene-word-row {
   --side: -1;
-  --shift: 0.55;
+  --shift: 1;
   max-width: 74%;
   padding: 0 0.18em 0.04em;
   opacity: var(--step-opacity, 1);
@@ -168,20 +169,15 @@
 }
 [data-style='partita'] .scene-word-row:nth-child(even) {
   --side: 1;
-  --shift: 0.95;
-}
-[data-style='partita'] .scene-word-row:nth-child(3) {
-  --shift: 1;
-}
-[data-style='partita'] .scene-word-row:nth-child(4) {
-  --shift: 0.5;
 }
 [data-style='partita'] .scene-word-row:only-child {
   --shift: 0;
 }
 [data-style='partita'] .scene-word {
-  transform: translateY(calc((1 - var(--word-enter, 1)) * 0.14em))
-    scale(calc(0.94 + 0.06 * var(--word-enter, 1) + min(.32, var(--word-growth, .24)) * var(--pulse, 0)));
+  margin-inline: min(1cqw, 6.4px);
+  transform: translate(calc(var(--offset-x) * var(--pulse, 0)), calc(var(--offset-y) * var(--pulse, 0) + (1 - var(--word-enter, 1)) * 0.14em))
+    rotate(calc(var(--word-angle) * var(--pulse, 0)))
+    scale(calc(0.94 + 0.06 * var(--word-enter, 1) + clamp(-.06, var(--growth, 1.24) - 1, .27) * var(--pulse, 0)));
   text-shadow: 0 0 0.24em rgb(243 251 255 / calc(0.38 * var(--pulse, 0)));
 }
 [data-style='partita'] .scene-word-row::before,
@@ -304,56 +300,93 @@
   margin-top: 12px;
   font-size: clamp(16px, 2.8cqw, 24px);
 }
+/* Folia MonetLyricsRail, MonetRailLine and MonetRailTokens, web adaptation.
+   Layout is measured by folia/monetRailLayout.ts. Give the active line a
+   separate, fixed-radius halo so only its alpha changes with each syllable. */
+[data-style='monet'] .scene-neighbors {
+  mask-image: linear-gradient(transparent, black 11%, black 88%, transparent);
+}
 [data-style='monet'] .scene-neighbor {
+  top: 0;
+  padding: 8px 0 14px;
   text-align: left;
-  transform-origin: left center;
-  padding-inline: 0;
-  font-size: clamp(21px, 2.75vw, 36.5px);
-  line-height: 1.38;
-  font-weight: 600;
-  translate: 0 calc(-50% + var(--line-shift, 0px));
+  transform-origin: left top;
+  font-size: var(--lyric-px, 2.75vw);
+  line-height: 1.18;
+  font-weight: 500;
+  translate: 0 var(--line-shift);
   transform: scale(var(--tone-scale, 1));
-  opacity: var(--tone-alpha, .54);
+  opacity: var(--tone-alpha, 1);
+  color: rgb(244 249 255 / var(--tone-ink, .46));
   filter: blur(var(--tone-blur, 0px));
   transition:
-    translate calc(var(--line-duration) * 2) var(--rail-scroll, cubic-bezier(.24,.84,.32,1)),
-    transform calc(var(--line-duration) * 2) var(--rail-scale, cubic-bezier(.24,.84,.32,1)),
-    opacity var(--line-duration) cubic-bezier(.32,.72,0,1),
-    filter var(--line-duration) cubic-bezier(.32,.72,0,1);
+    translate .81s var(--rail-scroll, cubic-bezier(.24,.84,.32,1)),
+    transform .81s var(--rail-scale, cubic-bezier(.24,.84,.32,1)),
+    opacity .28s cubic-bezier(.32,.72,0,1),
+    filter .32s cubic-bezier(.32,.72,0,1);
 }
 [data-style='monet'] .scene-neighbor[aria-current] {
-  transform: scale(var(--scene-scale, 1));
+  color: var(--music-ink);
+  font-weight: 600;
+  filter: none;
+}
+[data-style='monet'] .scene-neighbor:not([aria-current]) > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+[data-style='monet'] .scene-neighbor:not([aria-current]) small { display: none; }
+[data-style='monet'] .scene-neighbor:hover:not([aria-current]),
+[data-style='monet'] .scene-neighbor:focus-visible {
+  color: var(--music-ink);
   opacity: 1;
   filter: none;
 }
 [data-style='monet'] .scene-neighbor small {
-  margin: 7px 0 0;
-  font-size: clamp(15px, 1.28vw, 18.25px);
-  line-height: 1.45;
+  margin: max(7px, .45em) 0 0;
+  font-size: var(--subtitle-px, 16px);
+  line-height: 1.28;
+  font-weight: 500;
+  color: rgb(244 249 255 / .72);
   text-wrap: pretty;
-  max-width: 46ch;
+  max-width: 100%;
+  animation: monet-translation .28s cubic-bezier(.32,.72,0,1);
+}
+@keyframes monet-translation {
+  from { opacity: 0; translate: 0 8px; }
 }
 [data-style='monet'] .scene-neighbor .scene-words {
-  --waiting-ink: #f1f7ff84;
+  --waiting-ink: rgb(244 249 255 / var(--tone-ink, .34));
   font-size: inherit;
+  font-weight: 600;
+  letter-spacing: 0;
   text-align: left;
   line-height: inherit;
   text-wrap: pretty;
 }
 [data-style='monet'] .scene-word {
-  text-shadow: 0 0 .32em rgb(212 249 255 / calc(.55 * var(--pulse, 0)));
+  position: relative;
   transform: none;
   opacity: 1;
 }
+[data-style='monet'] .scene-word[data-glow]::before {
+  content: attr(data-glow);
+  position: absolute;
+  inset: 0;
+  white-space: pre-wrap;
+  color: transparent;
+  text-shadow: 0 0 .28em #f4faffdf, 0 0 .65em #f4faffdf;
+  opacity: var(--pulse, 0);
+  pointer-events: none;
+}
 [data-style='monet'] .scene-words:not(.line-timed) .lyric-karaoke-character {
+  position: relative;
   background-image: linear-gradient(
     90deg,
-    var(--accent-ink) max(0%, calc(var(--character-progress) - .09em)),
+    var(--music-ink) max(0%, calc(var(--character-progress) - .09em)),
     var(--waiting-ink) min(100%, calc(var(--character-progress) + .09em))
   );
-}
-[data-style='monet'] .scene-neighbor:not([aria-current]) small {
-  font-size: clamp(16px, 1.54vw, 20px);
 }
 @container (max-height:350px) {
   .scene-neighbor[data-distance='2'] {
@@ -371,7 +404,20 @@
   font-size: clamp(17px, min(6cqw, 8.5cqh), 58px);
   line-height: 1.2;
 }
-[data-style='claddagh'] .scene-words > span {
+[data-style='claddagh'] .scene-fit { position: relative; }
+[data-style='claddagh'] .scene-translation > span {
+  display: inline-block;
+  letter-spacing: .04em;
+  white-space: pre;
+}
+[data-style='claddagh'] .scene-translation:not([data-ring]) > span {
+  transform: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+[data-style='claddagh'] .scene-words > span,
+[data-style='claddagh'] [data-ring] > span {
+  letter-spacing: .04em;
   position: absolute;
   left: 50%;
   top: 50%;
@@ -387,6 +433,15 @@
 }
 [data-style='claddagh'] .scene-fit > .scene-translation {
   margin-top: 12px;
+}
+[data-style='claddagh'] .scene-fit > .scene-translation[data-ring] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  max-width: none;
+  font-weight: 600;
+  color: var(--music-ink);
+  line-height: 1.2;
 }
 [data-style='cadenza'] .scene-words {
   position: relative;
@@ -739,12 +794,6 @@
   .scene-neighbor {
     font-size: 18px;
   }
-  [data-style='monet'] .scene-neighbor:not([aria-current]) {
-    transform: scale(max(.83, var(--tone-scale, 1)));
-  }
-  [data-style='monet'] .scene-neighbor:not([aria-current]) small {
-    font-size: 16px;
-  }
 }
 .lyric-scene[data-motion='false'] :is(.scene-word, .scene-word-row, .scene-fit, .scene-neighbor) {
   animation: none;
@@ -752,6 +801,12 @@
   transform: none;
   translate: none;
   opacity: 1;
+}
+.lyric-scene[data-motion='false'][data-style='monet'] .scene-neighbor {
+  transform: scale(var(--tone-scale, 1));
+  translate: 0 var(--line-shift);
+  opacity: var(--tone-alpha, 1);
+  filter: none;
 }
 .lyric-scene[data-motion='false'] .scene-neighbor {
   transform: translateY(calc(-50% + var(--line-shift, 0px))) scale(var(--scene-scale, 1));
@@ -761,6 +816,7 @@
 }
 [data-motion='false'][data-style='claddagh'] .scene-words > span {
   position: static;
+  filter: none !important;
   translate: none;
   transform: none !important;
   opacity: 1 !important;

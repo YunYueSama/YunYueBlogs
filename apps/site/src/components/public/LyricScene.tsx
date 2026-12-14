@@ -2,6 +2,9 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { compileLyricCharacters, type LyricLine } from './lyrics';
 import { sampleCurve, useLyricMotion } from './lyric-motion';
+import { measureCladdaghRing } from './folia/claddaghLayout';
+import { classicPlacement, glowStyle, partitaRows } from './folia/glowLayout';
+import { positionMonetRail, resolveMonetLargeScreenScale } from './folia/monetRailLayout';
 import type { LyricStyle } from './music-appearance';
 
 export type SceneRow = { line: LyricLine; end: number; translation?: string };
@@ -132,16 +135,25 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
   const prepared = useMemo(() => {
     const { characters, words } = verse;
     const length = characters.length;
-    const groups = style === 'partita' ? stepsAvailable : cue?.groups ?? (style === 'nebbia'
+    const steps = style === 'partita' ? partitaRows(words, row.line.time, stepsAvailable) : undefined;
+    const groups = cue?.groups ?? (style === 'nebbia'
       ? Math.min(6, 1 + Math.ceil((length - 1) / 3))
       : Math.ceil(length / 6));
-    const cuts = splitWords(words, length, Math.min(words.length, groups));
+    let cursor = 0;
+    const cuts = steps ? steps.map(step => {
+      const start = cursor;
+      cursor += step.count;
+      return start;
+    }) : splitWords(words, length, Math.min(words.length, groups));
     const rows = cuts.map((start, i) => {
       const end = cuts[i + 1] ?? words.length;
       return { start, end, size: (words[end]?.offset ?? length) - words[start].offset };
     });
-    return { ...verse, rows };
-  }, [verse, style, cue?.groups, stepsAvailable]);
+    const placements = style === 'classic'
+      ? words.map((_, i) => classicPlacement(row.line.time, i))
+      : steps?.flatMap(step => step.placements);
+    return { ...verse, rows, steps, placements };
+  }, [verse, style, cue?.groups, stepsAvailable, row.line.time]);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -212,23 +224,10 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
     const lastEnter = new Float64Array(words.length).fill(-1);
     const lastPulse = new Float64Array(words.length).fill(-1);
     const lastLight = new Float64Array(words.length).fill(-1);
-    let frame = 0,
-      width = el.clientWidth,
-      height = el.clientHeight,
-      lastFrame = -Infinity;
-    let advances: number[] = [],
-      glyphHeight = 0;
-    const measureRing = () => {
-      const widths = chars.map((c) => c.offsetWidth);
-      glyphHeight = chars[0]?.offsetHeight || 0;
-      let cursor = 0;
-      advances = widths.map((w) => {
-        const center = cursor + w / 2;
-        cursor += w;
-        return center;
-      });
-    };
-    if (style === 'claddagh') measureRing();
+    let frame = 0, lastFrame = -Infinity;
+    const measureRing = () => style === 'claddagh' && motion
+      ? measureCladdaghRing(el, chars, subtitle) : undefined;
+    let ring = measureRing();
     const paint = (stamp: number) => {
       if (stamp - lastFrame >= 1000 / 60 - 1) {
         lastFrame = stamp;
@@ -313,59 +312,16 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
               lastLight[i] = light;
             }
           });
-        if (style === 'claddagh' && motion && advances.length) {
-          // Leave space for the largest focused glyph and for the translation below.
-          const travel = Math.max(0, (height - glyphHeight * 1.65) / 2);
-          const radius = Math.max(1, Math.min(width * 0.59, travel * 1.46));
+        if (ring) {
           const index = cue?.orbit ? sampleCurve(cue.orbit, time) : Math.min(sung, chars.length - 1);
-          const left = Math.min(Math.floor(index), Math.max(0, advances.length - 2));
-          const center = (advances[0] + advances[advances.length - 1]) / 2;
-          const current = advances[left] + (index - left) * ((advances[left + 1] ?? advances[left]) - advances[left]);
-          const focus =
-            timed && !preview
-              ? center + (current - center) * clamp(1 + (time - row.line.time) / 0.42)
-              : center;
-          const span = Math.max(1, advances[advances.length - 1]);
-          const scale = Math.min(1.32, ((timed && !preview ? 4.2 : 1.95) * radius) / span);
-          const arcHeight = radius * 0.16;
-          const tilt = -Math.PI / 4;
-          chars.forEach((node, i) => {
-            const angle = ((advances[i] - focus) * scale) / Math.max(1, radius);
-            const depth = (1 + Math.cos(angle)) / 2;
-            const u = radius * Math.sin(angle * 0.88);
-            const v = arcHeight * (Math.cos(angle) - 0.7);
-            const x = u * Math.cos(tilt) - v * Math.sin(tilt);
-            const y = Math.max(-travel, Math.min(travel, u * Math.sin(tilt) + v * Math.cos(tilt)));
-            const rotation =
-              tilt -
-              Math.atan(
-                (arcHeight * Math.sin(angle)) / Math.max(1, radius * Math.max(0.18, Math.cos(angle))),
-              );
-            node.style.transform =
-              'translate(' +
-              x.toFixed(1) +
-              'px,' +
-              y.toFixed(1) +
-              'px) rotate(' +
-              Math.max(-0.663, Math.min(0.663, rotation)).toFixed(3) +
-              'rad) scale(' +
-              (
-                Math.min(1, Math.max(0.45, scale)) *
-                (0.28 + 0.72 * depth ** 1.5) *
-                (1 + 0.28 * clamp(1 - Math.abs(angle) / 0.46) ** 2)
-              ).toFixed(3) +
-              ')';
-            node.style.opacity = String(clamp((1.32 - Math.abs(angle)) / 0.48) * (0.38 + 0.62 * depth));
-          });
+          ring(timed && !preview ? index : null);
         }
       }
       if (moving && (timed || style === 'nebbia' || (light && getPosition() < row.line.time + light.duration))) frame = requestAnimationFrame(paint);
     };
-    const resize = new ResizeObserver(([entry]) => {
-      width = entry.contentRect.width;
-      height = entry.contentRect.height;
+    const resize = new ResizeObserver(() => {
       if (steps.length) measureSteps();
-      else measureRing();
+      else ring = measureRing();
       if (!moving || !timed) {
         lastFrame = -Infinity;
         paint(performance.now());
@@ -393,16 +349,20 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
     <span
       key={index}
       data-word={index}
+      data-glow={style === 'monet' && timed ? item.text : undefined}
       data-hero={index === prepared.hero || undefined}
       className="scene-word"
-      style={{ '--word-order': index, '--word-angle': ((index % 3) - 1) * 2 + 'deg' } as CSSProperties}
+      style={prepared.placements ? glowStyle(prepared.placements[index]) :
+        { '--word-order': index, '--word-angle': ((index % 3) - 1) * 2 + 'deg' } as CSSProperties}
     >
       {Array.from(item.text).map((text, i) => character(text, item.offset + i))}
     </span>
   );
   const { columns, rows } = prepared;
   const group = ({ start, end }: (typeof rows)[number], i: number) => (
-    <span className="scene-word-row" data-emphasis={i === Math.floor(rows.length / 2) || undefined} key={i}>
+    <span className="scene-word-row"
+      style={prepared.steps && { '--stagger': 'min(10cqw, ' + prepared.steps[i].staggerMagnitude + 'px)' } as CSSProperties}
+      data-emphasis={i === Math.floor(rows.length / 2) || undefined} key={i}>
       {prepared.words.slice(start, end).map((item, j) => word(item, start + j))}
     </span>
   );
@@ -440,6 +400,17 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
   );
 });
 
+// Very long translations cannot fit on the near arc even at the largest radius.
+const RingTranslation = memo(function RingTranslation({text}: {text: string}) {
+  if (text.length > 64) return <p className="scene-translation">{text}</p>;
+  const graphemes = new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text);
+  return (
+    <p className="scene-translation" aria-label={text}>
+      {Array.from(graphemes, ({segment, index}) => <span aria-hidden="true" key={index}>{segment}</span>)}
+    </p>
+  );
+});
+
 export function LyricScene({
   rows,
   active,
@@ -474,6 +445,13 @@ export function LyricScene({
     if (!content) return;
     const rail = Array.from(scene.querySelectorAll<HTMLElement>('.scene-neighbor'));
     const fit = () => {
+      if (style === 'monet') {
+        const width = scene.closest('.music-page-stage')?.clientWidth || scene.clientWidth;
+        const large = resolveMonetLargeScreenScale(width);
+        scene.style.setProperty('--inactive-px', Math.min(23.68, Math.max(17.28, width * .02)) * large + 'px');
+        scene.style.setProperty('--lyric-px', Math.min(36.48, Math.max(21.44, width * .0275)) * large + 'px');
+        scene.style.setProperty('--subtitle-px', Math.min(18.24, Math.max(15.04, width * .0128)) * large + 'px');
+      }
       const scale = Math.min(
         1,
         Math.max(0, scene.clientHeight - 12) / content.scrollHeight,
@@ -483,13 +461,14 @@ export function LyricScene({
       // A wrapped translation changes the distance to both adjacent lines.
       const focus = rail.indexOf(content);
       if (focus < 0) return;
-      const heights = rail.map((node, i) =>
-        node.offsetHeight * Math.max(scene.clientWidth <= 400 ? .83 : 0, profile?.tones[i - focus + 2]?.scale ?? 1),
-      );
-      const gap =
-        style === 'still'
-          ? Math.min(32, scene.clientHeight * 0.07)
-          : Math.min(22, scene.clientHeight * 0.028);
+      if (style === 'monet') {
+        // Keep long translations clear of the rail's top/bottom mask.
+        const fitHeight = (scene.clientHeight * .88) / content.scrollHeight;
+        positionMonetRail(rail, focus, scene.clientHeight, Math.min(scale, fitHeight));
+        return;
+      }
+      const heights = rail.map(node => node.offsetHeight);
+      const gap = Math.min(32, scene.clientHeight * 0.07);
       rail[focus].style.setProperty('--line-shift', '0px');
       for (const direction of [-1, 1]) {
         let edge = (heights[focus] * scale) / 2;
@@ -503,6 +482,8 @@ export function LyricScene({
     const duration = next ? (next.line.time - current.line.time) * 1000 : 1000;
     scene.style.setProperty('--line-duration', Math.max(0, Math.min(340, duration * 0.6)) + 'ms');
     const resize = new ResizeObserver(fit);
+    const stage = scene.closest('.music-page-stage');
+    if (stage && style === 'monet') resize.observe(stage);
     for (const node of new Set([scene, content.parentElement!, content, ...rail])) resize.observe(node);
     fit();
     return () => resize.disconnect();
@@ -532,7 +513,6 @@ export function LyricScene({
             const delta = i - Math.min(focusIndex, 2),
               selected = row === current;
             if (style === 'still' && Math.abs(delta) > 1) return null;
-            const tone = profile?.tones[delta + 2];
             return (
               <button
                 key={row.line.time + ':' + row.line.text}
@@ -540,9 +520,6 @@ export function LyricScene({
                 aria-current={selected || undefined}
                 aria-label={[row.line.text, row.translation].filter(Boolean).join(' ')}
                 className="scene-neighbor"
-                style={tone ? ({
-                  '--tone-scale':tone.scale, '--tone-alpha':tone.alpha, '--tone-blur':tone.blur+'px',
-                } as CSSProperties) : undefined}
                 data-distance={Math.abs(delta)}
                 data-upcoming={delta > 0 || undefined}
                 onClick={() => seek(row.line.time)}
@@ -583,7 +560,9 @@ export function LyricScene({
                 position={position}
                 getPosition={getPosition}
               />
-              {current.translation && <p className="scene-translation">{current.translation}</p>}
+              {current.translation && (style === 'claddagh' && motion
+                ? <RingTranslation text={current.translation} />
+                : <p className="scene-translation">{current.translation}</p>)}
             </div>
           </div>
         </>

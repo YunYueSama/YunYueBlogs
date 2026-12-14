@@ -10,7 +10,6 @@ import {
   type KeyboardEvent,
 } from 'react';
 import {
-  AudioLines,
   Disc3,
   ListMusic,
   LoaderCircle,
@@ -23,8 +22,6 @@ import {
   Repeat1,
   Repeat2,
   Shuffle,
-  SkipBack,
-  SkipForward,
   Volume2,
   VolumeX,
   SlidersHorizontal,
@@ -34,7 +31,9 @@ import {
   X,
 } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
-import { Cover, PlayToggle } from './Player';
+import { Cover } from './Player';
+import { PortraitHanger } from './folia/PortraitHanger';
+import { FloatingPlayerControls } from './folia/FloatingPlayerControls';
 import { coverImage } from './track-art';
 import { clock } from './lyrics';
 import { RadioLyrics } from './RadioLyrics';
@@ -52,6 +51,7 @@ import { useQueueDrag } from './useQueueDrag';
 import { useWallDrag } from './useWallDrag';
 import '../../styles/radio.css';
 import '../../styles/music-scene.css';
+import '../../styles/folia-player.css';
 
 const modes = {
   loop: { name: '列表循环', icon: Repeat2, next: 'single' },
@@ -134,84 +134,76 @@ function TrackControls({
   const position = preview ?? time;
   return (
     <>
-      <div className="music-progress">
-        <label className="shell-sr" htmlFor="music-page-progress">
-          播放进度
-        </label>
-        <input
-          id="music-page-progress"
-          type="range"
-          min="0"
-          max={duration || 1}
-          step=".1"
-          value={Math.min(position, duration || 0)}
-          disabled={!duration}
-          aria-valuetext={clock(position)}
-          style={{ '--progress': (duration ? (position / duration) * 100 : 0) + '%' } as CSSProperties}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            event.currentTarget.focus({ preventScroll: true });
-            dragging.current = true;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            previewPointer(event.currentTarget, event.clientX);
-          }}
-          onPointerMove={(event) => {
-            if (dragging.current) previewPointer(event.currentTarget, event.clientX);
-          }}
-          onChange={(event) => {
-            if (!dragging.current) commit(Number(event.currentTarget.value));
-          }}
-          onPointerUp={() => {
-            if (dragging.current) {
-              dragging.current = false;
-              commit(dragValue.current);
-            }
-          }}
-          onPointerCancel={() => {
-            dragging.current = false;
-            setPreview(null);
-          }}
-          onBlur={() => {
-            if (dragging.current) {
-              dragging.current = false;
-              commit(dragValue.current);
-            }
-          }}
-        />
-        <div>
-          <span>{clock(position)}</span>
-          <span>{clock(duration || (track?.durationMs || 0) / 1000)}</span>
-        </div>
-      </div>
       <div className="music-controls">
-        <div className="music-tools" aria-hidden="true">
-          <AudioLines size={18} />
-          {lyricStyles.find(([id]) => id === appearance)?.[1]}
-          {!ownBackground && '　·　' + musicBackgrounds.find(([id]) => id === background)?.[1]}
-        </div>
-        <div className="music-primary-controls">
-          <button
-            type="button"
-            disabled={disabled}
-            title={mode.name}
-            aria-label={mode.name}
-            onClick={() => model.changeMode(mode.next)}
-          >
-            <mode.icon size={18} />
-          </button>
-
-          <button type="button" disabled={disabled} aria-label="上一首" onClick={() => model.next(-1)}>
-            <SkipBack size={20} />
-          </button>
-          <PlayToggle className="radio-play music-play-button" />
-          <button type="button" disabled={disabled} aria-label="下一首" onClick={() => model.next()}>
-            <SkipForward size={20} />
-          </button>
-          <button type="button" aria-label="切换歌单与歌词" onClick={switchTab}>
-            <ListMusic size={21} />
-          </button>
-        </div>
+        <FloatingPlayerControls
+          slots={
+            <>
+              <button
+                type="button"
+                disabled={disabled}
+                title={mode.name}
+                aria-label={mode.name}
+                onClick={() => model.changeMode(mode.next)}
+              >
+                <mode.icon size={18} />
+              </button>
+              <button type="button" aria-label="切换歌单与歌词" onClick={switchTab}>
+                <ListMusic size={21} />
+              </button>
+            </>
+          }
+        >
+          <div className="music-progress">
+            <label className="shell-sr" htmlFor="music-page-progress">
+              播放进度
+            </label>
+            <input
+              id="music-page-progress"
+              type="range"
+              min="0"
+              max={duration || 1}
+              step=".1"
+              value={Math.min(position, duration || 0)}
+              disabled={!duration}
+              aria-valuetext={clock(position)}
+              style={{ '--progress': (duration ? (position / duration) * 100 : 0) + '%' } as CSSProperties}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                event.currentTarget.focus({ preventScroll: true });
+                dragging.current = true;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                previewPointer(event.currentTarget, event.clientX);
+              }}
+              onPointerMove={(event) => {
+                if (dragging.current) previewPointer(event.currentTarget, event.clientX);
+              }}
+              onChange={(event) => {
+                if (!dragging.current) commit(Number(event.currentTarget.value));
+              }}
+              onPointerUp={() => {
+                if (dragging.current) {
+                  dragging.current = false;
+                  commit(dragValue.current);
+                }
+              }}
+              onPointerCancel={() => {
+                dragging.current = false;
+                setPreview(null);
+              }}
+              onBlur={() => {
+                if (dragging.current) {
+                  dragging.current = false;
+                  commit(dragValue.current);
+                }
+              }}
+            />
+            <div>
+              <span>{clock(position)}</span>
+              <span>{clock(duration || (track?.durationMs || 0) / 1000)}</span>
+            </div>
+          </div>
+        </FloatingPlayerControls>
         <div className="music-secondary-controls">
           <div className="music-volume">
             <button type="button" onClick={model.toggleMute} aria-label={model.muted ? '取消静音' : '静音'}>
@@ -361,9 +353,6 @@ function TrackControls({
             </button>
           </div>
         )}
-        <a className="music-credits" href="/folia/index.html" target="_blank" rel="noopener noreferrer">
-          Folia · 动效源码与许可
-        </a>
       </div>
       {phase === 'error' && (
         <div className="music-error radio-state" role="status">
@@ -704,6 +693,7 @@ export function MusicWorkspace() {
         onFocusCapture={wake}
       >
         <MusicBackdrop
+          spectrum={tab === 'lyrics' && appearance === 'monet'}
           source={artwork}
           mode={background}
           tuning={tuningByMode[background]}
@@ -712,10 +702,6 @@ export function MusicWorkspace() {
           playing={phase === 'playing'}
         />
         <header className="radio-masthead">
-          <strong aria-hidden="true">
-            <AudioLines size={19} />
-            云端旋律
-          </strong>
           <div className="music-tabs" role="tablist" aria-label="音乐详情" onKeyDown={navigateTabs}>
             {(['lyrics', 'playlist'] as const).map((key) => (
               <button
@@ -748,6 +734,7 @@ export function MusicWorkspace() {
             )}
             <div ref={disc} className="music-disc" data-playing={phase === 'playing'}>
               {cover ? <Cover track={track} onArtwork={setImage} /> : <Disc3 aria-hidden="true" />}
+              {tab === 'lyrics' && appearance === 'monet' && <PortraitHanger />}
             </div>
             <div className="music-page-track-heading">
               <span role="status">

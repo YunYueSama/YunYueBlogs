@@ -5,7 +5,6 @@ type Curve = { start: number; duration: number; values: Float32Array };
 type Rail = {
   scroll: string;
   scale: string;
-  tones: { alpha: number; blur: number; scale: number }[];
 };
 type Cue = {
   id: number;
@@ -69,8 +68,8 @@ export function useLyricMotion(
     instance.onmessage = ({data}: MessageEvent<Cue & Partial<Rail>>) => {
       // A seek can pass several lines before the first calculation returns.
       if (data.id !== id) return;
-      if (data.tones && data.scale && data.scroll)
-        setRail(previous => previous ?? { tones: data.tones!, scale: data.scale!, scroll: data.scroll! });
+      if (data.scale && data.scroll)
+        setRail(previous => previous ?? { scale: data.scale!, scroll: data.scroll! });
       setResult({timing, cue:data});
     };
     instance.postMessage({

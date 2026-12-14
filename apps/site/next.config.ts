@@ -5,6 +5,13 @@ const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ['@prisma/client', 'sharp', 'shiki', 'kugoumusicapi', '@jitl/quickjs-singlefile-cjs-release-sync'],
   experimental: { cpus: 2 },
+  async redirects() {
+    return [{
+      source: '/folia/index.html',
+      destination: 'https://github.com/YunYueSama/YunYueBlogs/blob/main/apps/site/FOLIA-REFERENCE.md',
+      permanent: false,
+    }];
+  },
   async rewrites() {
     const filters = {
       archive: ['q', 'tag', 'sort', 'month', 'page'],
@@ -25,9 +32,20 @@ const config: NextConfig = {
     };
   },
   async headers() {
+    const foliaSource = {
+      key: 'Link',
+      value: '<https://github.com/YunYueSama/YunYueBlogs/blob/main/apps/site/FOLIA-REFERENCE.md>; rel="source", </folia/LICENSE.txt>; rel="license"',
+    };
     const immutable = [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }];
     return [
-      { source: '/folia/v1/:file', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=604800' }] },
+      { source: '/music', headers: [foliaSource] },
+      {
+        source: '/folia/:version(v1|v2)/:file',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=604800' },
+          foliaSource,
+        ],
+      },
       { source: '/nebbia/:file(nebbia-strokes\\.[a-f0-9]{8}\\.bin\\.gz)', headers: immutable },
       { source: '/shelf/:file([a-f0-9]{16}\\.webp)', headers: immutable },
       { source: '/shelf/:file([a-f0-9]{16}\\.avif)', headers: immutable },

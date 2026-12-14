@@ -50,19 +50,6 @@
   backdrop-filter: blur(22px) saturate(1.12);
   font-family: var(--font-music);
 }
-.music-credits {
-  display: block;
-  width: fit-content;
-  margin: 14px auto 0;
-  padding: 4px 10px;
-  font-size: 12px;
-  color: var(--music-muted);
-  text-underline-offset: 4px;
-}
-.music-credits:hover {
-  color: var(--music-ink);
-  text-decoration: underline;
-}
 .music-settings::backdrop {
   background: transparent;
 }
@@ -207,8 +194,20 @@
   visibility: hidden;
   animation: none;
 }
+[data-renderer='folia'][data-scene='latent'] .backdrop-field {
+  inset: -2%;
+  opacity: min(1, calc(var(--background-alpha) * 2.3));
+}
 [data-renderer='folia'][data-scene='latent'] .folia-surface {
-  filter: blur(calc((var(--background-blur) - 4px) * .09)) saturate(1.18);
+  filter: blur(calc((var(--background-blur) - 4px) * .035));
+}
+.music-backdrop .monet-spectrum {
+  position: absolute;
+  bottom: 0;
+  left: var(--inset);
+  width: min(338px, 24vw);
+  height: 40px;
+  opacity: .78;
 }
 [data-renderer='folia'][data-scene='monet'] .backdrop-field {
   animation: none;
@@ -671,86 +670,12 @@
   width: 1px;
   overflow: hidden;
 }
-.music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-track-heading {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  max-width: 100%;
-}
-.music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-track-heading h2 {
-  font-size: clamp(18px, 2.1vw, 29px);
-  font-weight: 600;
-  line-height: 1.24;
-  letter-spacing: 0;
-  max-width: 100%;
-}
-.music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-track-heading p {
-  max-width: 100%;
-  margin-top: 4px;
-  font-size: clamp(12px, 1.03vw, 14px);
-}
-@media (min-height: 541px) {
-  .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc {
-    display: none;
-  }
-  .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-console {
-    width: 100%;
-  }
-}
 @media (min-width: 768px) and (min-height: 541px) {
-  .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) min(35.135vw, 49dvh, 514px);
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: clamp(32px, 6vw, 112px);
-    row-gap: 8px;
-    padding: clamp(8px, 2.6vh, 32px) 1.2vw;
-  }
-  .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-console {
-    display: contents;
-  }
-  .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-page-reading {
-    grid-area: 2/1;
-    width: 100%;
-    max-width: 780px;
-    height: 100%;
-    max-height: 520px;
-    align-self: center;
-  }
-  .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc {
-    display: block;
-    grid-area: 1/2/3/3;
-    width: 100%;
-    align-self: center;
-    overflow: hidden;
-    border-radius: clamp(18px, 2.4vw, 32px);
-    background: #f6ffff14;
-    box-shadow:
-      0 36px 80px #040f2373,
-      0 20px 42px #8fd4c632,
-      0 0 0 1px #f2fffe10;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc {
-      animation: sleeve-sway 9s ease-in-out .2s infinite paused;
-    }
-    .music-page-stage[data-tab='lyrics'][data-appearance='monet'] .music-disc[data-playing='true'] {
-      animation-play-state: running;
-    }
-  }
-  @keyframes sleeve-sway {
-    0%, 50%, 100% { translate: 0 0; rotate: 0deg; }
-    25% { translate: -5px -10px; rotate: -1.2deg; }
-    75% { translate: 5px 10px; rotate: 1.2deg; }
-  }
   .music-page-stage[data-tab='lyrics']:not([data-appearance='monet']) .music-page-console {
     position: absolute;
     top: clamp(12px, 2.6dvh, 26px);
     width: min(33vw, 425px);
     left: var(--inset);
-  }
-  .music-page-stage[data-tab='lyrics']:not([data-appearance='monet']) .radio-masthead strong {
-    visibility: hidden;
   }
 }
 @media (max-height: 540px) {

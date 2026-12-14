@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { MusicBackground } from './music-appearance';
 
 type SurfaceProps = {
+  instance: RefObject<Worker | null>;
   mode: MusicBackground | 'nebbia';
   image: HTMLImageElement | null;
   seed: string;
@@ -13,9 +14,8 @@ type SurfaceProps = {
 
 // A transferred canvas cannot be transferred again, even after a Strict Mode remount.
 // The worker owns only this surface and an optional copy of the decoded cover.
-export function FoliaSurface({ mode, image, seed, running, onReady }: SurfaceProps) {
+export function FoliaSurface({ instance, mode, image, seed, running, onReady }: SurfaceProps) {
   const host = useRef<HTMLDivElement>(null);
-  const instance = useRef<Worker | null>(null);
   useEffect(() => {
     const parent = host.current!;
     const canvas = document.createElement('canvas');
@@ -35,7 +35,7 @@ export function FoliaSurface({ mode, image, seed, running, onReady }: SurfacePro
     const start = async () => {
       // The first paint may have already used our fallback. Do not transfer a
       // tainted bitmap from an image host that disallows anonymous access.
-      worker = new Worker('/folia/v1/backdrop.js', { type: 'module' });
+      worker = new Worker(mode === 'latent' ? '/folia/v2/backdrop.js' : '/folia/v1/backdrop.js', { type: 'module' });
       instance.current = worker;
       worker.onerror = dispose;
       worker.onmessage = ({ data }) => {
@@ -60,10 +60,10 @@ export function FoliaSurface({ mode, image, seed, running, onReady }: SurfacePro
     };
     void start().catch(() => { if (!disposed) dispose(); });
     return dispose;
-  }, [mode, image, seed, onReady]);
+  }, [mode, image, seed, onReady, instance]);
   useEffect(() => {
     instance.current?.postMessage({ running: running && mode !== 'nomand' });
-  }, [running, mode, image, seed]);
+  }, [running, mode, image, seed, instance]);
 
   return <div className="folia-surface" ref={host} />;
 }

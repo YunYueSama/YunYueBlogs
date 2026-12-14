@@ -35,7 +35,7 @@ npm start
 
 本地默认使用 SQLite。Vercel 部署使用持久 PostgreSQL；正式站使用 Neon。图片可用本机持久目录、Vercel Blob 或配置好的 R2。第三方服务凭据存放在服务端环境变量中。[站点部署与运维](apps/site/README.md) · [配置示例](apps/site/.env.example)
 
-音乐优先复用短时播放地址。同曲并发请求会合并，准备地址时不会预下载整首音频。可用 HTTPS 音源由浏览器直连音乐 CDN，酷狗账号备用可使用独立 Cloudflare 音频中转。中转会产生请求与传输用量，实际起播时间取决于上游、缓存和访客网络。[音乐实现与 Folia 参考](apps/site/FOLIA-REFERENCE.md)
+音乐优先复用短时播放地址。同曲并发请求会合并，准备地址时不会预下载整首音频。可用 HTTPS 音源由浏览器直连音乐 CDN，酷狗账号备用可使用独立 Cloudflare 音频中转。中转会产生请求与传输用量，实际起播时间取决于上游、缓存和访客网络。
 
 配置酷狗账号后，网站会在取址仅返回试听时核实并领取当日免费权益，普通会员奖励会尝试正常升级为 SVIP；不代替官方 App 的额外资格要求。只有领取记录和有效 SVIP 均确认才显示续领完成。音源管理页可查看到期时间并手动复核。受理成功但权益未生效、超时结果未知时只继续查验，不重复提交；平台明确拒绝后，可由站长在该页面重新核实，或到官方 App 完成所需操作。
 
@@ -54,7 +54,9 @@ Vercel 部署需设置服务端随机 `CRON_SECRET`，`vercel.json` 安排每日
 
 ## 参考与许可
 
-界面与交互参考 [Folia-rust](https://github.com/Techuouo520/Folia-rust)、[spring_blogs](https://github.com/RRTiamo/spring_blogs) 和 [QWidgetSekai](https://github.com/Aegisir/QWidgetSekai)。洛雪接口参考 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop)。[第三方声明](services/password-verifier/THIRD_PARTY_NOTICES.md)
+播放器部分界面与动效移植自 [Folia](https://github.com/chthollyphile/folia-major) 和 [Folia-rust](https://github.com/Techuouo520/Folia-rust)。[适配源码与许可](apps/site/FOLIA-REFERENCE.md)（AGPL-3.0-only） · [Paper Shaders](https://shaders.paper.design)（Apache-2.0） · [AnimCJK](apps/site/public/nebbia/NOTICE.txt)。
+
+界面与交互参考 [spring_blogs](https://github.com/RRTiamo/spring_blogs) 和 [QWidgetSekai](https://github.com/Aegisir/QWidgetSekai)。洛雪接口参考 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop)。[第三方声明](services/password-verifier/THIRD_PARTY_NOTICES.md)
 
 仓库自有内容遵循 [CC BY-NC 4.0](LICENSE)。第三方代码、字体、图片和游戏素材各自适用原许可。《魔法使之夜》相关权利属于 TYPE-MOON 及相关权利人。
 

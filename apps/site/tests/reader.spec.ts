@@ -43,6 +43,21 @@ for (const { width, height } of views) {
   });
 }
 
+test('生活手记的毕业合照在电脑和手机上都按原图比例完整显示', async ({ page }) => {
+  await page.goto('/chatter/chatter_1781876154');
+  const photo = page.getByRole('img', { name: '我们散场于盛夏封面' });
+  for (const viewport of views) {
+    await page.setViewportSize(viewport);
+    await expect(photo).toBeVisible();
+    const { width, height, ratio } = await photo.evaluate(async (element: HTMLImageElement) => {
+      await element.decode();
+      const { width, height } = element.getBoundingClientRect();
+      return { width, height, ratio: element.naturalHeight / element.naturalWidth };
+    });
+    expect(Math.abs(height - width * ratio)).toBeLessThan(1);
+  }
+});
+
 test('旧角色、旧收藏和原文地址在换版后仍可用', async ({ page }) => {
   await page.addInitScript(
     ({ article, title }) => {

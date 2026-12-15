@@ -15,7 +15,7 @@ import { isKugouPlaceholder } from '@/components/public/lyrics';
 const message = (error: string, status: number) => Response.json({ error }, { status });
 function addressResponse(
   data: { url: string; quality: string; expiresAt: number },
-  source: 'xinghai' | 'kugou' | 'file' | 'netease',
+  source: 'xinghai' | 'kugou' | 'file',
   started: number,
   retryDirect = false,
   accountFallback = false,

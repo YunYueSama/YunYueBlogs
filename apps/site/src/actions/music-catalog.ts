@@ -34,7 +34,9 @@ export async function previewCatalogTrack(
   try {
     const result = await selectedPlayback(source, catalogRecording(source, song));
     if (result.address.quality === '192 kbps') return {
-      message: result.provider === 'netease' ? '已核验同一录音的网易云 192 kbps 完整版。' : '已通过所选音源核验完整的 192 kbps 版本。',
+      message: 'fallback' in result.address && result.address.fallback === 'kugou'
+        ? '星海已核验同一录音的网易云 192 kbps 完整版。'
+        : '已通过所选音源核验完整的 192 kbps 版本。',
       url: result.address.url,
     };
     const message = result.address.quality === '128 kbps'

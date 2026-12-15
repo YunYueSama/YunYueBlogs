@@ -21,7 +21,6 @@ test('极高版取址超时、曲库信息缺失或录音已改动时，不尝�
     hosts.push(new URL(String(input)).hostname);
     throw new DOMException('timeout', 'TimeoutError');
   });
-  // The provider captures fetch when the module is loaded.
   const { catalogRecording, selectedPlayback } = await import('../src/lib/music-sources/catalog-playback');
   const high = catalogRecording('xinghai', { ...song, highHash: 'B'.repeat(32) });
   await assert.rejects(selectedPlayback('xinghai', high), { name: 'TimeoutError' });
@@ -92,9 +91,14 @@ test('已比对的录音先核验 192 kbps，截短或客户端取址失败才�
     const url=new URL(String(input));
     if(url.hostname==='music.163.com'){
       hits++;
-      if(url.pathname.includes('detail'))return Response.json({songs:[{id,duration:483000,hMusic:null,fee:0,mMusic:{size:bytes192,bitrate:192000}}]});
-      return Response.json({data:[{id,code:200,time:483000,br:192000,size:bytes192,type:'mp3',url:'https://m.music.126.net/complete.mp3',expi:600}]});
+      if(url.pathname.includes('detail'))return Response.json({code:200,songs:[{id,duration:483000,hMusic:null,fee:0,
+        mMusic:{size:bytes192,bitrate:192000,extension:'mp3',playTime:483000}}]});
+      // The hosting region can read public song details but gets no direct URL.
+      return Response.json({data:[{id,code:404,url:null}]});
     }
+    if(url.pathname.endsWith('token.php'))return Response.json({data:{token:'fixture'}});
+    if(url.pathname==='/lx/api/' && url.searchParams.get('source')==='wy' && url.searchParams.get('songmid')===id)
+      return Response.json({code:200,br:192000,url:'https://m.music.126.net/complete.mp3'});
     if(url.hostname==='m.kugou.com')return Response.json({...info,hash,album_audio_id:65318104,timeLength:483,fileSize:bytes128,
       extra:{...extra,'128hash':hash,'128filesize':bytes128,'128timelength':483944}});
     const higher=url.hostname==='m.music.126.net';
@@ -103,10 +107,10 @@ test('已比对的录音先核验 192 kbps，截短或客户端取址失败才�
   });
   const result=await selectedPlayback('xinghai',track);
   assert.equal(result.address.quality,'192 kbps');
-  assert.equal(result.provider,'netease');
+  assert.equal(result.provider,'xinghai');
   assert.equal('fallback' in result.address && result.address.fallback,'kugou');
   short=true;
-  assert.equal((await selectedPlayback('xinghai',track)).address.quality,'128 kbps');
+  assert.equal((await selectedPlayback('xinghai',track,true)).address.quality,'128 kbps');
   hits=0;
   assert.equal((await selectedPlayback('xinghai',track,false,true)).address.quality,'128 kbps');
   assert.equal(hits,0);

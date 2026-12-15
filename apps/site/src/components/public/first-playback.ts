@@ -1,19 +1,19 @@
 import { clearTimeout, setTimeout } from 'node:timers';
 
-// On a slow lookup only, overlap account metadata with the independent direct lookup.
-// The browser receives one address. A fast direct lookup never touches the account.
+// Start backup metadata only when the preferred address is slow or unavailable.
+// The browser receives one address even when the two lookups overlap.
 export async function firstPlayback<T>(
-  direct: Promise<T>, account: () => Promise<T>, delayMs = 850, directGraceMs = 250,
+  direct: Promise<T>, backup: () => Promise<T>, delayMs = 850, directGraceMs = 250,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const delay = (ms: number) => new Promise<undefined>(done => { timer = setTimeout(() => done(undefined), ms); });
-  // Direct errors are private provider details. Surface the account result if both fail.
+  // Direct errors are private provider details. Surface the backup error if both fail.
   const primary = direct.then(value => ({ value }), () => undefined);
   try {
     const fast = await Promise.race([primary, delay(delayMs)]);
     if (fast) return fast.value;
     clearTimeout(timer);
-    const secondary = account().then(value => ({ value }), error => ({ error }));
+    const secondary = backup().then(value => ({ value }), error => ({ error }));
     const pick = await Promise.race([primary, secondary]);
     if (!pick) {
       const result = await secondary;

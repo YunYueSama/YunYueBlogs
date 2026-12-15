@@ -1,5 +1,6 @@
 import { kugouPlayback } from '../../components/public/kugou-playback';
-import { officialPlayback, PublishedPlaybackError } from '../../components/public/published-netease';
+import { PublishedPlaybackError } from '../../components/public/published-netease';
+import { firstPlayback } from '../../components/public/first-playback';
 import { publicKugouRecording } from '../../components/public/recording-quality';
 import { xinghaiPlayback } from '../../components/public/xinghai-playback';
 import { prisma } from '../prisma';
@@ -31,18 +32,31 @@ export async function selectedPlayback(
   const recording = recordingFor(track);
   if (!recording || !recording.durationMs) throw Error('duration');
   if (recording.standard) {
-    const pair = matchedNeteaseId(recording.standard, recording.durationMs);
-    if (pair && !useBackup) {
-      const preferred = await officialPlayback(pair, { matchedDurationMs: recording.durationMs }, fetch).catch(() => undefined);
-      if (preferred) return { address: { ...preferred, fallback: 'kugou' as const }, provider: 'netease' as const };
-    }
-    const address = await publicKugouRecording(
-      { id: recording.standard.hash, name: track.title, artist: track.artist, durationMs: recording.durationMs },
-      fetch,
-      recording.standard,
-    ).catch(() => undefined);
-    if (!address) throw new PublishedPlaybackError('暂时无法核验这首歌的完整 128 kbps 版本，请重试或换一首。', 422);
-    return { address, provider: 'kugou' as const };
+    const { standard, durationMs } = recording;
+    const backup = async () => {
+      const address = await publicKugouRecording(
+        { id: standard.hash, name: track.title, artist: track.artist, durationMs }, fetch, standard,
+      ).catch(() => undefined);
+      if (!address) throw new PublishedPlaybackError('暂时无法核验这首歌的完整 128 kbps 版本，请重试或换一首。', 422);
+      return { address, provider: 'kugou' as const };
+    };
+    const pair = matchedNeteaseId(standard, durationMs);
+    if (!pair || useBackup) return backup();
+
+    // The hosted NetEase player endpoint returns no URL for this recording.
+    // Check the public inventory, then verify the actual CDN file supplied by Xinghai.
+    const preferred = async () => {
+      const tier = await verifiedLowerTier(
+        { platform: 'wy', musicInfo: { songmid: pair }, checkStandard: true }, durationMs,
+      );
+      if (tier?.bitrate !== 192) throw Error('unverified tier');
+      const address = await xinghaiPlayback({
+        id: pair, platform: 'wy', title: track.title, artist: track.artist, durationMs, tier,
+      }, refresh);
+      return { address: { ...address, fallback: 'kugou' as const }, provider: 'xinghai' as const };
+    };
+    type Result = Awaited<ReturnType<typeof preferred | typeof backup>>;
+    return firstPlayback<Result>(preferred(), backup, 1450, 350);
   }
   if (source.startsWith('file:')) {
     const file = await prisma.musicSourceFile.findUnique({ where: { id: source.slice(5) } });

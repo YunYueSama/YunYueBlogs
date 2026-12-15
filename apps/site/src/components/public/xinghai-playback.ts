@@ -113,4 +113,5 @@ export function createXinghaiPlayback(load: typeof fetch = fetch, now = Date.now
   }
   return Object.assign(playback, { hasFreshToken: () => (now() < retryMainAt ? backup : main).fresh() });
 }
-export const xinghaiPlayback = createXinghaiPlayback();
+// Use the current Next.js request's fetch, including its cache and cancellation context.
+export const xinghaiPlayback = createXinghaiPlayback((input, init) => fetch(input, init));

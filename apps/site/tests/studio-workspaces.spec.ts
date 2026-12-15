@@ -84,6 +84,63 @@ test('工作区导航、发布设置取消和手记快发', async ({ page }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('项目编辑器在窄屏单独显示 GitHub 提示，导入不丢失手填资料', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const endpoint = '/api/admin/github';
+  const invalidLink = { headers: { Origin: baseURL! }, data: { repoUrl: 'https://example.org/author/fish' } };
+  expect((await page.request.post(endpoint, invalidLink)).status()).toBe(401);
+  await page.goto('/admin/login');
+  await page.getByLabel('站长账号').fill('test-editor');
+  await page.getByLabel('密码', { exact: true }).fill(process.env.YUNYUE_TEST_PASSWORD!);
+  await page.getByRole('button', { name: '登录创作间' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  expect((await page.request.post(endpoint, invalidLink)).status()).toBe(400);
+  await page.goto('/admin/projects');
+  await page.getByRole('button', { name: '添加项目' }).click();
+  const editor = page.getByRole('dialog', { name: '添加项目' });
+  const repo = editor.getByLabel('仓库链接');
+  const read = editor.getByRole('button', { name: '从 GitHub 填写资料' });
+  const status = editor.getByRole('status');
+  await editor.getByLabel('项目名').fill('手写项目名');
+  await editor.getByLabel('技术栈').fill('JS，CSS');
+  await repo.fill('https://github.com/example/not-here');
+  await page.route('**' + endpoint, route => route.fulfill({
+    status: 404, json: { error: '未找到公开仓库，请检查链接和仓库可见性。' },
+  }), { times: 1 });
+  await read.click();
+  await expect(status).not.toBeEmpty();
+  const button = (await read.boundingBox())!;
+  expect((await status.boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
+  await expect(status).toContainText('未找到公开仓库');
+  await repo.fill('https://github.com/example/fish');
+  await page.route('**' + endpoint, route => route.fulfill({
+    json: { name: 'fish', description: '桌面伙伴', techStack: '', source: 'page' },
+  }), { times: 1 });
+  await read.click();
+  await expect(editor.getByLabel('介绍')).toHaveValue('桌面伙伴');
+  await expect(editor.getByLabel('项目名')).toHaveValue('手写项目名');
+  await expect(editor.getByLabel('技术栈')).toHaveValue('JS，CSS');
+  await expect(status).toContainText('仓库页面');
+  expect(await editor.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  const featured = (await editor.getByLabel('设为精选').boundingBox())!;
+  const save = (await editor.locator('.editor-save-row').boundingBox())!;
+  expect(featured.y + featured.height).toBeLessThanOrEqual(save.y);
+  await editor.getByRole('button', { name: '用仓库资料替换项目名' }).click();
+  await expect(editor.getByLabel('项目名')).toHaveValue('fish');
+  await expect(editor.getByLabel('技术栈')).toHaveValue('JS，CSS');
+
+  await editor.getByLabel('介绍').clear();
+  await page.route('**' + endpoint, async route => {
+    await repo.fill('https://github.com/example/other');
+    await route.fulfill({ json: { name: 'fish', description: '旧仓库的介绍', techStack: 'CSS', source: 'api' } });
+  });
+  await read.click();
+  await expect(repo).toHaveValue('https://github.com/example/other');
+  await expect(read).toBeEnabled();
+  await expect(editor.getByLabel('介绍')).toBeEmpty();
+  await expect(status).toBeEmpty();
+});
+
 test('项目排序、相册封面、书架短评与设置在刷新后保留', async ({ page }) => {
   await page.goto('/admin/login');
   await page.getByLabel('站长账号').fill('test-editor');

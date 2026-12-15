@@ -370,6 +370,45 @@
   border: 0;
   background: none;
 }
+.repo-import {
+  min-width: 0;
+}
+.repo-import-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.repo-import-row input {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.repo-import-row button {
+  grid-area: 1 / 2;
+}
+.repo-import-feedback {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+.repo-import-feedback small:not(:empty) {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.studio-main .repo-import button {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding-inline: 0;
+  color: var(--accent-ink);
+  font-size: 14px;
+}
+.studio-main .repo-import button:hover,
+.studio-main .repo-import-feedback button {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .studio-drawer::backdrop,
 .studio-command::backdrop {
   background: rgb(10 25 30/0.26);

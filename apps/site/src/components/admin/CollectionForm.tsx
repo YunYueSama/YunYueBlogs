@@ -56,8 +56,8 @@ export default function CollectionForm({ kind, item, saved, changed }: { kind: E
       {kind === 'projects' && <>
         {input('name','项目名',true)}{text('description','介绍')}
         <label>技术栈<input name="techStack" defaultValue={array(item.techStack).join('，')} placeholder="例如 React，TypeScript"/></label>
-        <div className="studio-field-grid">{input('repoUrl','仓库链接')}{input('demoUrl','演示链接')}</div>
-        <RepoImport/>{check('featured','设为精选')}
+        <RepoImport initial={value('repoUrl')} changed={changed}/>
+        {input('demoUrl','演示链接')}{check('featured','设为精选')}
       </>}
       {kind === 'albums' && <>
         {input('title','相册名',true)}{text('description','相册简介')}

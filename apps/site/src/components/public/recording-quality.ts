@@ -1,3 +1,6 @@
+import type { StandardKugouEdition } from '../../lib/music-sources/recording';
+import { verifyFullMp3 } from './verify-mp3';
+
 type Loader = typeof fetch;
 type PublishedRecording = {
   id: string;
@@ -52,8 +55,10 @@ export function hasPublicKugouRecording(id: string) {
 const normalize = (s: string) => s.normalize('NFKC').trim().toLocaleLowerCase();
 const artists = (s: string) => s.split(/[,，、;/]/).map(normalize).filter(Boolean);
 
-export async function publicKugouRecording(track: PublishedRecording, load: Loader): Promise<Extract<PreviousResult, {url:string}> | undefined> {
-  const edition = publicKugouEditions[track.id];
+export async function publicKugouRecording(
+  track: PublishedRecording, load: Loader, standard?: StandardKugouEdition,
+): Promise<Extract<PreviousResult, {url:string}> | undefined> {
+  const edition = standard ? [standard.hash, standard.albumId] as const : publicKugouEditions[track.id];
   if (!edition || !track.name || !track.artist || !track.durationMs) return;
   const [hash, albumId] = edition;
   const source = new URL('https://m.kugou.com/app/i/getSongInfo.php');
@@ -72,11 +77,25 @@ export async function publicKugouRecording(track: PublishedRecording, load: Load
       typeof data.singerName !== 'string' || !artists(track.artist).includes(normalize(data.singerName)) ||
       !(Math.abs(Number(data.timeLength) * 1000 - track.durationMs) <= 1500) ||
       data.extName !== 'mp3' || ![128, 320].includes(Number(data.bitRate))) return;
+  if (standard) {
+    // An older search result may predate a new 320 release. Require the live tier
+    // inventory to agree before sampling the free recording.
+    const extra = data.extra;
+    if (extra?.['320hash'] !== '' || extra['320filesize'] !== 0 ||
+        extra['128hash'] !== hash || String(data.album_audio_id) !== standard.albumAudioId ||
+        Number(data.bitRate) !== 128 || !Number.isSafeInteger(data.fileSize) || data.fileSize <= 0 ||
+        extra['128filesize'] !== data.fileSize ||
+        !(Math.abs(extra['128timelength'] - track.durationMs) <= 1500)) return;
+  }
   const destinations = [data.url, ...(Array.isArray(data.backup_url) ? data.backup_url : [])];
   for (const value of destinations) {
     if (typeof value !== 'string' || !URL.canParse(value)) continue;
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.port || url.username || url.password || !url.hostname.endsWith('.kugou.com')) continue;
+    if (standard) {
+      await verifyFullMp3(url, track.durationMs, load, AbortSignal.timeout(3000), data.fileSize);
+      return { url: url.href, quality: '128 kbps', expiresAt: Date.now() + 30000, via: 'catalog' };
+    }
     const quality = await measuredQuality(url, track.durationMs, load);
     if (quality !== Number(data.bitRate) + ' kbps') return;
     return { url: url.href, quality, expiresAt: Date.now() + 30000, via: 'catalog' };

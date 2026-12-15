@@ -197,6 +197,11 @@ export default async function MusicWorkbench({
                       (row) =>
                         row.sourcePlatform === (song.native ? channel : 'kugou') && row.sourceId === song.id,
                     );
+                    const standardOnly = !song.native && song.highHash === '';
+                    const savedRecording = saved && recordingFor(saved);
+                    const sameSource = standardOnly
+                      ? !!savedRecording?.standard
+                      : !savedRecording?.standard && savedRecording?.provider === channel;
                     return (
                       <li key={channel + q + song.id}>
                         <TrackThumb url={song.coverUrl} />
@@ -217,11 +222,13 @@ export default async function MusicWorkbench({
                           </small>
                         </div>
                         <small className="catalog-origin">
-                          {searchOptions.find(([key]) => key === channel)?.[1]} · {matches.notice}
+                          {standardOnly
+                            ? '酷狗曲库暂无极高版，试听时核验完整的 128 kbps 版本。'
+                            : <>{searchOptions.find(([key]) => key === channel)?.[1]} · {matches.notice}</>}
                         </small>
                         <div className="catalog-actions">
                           <CatalogTrial source={channel} query={q} id={song.id} native={!!song.native} />
-                          {saved && (saved.audioUrl || recordingFor(saved)?.provider === channel) ? (
+                          {saved && (saved.audioUrl || sameSource) ? (
                             <Link
                               prefetch={false}
                               href={'/admin/music?track=' + encodeURIComponent(saved.id)}

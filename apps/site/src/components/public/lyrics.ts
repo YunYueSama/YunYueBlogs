@@ -127,6 +127,8 @@ export function parseLyrics(value: string, offsetMs = 0): LyricLine[] {
     }
   }
 
+  // Kugou sometimes returns a timed promotional placeholder for an unrelated recording.
+  if (lyrics.length === 1 && lyrics[0].text.replace(/\s/g, '') === '酷狗音乐就是歌多') return [];
   return lyrics.sort((left, right) => left.time - right.time);
 }
 

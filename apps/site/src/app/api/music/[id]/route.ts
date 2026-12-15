@@ -19,7 +19,7 @@ function addressResponse(
   retryDirect = false,
   accountFallback = false,
 ) {
-  const direct = source !== 'kugou';
+  const direct = source !== 'kugou' || ('via' in data && data.via === 'catalog');
   // After a race, cache the relay only while the bounded direct lookup can still be running.
   const remaining = Math.floor((data.expiresAt - Date.now()) / 1000) - 1;
   const ttl = Math.max(0, retryDirect ? Math.min(remaining, 7) : remaining);
@@ -102,15 +102,17 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
     );
   if (lyricsOnly && (lyrics.original || lyrics.translation || lyrics.romaji || !track.sourceId))
     return lyricResponse(lyrics);
-  const chosen = recordingFor(track)?.provider;
+  const recording = recordingFor(track);
+  const chosen = recording?.provider;
   if (chosen && !lyricsOnly) {
     const started = performance.now();
     const { selectedPlayback } = await import('@/lib/music-sources/catalog-playback');
     const backup =
       chosen !== 'kugou' &&
-      Boolean(recordingFor(track)?.kugou && process.env.KUGOU_MUSIC_COOKIE_JSON) &&
+      Boolean(recording.kugou && process.env.KUGOU_MUSIC_COOKIE_JSON) &&
       (settings?.musicProvider === 'deployment' || settings?.musicAccountFallback === true);
     const requestedBackup = query.get('provider') === 'account';
+    if (requestedBackup && recording.standard) return message('这首歌没有极高版可供账号备用，请使用普通播放。', 409);
     if (requestedBackup && !backup && chosen !== 'kugou') return message('当前音源已关闭账号备用。', 409);
     try {
       const result = await selectedPlayback(requestedBackup ? 'kugou' : chosen, track, Boolean(renewal));
@@ -157,7 +159,6 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
     (track.sourcePlatform === 'netease' || track.sourcePlatform === 'kugou') &&
     provider !== 'compat'
   ) {
-    const recording = recordingFor(track);
     const canFallback = fallback && Boolean(recording?.kugou);
     const started = performance.now();
     const refresh = Boolean(renewal);

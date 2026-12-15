@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { CatalogTrack } from '../src/lib/music-sources/catalog';
+
+const song: CatalogTrack = {
+  id: 'A'.repeat(32), title: '测试曲', artist: '测试歌手', album: '', coverUrl: '',
+  albumId: '', albumAudioId: '12345', durationMs: 160000, highHash: '',
+};
+const extra = {
+  '320hash': '', '320filesize': 0, '128hash': song.id, '128filesize': 2560000, '128timelength': 160000,
+};
+const info = {
+  hash: song.id, albumid: 0, album_audio_id: 12345, songName: song.title, singerName: song.artist,
+  status: 1, errcode: 0, pay_type: 0, fail_process: 0, timeLength: 160,
+  bitRate: 128, extName: 'mp3', fileSize: 2560000, extra, url: 'https://sharefs.kugou.com/song.mp3',
+};
+
+test('极高版取址超时、曲库信息缺失或录音已改动时，不尝试普通版', async (t) => {
+  const hosts: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    hosts.push(new URL(String(input)).hostname);
+    throw new DOMException('timeout', 'TimeoutError');
+  });
+  // The provider captures fetch when the module is loaded.
+  const { catalogRecording, selectedPlayback } = await import('../src/lib/music-sources/catalog-playback');
+  const high = catalogRecording('xinghai', { ...song, highHash: 'B'.repeat(32) });
+  await assert.rejects(selectedPlayback('xinghai', high), { name: 'TimeoutError' });
+  assert.ok(hosts.length && !hosts.includes('m.kugou.com'));
+  hosts.length = 0;
+  for (const row of [
+    catalogRecording('xinghai', { ...song, highHash: undefined }),
+    catalogRecording('xinghai', { ...song, highHash: 'invalid' }),
+    catalogRecording('xinghai', { ...song, native: { platform: 'kg', musicInfo: {} } }),
+    { ...catalogRecording('xinghai', song), sourceId: 'C'.repeat(32) },
+  ]) await assert.rejects(selectedPlayback('xinghai', row));
+  assert.deepEqual(hosts, []);
+});
+
+test('酷狗曲库明确无极高版时，试听和歌单只返回经核验的完整 128 kbps 直连', async (t) => {
+  const { catalogRecording, selectedPlayback } = await import('../src/lib/music-sources/catalog-playback');
+  let changes: Record<string, unknown> = {};
+  let frame = 0x90, size = info.fileSize;
+  const ranges: (string | null)[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'm.kugou.com' && url.searchParams.get('hash') === song.id)
+      return Response.json({ ...info, ...changes });
+    ranges.push(new Headers(options?.headers).get('range'));
+    const bytes = new Uint8Array(4096);
+    bytes.set([0xff, 0xfb, frame, 0]);
+    return new Response(bytes, { status: 206, headers: {
+      'content-type': 'audio/mpeg', 'content-range': 'bytes 0-4095/' + size,
+    } });
+  });
+  const track = catalogRecording('xinghai', song);
+  const play = () => selectedPlayback('xinghai', track, true);
+  const refused = { status: 422 };
+  for (changes of [
+    { extra: undefined }, { extra: { ...extra, '320hash': 'B'.repeat(32) } },
+    { extra: { ...extra, '320filesize': 6400000 } }, { extra: { ...extra, '128hash': 'C'.repeat(32) } },
+    { fileSize: 720000 }, { hash: 'D'.repeat(32) }, { albumid: 4 }, { album_audio_id: 987 },
+    { singerName: '同名歌曲的其他歌手' }, { songName: '其他版本' }, { timeLength: 30 },
+    { free_part: true }, { freeTrialInfo: {} }, { pay_type: 1 }, { bitRate: 96 },
+    { url: 'https://example.org/song.mp3' }, { url: 'http://sharefs.kugou.com/song.mp3' },
+  ]) await assert.rejects(play(), refused);
+  assert.deepEqual(ranges, []);
+  changes = {};
+  frame = 0x70;
+  await assert.rejects(play(), refused);
+  frame = 0x90;
+  size = info.fileSize - 1;
+  await assert.rejects(play(), refused);
+  size = 480000;
+  changes = { fileSize: size, extra: { ...extra, '128filesize': size } };
+  await assert.rejects(play(), refused);
+  size = info.fileSize;
+  changes = {};
+  const result = await play();
+  assert.equal(result.provider, 'kugou');
+  assert.equal(result.address.quality, '128 kbps');
+  assert.equal(result.address.url, info.url);
+  assert.ok(ranges.length && ranges.every(value => value === 'bytes=0-4095'));
+});

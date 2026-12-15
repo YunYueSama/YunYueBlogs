@@ -10,6 +10,7 @@ import {
   type CatalogSource,
 } from '@/lib/music-sources/catalog';
 import { catalogRecording, selectedPlayback } from '@/lib/music-sources/catalog-playback';
+import { PublishedPlaybackError } from '@/components/public/published-netease';
 import type { ActionState } from '@/components/admin/fields';
 
 async function findSong(source: CatalogSource, query: string, id: string, native: boolean) {
@@ -29,8 +30,12 @@ export async function previewCatalogTrack(
   if (!song) return { message: '结果已变化，请重新搜索。', url: '' };
   try {
     const result = await selectedPlayback(source, catalogRecording(source, song));
-    return { message: '已取得完整极高音质版本。', url: result.address.url };
-  } catch {
+    const message = result.address.quality === '128 kbps'
+      ? '曲库暂无极高版，已核验完整的 128 kbps 版本，使用酷狗直连。'
+      : '已取得完整极高音质版本。';
+    return { message, url: result.address.url };
+  } catch (error) {
+    if (error instanceof PublishedPlaybackError) return { message: error.message, url: '' };
     return { message: '此音源暂时无法试听这首歌，可换一首或切换音源。', url: '' };
   }
 }

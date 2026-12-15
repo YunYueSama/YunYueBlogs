@@ -15,13 +15,18 @@ async function readSample(response: Response) {
   } finally { await reader.cancel(); }
 }
 
-export async function verifyFullMp3(url: URL, durationMs: number, load: typeof fetch, signal: AbortSignal) {
+export async function verifyFullMp3(
+  url: URL, durationMs: number, load: typeof fetch, signal: AbortSignal,
+  standardBytes?: number,
+) {
   // One small range verifies the actual MP3 tier and full recording, rather than
   // trusting the provider's quality label. No audio body is relayed to readers.
   const response = await load(url, { headers: { Range: 'bytes=0-4095', 'Accept-Encoding': 'identity' },
     cache: 'no-store', redirect: 'error', signal });
   const size = Number(/^bytes 0-\d+\/(\d+)$/.exec(response.headers.get('content-range') || '')?.[1]);
-  if (response.status !== 206 || !(size > 0) || Number(response.headers.get('content-length')) > 4096) {
+  if (response.status !== 206 || !(size > 0) || Number(response.headers.get('content-length')) > 4096 ||
+      (standardBytes !== undefined && (size !== standardBytes ||
+        response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'audio/mpeg'))) {
     await response.body?.cancel(); throw Error('source_media_unavailable');
   }
   let bytes = await readSample(response);
@@ -31,7 +36,10 @@ export async function verifyFullMp3(url: URL, durationMs: number, load: typeof f
     if (offset > 1_000_000 || offset >= size) throw Error('source_media_unavailable');
     if (offset >= bytes.length - 4) {
       const tail = await load(url, { headers: { Range: `bytes=${offset}-${offset + 4095}` }, cache: 'no-store', redirect: 'error', signal });
-      if (tail.status !== 206 || Number(tail.headers.get('content-length')) > 4096) { await tail.body?.cancel(); throw Error('source_media_unavailable'); }
+      if (tail.status !== 206 || Number(tail.headers.get('content-length')) > 4096 ||
+          tail.headers.get('content-range') !== `bytes ${offset}-${Math.min(offset + 4095, size - 1)}/${size}`) {
+        await tail.body?.cancel(); throw Error('source_media_unavailable');
+      }
       bytes = await readSample(tail);
     } else bytes = bytes.subarray(offset);
   }
@@ -40,6 +48,8 @@ export async function verifyFullMp3(url: URL, durationMs: number, load: typeof f
   for (let i = 0; i < bytes.length - 4; i++) {
     if (bytes[i] === 255 && (bytes[i + 1] & 254) === 250) { bitrate = rates[bytes[i + 2] >> 4]; break; }
   }
-  if (bitrate !== 320 || Math.abs((size - offset) / 40 - durationMs) > Math.max(2000, durationMs * .02))
+  const expected = standardBytes === undefined ? 320 : 128;
+  const tolerance = expected === 320 ? Math.max(2000, durationMs * .02) : 1500;
+  if (bitrate !== expected || Math.abs((size - offset) * 8 / expected - durationMs) > tolerance)
     throw Error('source_quality_unavailable');
 }

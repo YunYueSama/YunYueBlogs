@@ -1,6 +1,8 @@
 import type { CatalogSource, CatalogTrack } from './catalog';
 import { kugouRecordings } from '../../components/public/kugou-recordings';
 
+export type StandardKugouEdition = { hash: string; albumId: number; albumAudioId: string };
+
 export type TrackSource = {
   sourceId: string | null;
   sourcePlatform: string | null;
@@ -10,6 +12,7 @@ export function recordingFor(track: TrackSource):
   | {
       durationMs: number;
       kugou?: (typeof kugouRecordings)[string];
+      standard?: StandardKugouEdition;
       provider?: CatalogSource;
       native?: CatalogTrack['native'];
     }
@@ -40,10 +43,18 @@ export function recordingFor(track: TrackSource):
           highAlbumAudioId: data.albumAudioId,
         }
       : undefined;
+  // A blank HQFileHash is a catalogue answer. Missing fields and native script
+  // results say nothing about the availability of a higher tier.
+  const standard: StandardKugouEdition | undefined =
+    data.channel === 'kugou' && !data.native && data.highHash === '' &&
+    /^[a-f0-9]{32}$/i.test(key) && /^\d*$/.test(data.albumId) && /^\d+$/.test(data.albumAudioId)
+      ? { hash: key.toUpperCase(), albumId: Number(data.albumId), albumAudioId: data.albumAudioId }
+      : undefined;
   return {
     durationMs: Number(data.durationMs),
     kugou: recording,
-    provider: data.provider,
+    standard,
+    provider: data.provider ?? (standard ? 'kugou' : undefined),
     native: data.native,
   };
 }

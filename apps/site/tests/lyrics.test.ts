@@ -2,6 +2,14 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { lineAt, parseLyrics, lyricCharacterProgress } from '../src/components/public/lyrics';
 
+test('酷狗误配的单行宣传语不作为歌词，不影响单行正文或多行歌词', () => {
+  const slogan = '[ar:示例]\n[0,3000]<0,1500,0>酷狗音乐 <1500,1500,0>就是歌多';
+  assert.deepEqual(parseLyrics(slogan), []);
+  assert.deepEqual(parseLyrics('[00:00.00]酷狗音乐 就是歌多'), []);
+  assert.equal(parseLyrics('[00:00.00]一封信')[0].text, '一封信');
+  assert.equal(parseLyrics(slogan + '\n[00:03.00]一封信').length, 2);
+});
+
 test('Repeated LRC stamps and offsets keep translated verses aligned', () => {
   const lines = parseLyrics('[offset:100]\n[00:01.20][00:04.00]月光\n[00:03:00]雨声', 100);
   assert.deepEqual(

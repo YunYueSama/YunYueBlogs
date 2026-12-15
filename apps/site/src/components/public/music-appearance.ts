@@ -1,4 +1,6 @@
-export const mistStrokeUrl = '/nebbia/nebbia-strokes.22c48f31.bin.gz';
+export const mistStrokeUrl = '/nebbia/nebbia-strokes.4885b7b4.bin.gz';
+export const mistFullStrokeUrl = '/nebbia/nebbia-strokes.22c48f31.bin.gz';
+export const mistLoadTimeout = 12000;
 export const mistScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 export const mistStaticMedia = '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)';
 export const lyricStyles = [

@@ -4,7 +4,7 @@ import { Music2 } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
 import { lineAt, parseLyrics, alignTranslations, isInstrumentalLyrics } from './lyrics';
 import { LyricScene } from './LyricScene';
-import { mistScript, mistStaticMedia, type LyricStyle } from './music-appearance';
+import { mistStaticMedia, type LyricStyle } from './music-appearance';
 import type { MistWriter } from './mist-writing';
 import '../../styles/radio-lyrics.css';
 
@@ -86,7 +86,7 @@ export function RadioLyrics({shown=true,appearance='monet'}:{shown?:boolean;appe
     if(mist?.lines===lines)return;
     let cancelled=false;
     import('./mist-writing')
-      .then(({prepareMistWriter})=>!cancelled ? prepareMistWriter(lines.some(line=>mistScript.test(line.text))) : undefined)
+      .then(({prepareMistWriter})=>!cancelled ? prepareMistWriter(lines) : undefined)
       .catch(()=>undefined) // Keep synchronized DOM text when the offline cache is incomplete.
       .then(writer=>{if(!cancelled)setMist({lines,writer});});
     return ()=>{cancelled=true;};

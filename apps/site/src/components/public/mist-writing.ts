@@ -1,4 +1,5 @@
-import { mistStrokeUrl } from './music-appearance';
+import { mistFullStrokeUrl, mistLoadTimeout, mistScript, mistStrokeUrl } from './music-appearance';
+import type { LyricLine } from './lyrics';
 
 // AnimCJK medians distributed with Folia 0.1.4, under public/nebbia/ARPHICPL.TXT.
 // Index the packed data once; only build paths for the current lyric.
@@ -6,14 +7,28 @@ type PenPoint = { x: number; y: number; length: number };
 type Stroke = { path: PenPoint[]; length: number };
 type Ink = { strokes: Stroke[]; length: number };
 type Lookup = (character: string) => Ink | undefined;
-let pending: Promise<Lookup> | undefined;
+type Dictionary = { index: Map<number, number>; lookup: Lookup };
+const pending = new Map<string, Promise<Dictionary>>();
 const glassCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
-async function loadMedians(): Promise<Lookup> {
-  const early = window.yunyueMistStrokes;
-  delete window.yunyueMistStrokes;
-  const response = await (early ?? fetch(mistStrokeUrl, { cache: 'force-cache', signal: AbortSignal.timeout?.(5000) }));
-  if (!response?.ok || !response.body) throw Error('Missing stroke data');
+function dictionary(url: string) {
+  let request = pending.get(url);
+  if (!request) {
+    request = loadMedians(url).catch(error => {
+      pending.delete(url);
+      throw error;
+    });
+    pending.set(url, request);
+  }
+  return request;
+}
+
+async function loadMedians(url: string): Promise<Dictionary> {
+  const early = url === mistStrokeUrl ? window.yunyueMistStrokes : undefined;
+  if (early) delete window.yunyueMistStrokes;
+  const response = early ? new Response(await early) :
+    await fetch(url, { cache: 'force-cache', signal: AbortSignal.timeout?.(mistLoadTimeout) });
+  if (!response.ok || !response.body) throw Error('Missing stroke data');
   const compressed = response.body.pipeThrough(new DecompressionStream('gzip'));
   const data = new DataView(await new Response(compressed).arrayBuffer());
   if (data.getUint32(0) !== 0x4e425354 || data.getUint32(4, true) !== 1) throw Error('Invalid NBST');
@@ -26,7 +41,7 @@ async function loadMedians(): Promise<Lookup> {
     offset += 6;
     for (let j = 0; j < strokes; j++) offset += 2 + data.getUint16(offset, true) * 4;
   }
-  return (character) => {
+  const lookup: Lookup = (character) => {
     let at = index.get(character.codePointAt(0)!);
     if (at === undefined) return;
     const strokes: Stroke[] = [];
@@ -51,6 +66,7 @@ async function loadMedians(): Promise<Lookup> {
     }
     if (strokes.length) return { strokes, length };
   };
+  return { index, lookup };
 }
 
 // A soft street reflection is painted once per resize. The sharper view below
@@ -147,14 +163,19 @@ export type MistWriter = (root: HTMLElement, characters: string[], signal: Abort
 
 // Resolve the shared dictionary before mounting a verse. Each subsequent line
 // can then draw at the live media position in the very first layout pass.
-export async function prepareMistWriter(needsStrokes: boolean): Promise<MistWriter> {
+export async function prepareMistWriter(lines: LyricLine[]): Promise<MistWriter> {
   let lookup: Lookup | undefined;
-  if (needsStrokes) {
-    pending ??= loadMedians().catch(error => {
-      pending = undefined;
-      throw error;
-    });
-    lookup = await pending;
+  if (lines.some(line => mistScript.test(line.text))) {
+    const compact = await dictionary(mistStrokeUrl);
+    lookup = compact.lookup;
+    const missing = lines.some(line => Array.from(line.text).some(
+      ch => mistScript.test(ch) && !compact.index.has(ch.codePointAt(0)!),
+    ));
+    if (missing) {
+      // A new song may need a glyph outside the compact set. On a slow or
+      // offline connection retain its other strokes and draw missing glyphs locally.
+      lookup = (await dictionary(mistFullStrokeUrl).catch(() => compact)).lookup;
+    }
   }
   return (root, characters, signal) => mistWriter(root, characters, signal, lookup);
 }

@@ -243,6 +243,30 @@ test('恢复雾笺时等笔画到位再显示书写，刷新和慢加载不闪�
   expect(loads).toBe(2);
 });
 
+test('雾笺常用歌词只下载小字库，遇到未收录的字才补齐完整笔顺', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('yunyue:lyric-style','nebbia'));
+  const packs: number[] = [];
+  let content='半生热闹愿换一身冷清';
+  await page.route('**/nebbia/nebbia-strokes.*',async route=>{
+    const response=await route.fetch();
+    packs.push((await response.body()).length);
+    await route.fulfill({response});
+  });
+  await page.route('**/api/music/*',route=>route.fulfill({json:
+    new URL(route.request().url()).searchParams.has('part')
+      ? {original:'[0,3000]<0,3000,0>'+content}
+      : {url:'/studio-audio/study-1.wav'}}));
+  await page.goto('/music');
+  const ready=page.locator('canvas.mist-glass[data-ready]');
+  await expect(ready).toBeVisible();
+  expect(packs).toHaveLength(1);
+  expect(packs[0]).toBeLessThan(100*1024);
+  content='海龟';
+  await page.reload();
+  await expect(ready).toBeVisible();
+  expect(packs.slice(1)).toEqual([packs[0],1368859]);
+});
+
 test('笔画请求失败仍能读词，切换回雾笺可重新加载并接续当前进度', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('yunyue:lyric-style','nebbia'));
   let loads=0;

@@ -32,7 +32,11 @@
 
 雾笺用上游 NebbiaGlassMotion 和 NebbiaDropSpring 驱动玻璃上的水珠，用 Canvas 2D 绘制雾面，按笔顺和路径长度逐段擦开。逐词歌词直接使用时间标记，普通 LRC 的手写过程按本句时长分配，不能当作实际演唱时间。没有笔顺的字符使用本机字形。拖动时按对应媒体位置重画，减少动态、浏览器不支持解压或字库加载失败时保留可读的文本。
 
-[AnimCJK 笔顺数据](https://github.com/Techuouo520/Folia-rust/tree/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/assets/nebbia) 取自 Folia 0.1.4 随附的独立数据文件，保持原始字节。文件放在 [public/nebbia](public/nebbia)，随附 [Arphic Public License](public/nebbia/ARPHICPL.TXT)、[权利说明](public/nebbia/COPYING.txt) 和 [来源说明](public/nebbia/NOTICE.txt)。只有启用雾笺且当前句包含汉字或假名时才请求这份约 1.31 MiB 的压缩数据，按内容哈希长期缓存。更新数据时同步修改文件名中的 SHA-256 前八位和加载路径，回退时恢复同版文件及代码。
+[AnimCJK 笔顺数据](https://github.com/Techuouo520/Folia-rust/tree/73f5431e7daf9ad6ec5a1f1b07f7380c45b2845a/assets/nebbia) 取自 Folia 0.1.4 随附的独立数据文件，保持原始字节。文件放在 [public/nebbia](public/nebbia)，随附 [Arphic Public License](public/nebbia/ARPHICPL.TXT)、[权利说明](public/nebbia/COPYING.txt) 和 [来源说明](public/nebbia/NOTICE.txt)。
+
+2026-12-15 新增常用笔顺包 `nebbia-strokes.4885b7b4.bin.gz`，同样按 Arphic Public License 发布。它保留公开歌词常用字和假名的原始笔画，按 Unicode 码位升序排列。905 条记录中有 3 个原版不含笔顺的字符，以零笔记录标明，使用本机字形。修改说明在 gzip 注释和来源说明中。
+
+雾笺遇到汉字或假名时先读取约 81 KiB 的常用包，缺字时才补充约 1.31 MiB 的原版。两者按内容哈希长期缓存。更新子集时保留 NBST 表头和入选记录，重写记录数，注明修改日期和内容，再用 gzip 压缩。文件名使用压缩文件 SHA-256 的前八位，同步调整 `music-appearance.ts` 路径。回退时恢复同版文件及代码。
 
 原文译文组成同一组，居中、缩放、换句一起发生；莫奈按当前句左边线配对，静止保留三句上下文。长译文在当前句附近换行，不放在播放器底部。小屏缩减构图幅度，设置页只渲染静态预览，未选场景不持续运行。
 

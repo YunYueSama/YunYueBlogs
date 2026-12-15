@@ -1,5 +1,5 @@
 import type { LyricSet, Quality } from './music-types';
-import { mistScript, mistStaticMedia, mistStrokeUrl } from './music-appearance';
+import { mistLoadTimeout, mistScript, mistStaticMedia, mistStrokeUrl } from './music-appearance';
 import { isOriginalAddress, originalPrepare, refreshedOriginal, verifiedDestination } from './original-playback';
 
 export type Address = {
@@ -17,7 +17,7 @@ declare global {
   interface Window {
     yunyueTrackPreparation?: Preparation;
     yunyueMistLyrics?: { id: string; result: Promise<LyricSet | null> };
-    yunyueMistStrokes?: Promise<Response | null>;
+    yunyueMistStrokes?: Promise<ArrayBuffer | null>;
   }
 }
 
@@ -45,7 +45,8 @@ export const prepareOnEntry = `(() => {
       .then(r => r.ok ? r.json() : null).then(data => {
         const text = data?.original || data?.translation || '';
         if (${mistScript}.test(text) && !text.includes('纯音乐') && !window.yunyueMistStrokes)
-          window.yunyueMistStrokes = fetch('${mistStrokeUrl}', {cache:'force-cache',priority:'low',signal:AbortSignal.timeout?.(5000)}).catch(() => null);
+          window.yunyueMistStrokes = fetch('${mistStrokeUrl}', {cache:'force-cache',priority:'low',signal:AbortSignal.timeout?.(${mistLoadTimeout})})
+            .then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
         return data;
       }).catch(() => null) };
   }

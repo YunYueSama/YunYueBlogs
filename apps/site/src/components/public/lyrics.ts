@@ -159,28 +159,50 @@ function estimatedCharacterWeight(character: string) {
 export function compileLyricCharacters(line: LyricLine, lineEnd: number) {
   const characters = [...line.text];
   const end = lineEnd > line.time ? lineEnd : line.time + Math.max(2, characters.length * .24);
+  const words = line.words;
+  if (words?.length) {
+    // KRC/YRC concatenate every token. Enhanced LRC may also have an untimed
+    // prefix. Align from the end in Unicode characters so trimming whitespace
+    // never moves a repeated syllable to a different mark.
+    const suffix = words.map(word => word.text).join('').trimEnd();
+    const prefix = characters.length - [...suffix].length;
+    const spans: { start: number; duration: number; word: number }[] = [];
+    let cursor = Math.min(0, prefix);
+    const append = (text: string, start: number, duration: number, word: number) => {
+      const units = [...text];
+      const voiced = units.map(char => !/[\s\p{P}]/u.test(char));
+      const count = voiced.filter(Boolean).length;
+      const step = duration / (count || units.length);
+      let beat = 0;
+      for (let i = 0; i < units.length; i++, cursor++) {
+        const advances = voiced[i] || !count;
+        if (cursor >= 0 && cursor < characters.length) {
+          spans.push({ start: start + beat * step, duration: advances && step > 0 ? step : .001, word });
+        }
+        if (advances) beat++;
+      }
+    };
+    if (prefix > 0) {
+      append(characters.slice(0, prefix).join(''), line.time, Math.max(0, words[0].time - line.time), -1);
+    }
+    words.forEach((word, i) => {
+      const duration = word.duration ?? Math.max(0, (words[i + 1]?.time ?? end) - word.time);
+      append(word.text, word.time, duration, i);
+    });
+    return spans;
+  }
+
+  // Only plain LRC needs estimated handwriting. Never smooth over a timed rest.
   const duration = Math.max(.5, end - line.time);
   const lead = Math.min(.1, Math.max(.03, duration * .02));
   const weights = characters.map(estimatedCharacterWeight);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   let consumed = 0;
-  const spans = weights.map(weight => {
+  return weights.map(weight => {
     const start = line.time + lead + consumed / total * Math.max(.2, duration - lead);
     consumed += weight;
-    return { start, duration: weight / total * Math.max(.2, duration - lead) };
+    return { start, duration: weight / total * Math.max(.2, duration - lead), word: -1 };
   });
-  let cursor = 0, characterCursor = 0;
-  line.words?.forEach((word, index) => {
-    const chars = [...word.text];
-    const found = line.text.indexOf(word.text, cursor);
-    const at = found >= 0 ? [...line.text.slice(0, found)].length : characterCursor;
-    const wordEnd = word.duration && word.duration > 0 ? word.time + word.duration : line.words?.[index + 1]?.time ?? end;
-    const length = Math.max(.08, wordEnd - word.time) / chars.length;
-    chars.forEach((_, i) => { if (at + i < spans.length) spans[at + i] = { start: word.time + length * i, duration: length }; });
-    characterCursor = at + chars.length;
-    if (found >= 0) cursor = found + word.text.length;
-  });
-  return spans;
 }
 
 /** Compatibility helper for callers outside the frame loop. */

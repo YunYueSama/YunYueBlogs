@@ -590,7 +590,8 @@ export function MusicWorkspace() {
     wake();
     return () => clearTimeout(idleTimer.current);
   }, [fullscreen, phase]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    delete document.documentElement.dataset.mistBoot;
     try {
       const style = localStorage.getItem('yunyue:lyric-style'),
         backdrop = localStorage.getItem('yunyue:music-background');

@@ -369,6 +369,13 @@
 [data-scene='still'] {
   background: radial-gradient(ellipse at center, #192337, #090d18 62%, #03050b);
 }
+/* The static page cannot read local preferences. Keep the Monet sleeve out of
+   the first frame when the saved scene is the fogged glass. */
+html[data-mist-boot] .music-page-stage .music-page-console,
+html[data-mist-boot] .music-backdrop .backdrop-field {
+  visibility: hidden;
+}
+html[data-mist-boot] .music-backdrop,
 [data-scene='nebbia'] {
   background: linear-gradient(#1c1d23, #565761 26%, #aaa8b7 52%, #676876 77%, #161718);
 }

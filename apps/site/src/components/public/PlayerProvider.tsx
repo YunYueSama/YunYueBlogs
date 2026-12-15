@@ -109,7 +109,7 @@ export function PlayerProvider({
   const [mode, selectMode] = useState<PlayMode>('loop');
   const modeRef = useRef<PlayMode>('loop');
   const [lyrics, setLyrics] = useState<LyricSet>(emptyLyrics);
-  const [lyricState, setLyricState] = useState<Model['lyricState']>('ready');
+  const [lyricState, setLyricState] = useState<Model['lyricState']>(id ? 'loading' : 'ready');
   const [lyricVersion, refresh] = useState(0);
   const [lyricsVisible, setLyricsVisible] = useState(false);
   const lyricCache = useRef(new Map<string, LyricSet>());
@@ -272,11 +272,17 @@ export function PlayerProvider({
     setLyricState('loading');
     async function getLyrics() {
       try {
-        const response = await fetch('/api/music/' + encodeURIComponent(id) + '?part=lyrics', {
-          signal: abort.signal,
-        });
-        if (!response.ok) throw new Error();
-        const value = (await response.json()) as LyricSet;
+        const early = window.yunyueMistLyrics;
+        delete window.yunyueMistLyrics;
+        let value = early?.id === id ? await early.result : null;
+        if (!value) {
+          abort.signal.throwIfAborted();
+          const response = await fetch('/api/music/' + encodeURIComponent(id) + '?part=lyrics', {
+            signal: abort.signal,
+          });
+          if (!response.ok) throw new Error();
+          value = (await response.json()) as LyricSet;
+        }
         if (!abort.signal.aborted && selected.current === id) {
           if (lyricCache.current.size >= 8)
             lyricCache.current.delete(lyricCache.current.keys().next().value!);
@@ -316,6 +322,7 @@ export function PlayerProvider({
         setTime(0);
         setDuration(0);
         setLyrics(emptyLyrics);
+        setLyricState('loading');
       }
       const preferred = item.adjustable ? defaultQuality : item.quality;
       const compatible = item.adjustable && preferred === 'lossless' &&

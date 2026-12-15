@@ -6,6 +6,7 @@ import { measureCladdaghRing } from './folia/claddaghLayout';
 import { classicPlacement, glowStyle, partitaRows } from './folia/glowLayout';
 import { positionMonetRail, resolveMonetLargeScreenScale } from './folia/monetRailLayout';
 import type { LyricStyle } from './music-appearance';
+import type { MistWriter } from './mist-writing';
 
 export type SceneRow = { line: LyricLine; end: number; translation?: string };
 type Props = {
@@ -13,12 +14,14 @@ type Props = {
   verse: ReturnType<typeof prepareVerse>;
   cue: ReturnType<typeof useLyricMotion>['cue'];
   style: LyricStyle;
+  mistWriter?: MistWriter;
   moving: boolean;
   motion: boolean;
   position: number;
   getPosition: () => number;
 };
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
+const smooth = (t: number) => t * t * (3 - 2 * t);
 
 // Place the emphasis first. Measured fragments can be much wider than the number
 // of words suggests (long Latin titles or punctuation), so pack their real boxes.
@@ -79,11 +82,23 @@ function prepareVerse(row: SceneRow, style: LyricStyle) {
   const timings =
     row.line.words?.length || style === 'nebbia'
       ? compileLyricCharacters(row.line, row.end)
-      : characters.map(() => ({ start: row.line.time, duration: 0.001 }));
+      : characters.map(() => ({ start: row.line.time, duration: 0.001, word: -1 }));
   const words: { text: string; offset: number; start: number; end: number }[] = [];
   let offset = 0;
-  const locale = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(row.line.text) ? 'ja' : 'zh';
-  for (const { segment } of new Intl.Segmenter(locale, { granularity: 'word' }).segment(row.line.text)) {
+  const segments: string[] = [];
+  // The glow follows recorded syllables. Handwriting and vertical layouts
+  // still group the same characters into legible phrases.
+  if (row.line.words?.length && ['monet', 'classic', 'partita'].includes(style)) {
+    characters.forEach((char, i) => {
+      if (!i || timings[i].word !== timings[i - 1].word) segments.push(char);
+      else segments[segments.length - 1] += char;
+    });
+  } else {
+    const locale = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(row.line.text) ? 'ja' : 'zh';
+    for (const {segment} of new Intl.Segmenter(locale, { granularity: 'word' }).segment(row.line.text))
+      segments.push(segment);
+  }
+  for (const segment of segments) {
     const count = Array.from(segment).length,
       first = timings[offset],
       last = timings[offset + count - 1];
@@ -114,11 +129,10 @@ function prepareVerse(row: SceneRow, style: LyricStyle) {
 }
 
 /** Layout is prepared once; playback frames only paint the active line's existing nodes. */
-const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, motion, position, getPosition }: Props) {
+const SceneWords = memo(function SceneWords({ row, verse, cue, style, mistWriter, moving, motion, position, getPosition }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const timed = Boolean(row.line.words?.length);
   const writing = useRef<((cursor: number) => void) | undefined>(undefined);
-  const written = useRef(0);
   const seekPosition = moving ? null : position;
   // Partita reserves 65% of the scene, 100px per step. Measure the visible
   // panel, not the window. Motion preferences must not reflow the lyric.
@@ -157,25 +171,14 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
 
   useLayoutEffect(() => {
     const el = root.current;
-    if (!el || style !== 'nebbia' || !motion) return;
+    if (!el || !mistWriter) return;
     const abort = new AbortController();
-    // Defer the dictionary until the reader actually chooses the fog scene.
-    void import('./mist-writing')
-      .then(async ({ mistWriter }) => {
-        if (abort.signal.aborted) return;
-        const paint = await mistWriter(el, prepared.characters, abort.signal);
-        if (abort.signal.aborted) return;
-        writing.current = paint;
-        paint?.(written.current);
-      })
-      .catch(() => {
-        /* The normal text remains available if the lazy chunk fails offline. */
-      });
+    writing.current = mistWriter(el, prepared.characters, abort.signal);
     return () => {
       abort.abort();
       writing.current = undefined;
     };
-  }, [style, prepared, motion]);
+  }, [mistWriter, prepared]);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -224,23 +227,34 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
     const lastEnter = new Float64Array(words.length).fill(-1);
     const lastPulse = new Float64Array(words.length).fill(-1);
     const lastLight = new Float64Array(words.length).fill(-1);
-    let frame = 0, lastFrame = -Infinity;
+    let frame = 0, lastTime = -Infinity, lastLightPhase = -1;
     const measureRing = () => style === 'claddagh' && motion
       ? measureCladdaghRing(el, chars, subtitle) : undefined;
     let ring = measureRing();
-    const paint = (stamp: number) => {
-      if (stamp - lastFrame >= 1000 / 60 - 1) {
-        lastFrame = stamp;
-        const time = getPosition();
+    const paint = () => {
+      const time = getPosition();
+      // A fixed 16 ms gate misses alternating frames on high-refresh displays.
+      // Skip only identical media samples, including stalls and paused seeks.
+      if (time !== lastTime) {
+        lastTime = time;
         // Following the audio clock keeps a paused seek and a live frame identical.
         // When browsing a future line, show the composition without waiting for playback.
-        const preview = !motion || time < row.line.time || (time === 0 && !moving);
+        const preview = !motion || (!moving && (time < row.line.time || time === 0));
         if (light) {
           const at = preview ? 1 : clamp((time - row.line.time) / light.duration);
-          const frame = light.frames[Math.round(at * (light.frames.length - 1))];
-          el.style.opacity = String(frame.alpha);
-          el.style.filter = frame.blur ? 'blur(' + frame.blur + 'px)' : '';
-          el.style.transform = frame.scale === 1 ? '' : 'scale(' + frame.scale + ')';
+          if (at !== lastLightPhase) {
+            lastLightPhase = at;
+            const index = at * (light.frames.length - 1);
+            const left = Math.floor(index);
+            const a = light.frames[left], b = light.frames[left + 1] ?? a;
+            const mix = (x: number, y: number) => x + (y - x) * (index - left);
+            // Keep the moving glyph readable and reuse the same quarter-pixel
+            // blur radius between adjacent high-refresh frames.
+            const blur = Math.round(mix(a.blur, b.blur) * 2) / 4, scale = mix(a.scale, b.scale);
+            el.style.opacity = String(mix(a.alpha, b.alpha));
+            el.style.filter = blur ? 'blur(' + blur + 'px)' : '';
+            el.style.transform = scale === 1 ? '' : 'scale(' + scale + ')';
+          }
         }
         let arrived = 0;
         for (const step of steps) {
@@ -266,13 +280,12 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
         let sung = 0;
         prepared.timings.forEach((mark, i) => {
           const amount = clamp((time - mark.start) / mark.duration);
-          sung += amount;
+          // A single pen follows the latest onset. Overlapping marks must not
+          // add their fractions together or carry a partial letter into a rest.
+          if (amount > 0) sung = i + amount;
           const progress = timed ? Math.round(amount * 1000) / 10 : 100;
           if (!writing.current && chars[i] && progress !== lastPaint[i]) {
             chars[i].style.setProperty('--character-progress', progress + '%');
-            // Only the syllable being sung needs clipped gradient text.
-            chars[i].style.color =
-              progress === 0 ? 'var(--waiting-ink, var(--music-ink))' : progress === 100 ? 'var(--accent-ink)' : '';
             if (style === 'lumiere') {
               chars[i].style.setProperty('--lit', motion ? Math.sin(amount * Math.PI).toFixed(3) : '0');
             }
@@ -287,15 +300,10 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
             }
           }
         });
-        if (style === 'nebbia') {
-          written.current = preview ? chars.length : Math.min(chars.length, sung);
-          writing.current?.(written.current);
-        }
+        writing.current?.(preview ? chars.length : sung);
         if (style !== 'claddagh' && !(style === 'nebbia' && writing.current))
           words.forEach((word, i) => {
             const mark = prepared.words[i];
-            const enter = preview ? 1 : 1 - Math.pow(1 - clamp((time - mark.start + 0.16) / 0.5), 3);
-            const light = time < mark.start ? 0.79 : time <= mark.end ? 1 : cue?.rest ?? 0.9;
             const curve = cue?.pulses?.[i];
             const pulse = curve && !preview ? sampleCurve(curve, time) : 0;
             if (lastPulse[i] !== pulse) {
@@ -303,13 +311,17 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
               lastPulse[i] = pulse;
             }
             if (style === 'monet') return;
+            const enter = preview ? 1 : 1 - Math.pow(1 - clamp((time - mark.start + 0.16) / 0.5), 3);
             if (lastEnter[i] !== enter) {
               word.style.setProperty('--word-enter', enter.toFixed(3));
               lastEnter[i] = enter;
             }
-            if (lastLight[i] !== light) {
-              word.style.setProperty('--word-light', String(light));
-              lastLight[i] = light;
+            const rise = Math.min(.09, Math.max(.001, mark.end - mark.start));
+            const intensity = .79 + .21 * smooth(clamp((time - mark.start) / rise))
+              - (1 - (cue?.rest ?? .9)) * smooth(clamp((time - mark.end) / .2));
+            if (lastLight[i] !== intensity) {
+              word.style.setProperty('--word-light', intensity.toFixed(3));
+              lastLight[i] = intensity;
             }
           });
         if (ring) {
@@ -317,18 +329,19 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
           ring(timed && !preview ? index : null);
         }
       }
-      if (moving && (timed || style === 'nebbia' || (light && getPosition() < row.line.time + light.duration))) frame = requestAnimationFrame(paint);
+      if (moving && (timed || style === 'nebbia' || (light && time < row.line.time + light.duration))) frame = requestAnimationFrame(paint);
     };
     const resize = new ResizeObserver(() => {
       if (steps.length) measureSteps();
       else ring = measureRing();
       if (!moving || !timed) {
-        lastFrame = -Infinity;
-        paint(performance.now());
+        cancelAnimationFrame(frame);
+        lastTime = -Infinity;
+        paint();
       }
     });
     if ((style === 'claddagh' && motion) || (steps.length && subtitle)) resize.observe(el);
-    paint(performance.now());
+    paint();
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
@@ -339,7 +352,7 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, moving, mo
         el.style.transform = '';
       }
     };
-  }, [prepared, cue, style, moving, motion, seekPosition, getPosition, timed]);
+  }, [prepared, cue, style, mistWriter, moving, motion, seekPosition, getPosition, timed]);
   const character = (text: string, index: number) => (
     <span key={index} data-character={index} className="lyric-karaoke-character sung-word" aria-hidden="true">
       {text === ' ' ? '\u00a0' : text}
@@ -415,6 +428,7 @@ export function LyricScene({
   rows,
   active,
   style,
+  mistWriter,
   moving,
   motion,
   position,
@@ -424,6 +438,7 @@ export function LyricScene({
   rows: SceneRow[];
   active: number;
   style: LyricStyle;
+  mistWriter?: MistWriter;
   moving: boolean;
   motion: boolean;
   position: number;
@@ -552,6 +567,7 @@ export function LyricScene({
               <SceneWords
                 key={style}
                 row={current}
+                mistWriter={mistWriter}
                 verse={verse}
                 cue={cue}
                 style={style}

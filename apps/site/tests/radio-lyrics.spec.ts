@@ -117,6 +117,36 @@ test('逐字和换句读取媒体时钟，不依赖 timeupdate，暂停后停止
    audio.addEventListener('timeupdate',e=>e.stopImmediatePropagation(),true);
  });
  await expect.poll(()=>panel.locator('.sung-word').first().evaluate(el=>parseFloat((el as HTMLElement).style.getPropertyValue('--character-progress')))).toBeCloseTo(50,1);
+ // A single midpoint could pass while every other high-refresh frame repeated.
+ // Advance the media and display clocks by one 120 Hz interval per frame.
+ const fills=await page.evaluate(async()=>{
+   const audio=document.querySelector('audio')!;
+   const char=document.querySelector<HTMLElement>('.scene-words [data-character]')!;
+   const native=window.requestAnimationFrame;
+   const start=performance.now()+100;
+   let last=-1,step=0,driving=true;
+   window.requestAnimationFrame=callback=>native(stamp=>{
+     // The last queued callback must not overwrite the following seek.
+     if(!driving)return callback(stamp);
+     if(last!==stamp){
+       last=stamp;
+       step++;
+       audio.dataset.testClock=String(.375+step/120);
+     }
+     callback(start+step*1000/120);
+   });
+   const values:number[]=[];
+   try {
+     // The first callback still belongs to the previous frame clock.
+     await new Promise(requestAnimationFrame);
+     for(let i=0;i<7;i++){
+       await new Promise(requestAnimationFrame);
+       values.push(parseFloat(char.style.getPropertyValue('--character-progress')));
+     }
+   } finally {driving=false;window.requestAnimationFrame=native;}
+   return values;
+ });
+ expect(fills.slice(1).every((fill,i)=>fill>fills[i])).toBe(true);
  await page.evaluate(()=>{document.querySelector<HTMLAudioElement>('audio')!.dataset.testClock='3.05';});
  await expect(panel.locator('[aria-current]')).toContainText('第二句');
  await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'暂停播放'}).click();

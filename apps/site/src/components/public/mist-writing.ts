@@ -1,3 +1,5 @@
+import { mistStrokeUrl } from './music-appearance';
+
 // AnimCJK medians distributed with Folia 0.1.4, under public/nebbia/ARPHICPL.TXT.
 // Index the packed data once; only build paths for the current lyric.
 type PenPoint = { x: number; y: number; length: number };
@@ -8,8 +10,10 @@ let pending: Promise<Lookup> | undefined;
 const glassCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 async function loadMedians(): Promise<Lookup> {
-  const response = await fetch('/nebbia/nebbia-strokes.22c48f31.bin.gz', { cache: 'force-cache' });
-  if (!response.ok || !response.body) throw Error('Missing stroke data');
+  const early = window.yunyueMistStrokes;
+  delete window.yunyueMistStrokes;
+  const response = await (early ?? fetch(mistStrokeUrl, { cache: 'force-cache', signal: AbortSignal.timeout?.(5000) }));
+  if (!response?.ok || !response.body) throw Error('Missing stroke data');
   const compressed = response.body.pipeThrough(new DecompressionStream('gzip'));
   const data = new DataView(await new Response(compressed).arrayBuffer());
   if (data.getUint32(0) !== 0x4e425354 || data.getUint32(4, true) !== 1) throw Error('Invalid NBST');
@@ -138,20 +142,27 @@ function write(ctx: CanvasRenderingContext2D, ink: Ink, progress: number, size: 
   }
 }
 
-export async function mistWriter(root: HTMLElement, characters: string[], signal: AbortSignal) {
+export type MistWriter = (root: HTMLElement, characters: string[], signal: AbortSignal) =>
+  ((cursor: number) => void) | undefined;
+
+// Resolve the shared dictionary before mounting a verse. Each subsequent line
+// can then draw at the live media position in the very first layout pass.
+export async function prepareMistWriter(needsStrokes: boolean): Promise<MistWriter> {
+  let lookup: Lookup | undefined;
+  if (needsStrokes) {
+    pending ??= loadMedians().catch(error => {
+      pending = undefined;
+      throw error;
+    });
+    lookup = await pending;
+  }
+  return (root, characters, signal) => mistWriter(root, characters, signal, lookup);
+}
+
+function mistWriter(root: HTMLElement, characters: string[], signal: AbortSignal, lookup?: Lookup) {
   const canvas = root.closest('.music-page-stage')?.querySelector<HTMLCanvasElement>('.mist-glass');
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
-  let lookup: Lookup | undefined;
-  if (characters.some((ch) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(ch))) {
-    pending ??= loadMedians();
-    try {
-      lookup = await pending;
-    } catch {
-      return;
-    } // Offline or unsupported decompression: keep the normal timed DOM text.
-  }
-  if (signal.aborted) return;
   const nodes = [...root.querySelectorAll<HTMLElement>('[data-character]')];
   const glyphs = characters.map((ch) => lookup?.(ch));
   let glass: HTMLCanvasElement;
@@ -171,8 +182,6 @@ export async function mistWriter(root: HTMLElement, characters: string[], signal
       const { left, top, size, fontSize, angle } = boxes[i];
       const ink = glyphs[i];
       const amount = Math.min(1, cursor - i);
-      // The entire fallback character has already faded in halfway through its mark.
-      if (!ink && last >= i + 0.5) continue;
       if (ink && last > i) {
         const x = Math.round(left - size * 0.54),
           y = Math.round(top - size * 0.54);
@@ -193,8 +202,8 @@ export async function mistWriter(root: HTMLElement, characters: string[], signal
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
         // Erase a fraction of the remaining fog without repainting a neighboring letter.
-        const cleared = Math.max(0, last - i) * 2;
-        ctx.globalAlpha = (Math.min(1, amount * 2) - cleared) / (1 - cleared);
+        const cleared = Math.max(0, last - i);
+        ctx.globalAlpha = (amount - cleared) / (1 - cleared);
         ctx.fillText(characters[i], 0, 0, size);
       }
       ctx.restore();

@@ -1,4 +1,5 @@
-import type { Quality } from './music-types';
+import type { LyricSet, Quality } from './music-types';
+import { mistScript, mistStaticMedia, mistStrokeUrl } from './music-appearance';
 import { isOriginalAddress, originalPrepare, refreshedOriginal, verifiedDestination } from './original-playback';
 
 export type Address = {
@@ -15,6 +16,8 @@ const inFlight = new Set<string>();
 declare global {
   interface Window {
     yunyueTrackPreparation?: Preparation;
+    yunyueMistLyrics?: { id: string; result: Promise<LyricSet | null> };
+    yunyueMistStrokes?: Promise<Response | null>;
   }
 }
 
@@ -22,6 +25,11 @@ declare global {
 // Data attributes keep editable track IDs out of executable source. A soft navigation uses
 // preparePlayback below because the player and its audio element persist between routes.
 export const prepareOnEntry = `(() => {
+  let mist = false;
+  try {
+    mist = localStorage.getItem('yunyue:lyric-style') === 'nebbia';
+    if (mist) document.documentElement.dataset.mistBoot = '';
+  } catch {}
   if (document.visibilityState === 'hidden' || navigator.connection?.saveData || navigator.onLine === false) return;
   const script = document.currentScript;
   const tracks = JSON.parse(script.dataset.tracks);
@@ -31,6 +39,16 @@ export const prepareOnEntry = `(() => {
     selected = tracks.find(row => row[0] === state.songId || row[1] === state.songId);
   } catch {}
   selected ||= tracks[0];
+  if (mist && selected && !matchMedia('${mistStaticMedia}').matches) {
+    const id = selected[0];
+    window.yunyueMistLyrics = { id, result: fetch('/api/music/' + encodeURIComponent(id) + '?part=lyrics', {signal:AbortSignal.timeout?.(5000)})
+      .then(r => r.ok ? r.json() : null).then(data => {
+        const text = data?.original || data?.translation || '';
+        if (${mistScript}.test(text) && !text.includes('纯音乐') && !window.yunyueMistStrokes)
+          window.yunyueMistStrokes = fetch('${mistStrokeUrl}', {cache:'force-cache',priority:'low',signal:AbortSignal.timeout?.(5000)}).catch(() => null);
+        return data;
+      }).catch(() => null) };
+  }
   if (!selected?.[2]) return;
   const quality = script.dataset.quality;
   let path = '/api/music/' + encodeURIComponent(selected[0]) + '?quality=' + quality;

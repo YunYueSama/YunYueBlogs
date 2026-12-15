@@ -56,3 +56,23 @@ test('Legacy karaoke fills characters within each timed word and holds through i
   const [unicode] = parseLyrics('[0,3000]<0,1000,0>🌙月<1000,1000,0>月');
   assert.deepEqual(lyricCharacterProgress(unicode, 1.5, 3), [1, 1, 0.5]);
 });
+
+test('短音保留毫秒边界，尾随的空格和标点不分走音节的时长', () => {
+  const [line] = parseLyrics('[1000,2000]<0,40,0>风<40,160,0>吹， <600,800,0>sky <1400,600,0>蓝');
+  const progress = (at: number) => lyricCharacterProgress(line, at, 3).map(p => Math.round(100 * p));
+  assert.equal(progress(1.02)[0], 50);
+  assert.equal(progress(1.04)[0], 100);
+  assert.equal(progress(1.12)[1], 50);
+  assert.equal(progress(1.48)[4], 0);
+  assert.deepEqual(progress(2).slice(4,7), [100,50,0]);
+  assert.equal(progress(2.7).at(-1), 50);
+});
+
+test('去掉行首空白后重复字仍按各自的时间唱，首字不会借用下一个字的时间', () => {
+  const [line] = parseLyrics('[5000,3200](5000,400,0) 月(5800,400,0)月(7000,1200,0)光 ');
+  assert.equal(line.text,'月月光');
+  const at = (time: number) => lyricCharacterProgress(line,time,8.2).map(n=>Math.round(n * 100));
+  assert.deepEqual(at(5.2),[50,0,0]);
+  assert.deepEqual(at(6),[100,50,0]);
+  assert.deepEqual(at(7.6),[100,100,50]);
+});

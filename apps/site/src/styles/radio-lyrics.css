@@ -63,11 +63,13 @@
 }
 .lyric-karaoke-character {
   display: inline-block;
+  /* Keep a single layer of ink at the two endpoints too. Drawing solid text
+     over a translucent gradient used to flash as each syllable started. */
   color: transparent;
   background: linear-gradient(
     var(--sweep, 90deg),
-    var(--accent-ink) 0 var(--character-progress),
-    var(--music-ink) var(--character-progress) 100%
+    var(--accent-ink) max(0%, calc(var(--character-progress) - .075em)),
+    var(--music-ink) min(100%, calc(var(--character-progress) + .075em))
   );
   background-clip: text;
   -webkit-background-clip: text;
@@ -602,13 +604,16 @@
 [data-style='lumiere'] .scene-words {
   --music-ink: #bcb9b2;
   --accent-ink: #fff4df;
+  /* Limit the focus blur to the text, especially on wide screens with two
+     narrow vertical columns. The rest of the stage stays on its own layer. */
+  width: fit-content;
   font:
     500 clamp(24px, min(5.4cqw, 10cqh), 64px) / 1.3 'Yu Gothic',
     'Microsoft YaHei',
     system-ui,
     sans-serif;
   letter-spacing: 0.075em;
-  max-width: 17em;
+  max-width: min(17em, 100%);
   margin: auto;
 }
 [data-style='lumiere'] .scene-words[data-columns] {

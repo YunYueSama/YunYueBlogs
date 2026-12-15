@@ -4,7 +4,8 @@ import { Music2 } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
 import { lineAt, parseLyrics, alignTranslations, isInstrumentalLyrics } from './lyrics';
 import { LyricScene } from './LyricScene';
-import type { LyricStyle } from './music-appearance';
+import { mistScript, mistStaticMedia, type LyricStyle } from './music-appearance';
+import type { MistWriter } from './mist-writing';
 import '../../styles/radio-lyrics.css';
 
 
@@ -47,30 +48,55 @@ export function RadioLyrics({shown=true,appearance='monet'}:{shown?:boolean;appe
     return()=>{el.removeEventListener('wheel',onWheel);el.removeEventListener('keydown',onKey);el.removeEventListener('touchstart',touchStart);el.removeEventListener('touchmove',touchMove);};
   },[shown,visible,rows,lines,getPlaybackPosition]);
   useEffect(()=>{setLyricsVisible(shown);return()=>setLyricsVisible(false);},[shown,setLyricsVisible]);
+  useLayoutEffect(()=>{
+    const reduce=matchMedia(appearance==='nebbia'?mistStaticMedia:'(prefers-reduced-motion: reduce), (forced-colors: active)');
+    const update=()=>setMotion(!reduce.matches);
+    reduce.addEventListener('change',update);update();
+    return()=>reduce.removeEventListener('change',update);
+  },[appearance]);
   useEffect(()=>{
-    const reduce=matchMedia('(prefers-reduced-motion: reduce)'),contrast=matchMedia('(forced-colors: active)');
     let intersecting=false;
-    const update=()=>{setVisible(intersecting&&!document.hidden);setMotion(!reduce.matches&&!contrast.matches);};
+    const update=()=>setVisible(intersecting&&!document.hidden);
     const observer=new IntersectionObserver(([entry])=>{intersecting=entry.isIntersecting;update();});
     if(root.current)observer.observe(root.current);
-    reduce.addEventListener('change',update);contrast.addEventListener('change',update);document.addEventListener('visibilitychange',update);update();
-    return()=>{observer.disconnect();reduce.removeEventListener('change',update);contrast.removeEventListener('change',update);document.removeEventListener('visibilitychange',update);};
+    document.addEventListener('visibilitychange',update);
+    return()=>{observer.disconnect();document.removeEventListener('visibilitychange',update);};
   },[]);
   useLayoutEffect(()=>{
     let timer:ReturnType<typeof setTimeout> | undefined,lastActive=-2;
     const sample=()=>{
-      const next=lineAt(lines,getPlaybackPosition());
+      const now=getPlaybackPosition(),next=lineAt(lines,now);
       if(next!==lastActive){lastActive=next;setActive(next);}
-      // Word paint follows the media clock independently; line lookup needs no 60 Hz render loop.
-      if(phase==='playing'&&visible&&shown)timer=setTimeout(sample,appearance==='still'?100:32);
+      // Wake at the next syllable's line boundary, but keep sampling for seeks.
+      if(phase==='playing'&&visible&&shown&&lines.length){
+        const untilNext=((lines[next+1]?.time??Infinity)-now)*1000;
+        timer=setTimeout(sample,Math.min(appearance==='still'?100:32,Math.max(4,untilNext)));
+      }
     };sample();return()=>clearTimeout(timer);
   },[lines,phase,visible,shown,time,getPlaybackPosition,appearance]);
   const instrumental=isInstrumentalLyrics(lines);
+  const showScene=shown&&visible&&lyricState==='ready'&&!instrumental&&!!rows.length;
+  const needsMist=showScene&&appearance==='nebbia'&&motion;
+  const [mist,setMist]=useState<{lines:typeof lines;writer?:MistWriter}>();
+  useEffect(()=>{
+    if(!needsMist){
+      setMist(previous=>previous?.writer ? previous : undefined);
+      return;
+    }
+    if(mist?.lines===lines)return;
+    let cancelled=false;
+    import('./mist-writing')
+      .then(({prepareMistWriter})=>!cancelled ? prepareMistWriter(lines.some(line=>mistScript.test(line.text))) : undefined)
+      .catch(()=>undefined) // Keep synchronized DOM text when the offline cache is incomplete.
+      .then(writer=>{if(!cancelled)setMist({lines,writer});});
+    return ()=>{cancelled=true;};
+  },[needsMist,lines,mist]);
+  const preparingMist=needsMist&&mist?.lines!==lines;
   return <section ref={root} className="synced-lyrics" aria-label="同步歌词" tabIndex={0} data-following={browsed===null}>
     {!!lines.length&&!instrumental&&<span className="shell-sr">{lines.some(line=>line.words?.length)?'逐词同步':'逐行同步'}。方向键或滑动浏览歌词，三秒后自动跟随。</span>}
-    {lyricState==='loading'&&<div role="status" className="lyric-empty"><Music2 size={28}/><span>正在读取歌词…</span></div>}
+    {(lyricState==='loading'||preparingMist)&&<div role="status" className="lyric-empty"><Music2 size={28}/><span>{preparingMist?'正在准备笔画…':'正在读取歌词…'}</span></div>}
     {lyricState==='error'&&<div role="status" className="lyric-empty"><Music2 size={28}/><span>歌词暂时无法加载。</span><button type="button" className="radio-text-action" onClick={refreshLyrics}>重试</button></div>}
     {lyricState==='ready'&&(instrumental||!rows.length)&&<div className="lyric-empty"><Music2 size={28}/><strong>{instrumental?'纯音乐':'暂时没有同步歌词'}</strong></div>}
-    {shown&&visible&&lyricState==='ready'&&!instrumental&&!!rows.length&&<LyricScene rows={rows} active={browsed??active} style={appearance} moving={phase==='playing'&&visible&&shown&&motion&&browsed===null} motion={motion} position={time} getPosition={getPlaybackPosition} seek={at=>{follow();seek(at);}}/>}
+    {showScene&&!preparingMist&&<LyricScene rows={rows} active={browsed??active} style={appearance} mistWriter={needsMist?mist?.writer:undefined} moving={phase==='playing'&&motion&&browsed===null} motion={motion} position={time} getPosition={getPlaybackPosition} seek={at=>{follow();seek(at);}}/>}
   </section>;
 }

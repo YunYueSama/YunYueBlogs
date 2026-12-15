@@ -1,3 +1,6 @@
+export const mistStrokeUrl = '/nebbia/nebbia-strokes.22c48f31.bin.gz';
+export const mistScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+export const mistStaticMedia = '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)';
 export const lyricStyles = [
   ['classic', '流光', '单句逐词浮现'],
   ['partita', '云阶', '错落分行'],

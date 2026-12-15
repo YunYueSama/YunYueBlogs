@@ -206,6 +206,77 @@ test('手机触摸拖动列表行调整顺序，全程不触发播放', async ({
 });
 
 
+test('恢复雾笺时等笔画到位再显示书写，刷新和慢加载不闪现普通字体', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('yunyue:lyric-style','nebbia'));
+  let loads = 0;
+  let lyrics = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/nebbia/nebbia-strokes.*', async route => {
+    loads++;
+    await pending;
+    await route.continue();
+  });
+  await page.route('**/api/music/*', route => {
+    if (new URL(route.request().url()).searchParams.has('part')) {
+      lyrics++;
+      return route.fulfill({json:{original:'[0,3600]<0,200,0>山<200,400,0>间<900,700,0>风<1600,2000,0>雨'}});
+    }
+    return route.fulfill({json:{url:'/studio-audio/study-1.wav'}});
+  });
+  await page.goto('/music',{waitUntil:'domcontentloaded'});
+  const words=page.locator('.synced-lyrics .scene-word');
+  const ready=page.locator('canvas.mist-glass[data-ready]');
+  try {
+    await expect.poll(()=>loads).toBe(1);
+    await expect(page.locator('.music-page-stage')).toHaveAttribute('data-appearance','nebbia');
+    expect(await words.first().isVisible()).toBe(false);
+    await expect(page.locator('.synced-lyrics [role=status]')).toBeVisible();
+  } finally { release(); }
+  await expect(ready).toBeVisible();
+  await expect(words.first()).toBeHidden();
+  expect(lyrics).toBe(1);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect(ready).toBeVisible();
+  await expect(words.first()).toBeHidden();
+  expect(lyrics).toBe(2);
+  expect(loads).toBe(2);
+});
+
+test('笔画请求失败仍能读词，切换回雾笺可重新加载并接续当前进度', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('yunyue:lyric-style','nebbia'));
+  let loads=0;
+  await page.route('**/nebbia/nebbia-strokes.*', route => ++loads===1 ? route.abort() : route.continue());
+  await page.route('**/api/music/*', route => route.fulfill({json:
+    new URL(route.request().url()).searchParams.has('part')
+      ? {original:'[0,3500]<0,400,0>半<400,200,0>生<1000,2000,0>风 <3000,500,0>雨'}
+      : {url:'/studio-audio/study-1.wav'}}));
+  await page.goto('/music');
+  const player=page.getByRole('region',{name:'播放器'});
+  const words=player.locator('.scene-word');
+  await expect(words.first()).toBeVisible();
+  await player.getByRole('button',{name:'播放',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('audio')!.currentTime>0);
+  await player.getByRole('button',{name:'暂停播放',exact:true}).click();
+  const seek=(t:number)=>page.locator('audio').evaluate((a:HTMLAudioElement,t)=>{a.currentTime=t;},t);
+  const progress=()=>player.locator('[data-character]').evaluateAll(nodes=>
+    nodes.map(node=>parseFloat((node as HTMLElement).style.getPropertyValue('--character-progress'))));
+  await seek(2);
+  await expect.poll(progress).toEqual([100,100,50,0,0]);
+  await player.getByRole('button',{name:'播放设置',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'播放设置'});
+  await settings.getByRole('button',{name:'莫奈',exact:true}).click();
+  await expect(words.first()).toHaveText('半');
+  await seek(.8);
+  await expect.poll(progress).toEqual([100,100,0,0,0]);
+  await seek(.5);
+  await expect.poll(progress).toEqual([100,50,0,0,0]);
+  await settings.getByRole('button',{name:'雾笺',exact:true}).click();
+  await expect(player.locator('canvas.mist-glass[data-ready]')).toBeVisible();
+  await expect(words.first()).toBeHidden();
+  expect(loads).toBe(2);
+});
+
 // Equal text and in-bounds boxes did not distinguish horizontal text from vertical
 // light columns or a real, time-driven staircase from three static rows.
 test('绘光竖列、雾笺错落排字、云阶随音频时钟入场且可回退', async ({page}) => {

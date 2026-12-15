@@ -1,4 +1,3 @@
-import Link from '@/components/SiteLink';
 import { Rss } from 'lucide-react';
 
 export function Footer({ siteName, icp }: { siteName: string; icp?: string | null }) {
@@ -10,7 +9,9 @@ export function Footer({ siteName, icp }: { siteName: string; icp?: string | nul
         © {new Date().getFullYear()} {siteName}
       </span>
       <nav aria-label="页脚导航">
-        <Link href="/admin/login">站长登录</Link>
+        <a href="/admin/login" target="_blank" rel="noopener noreferrer">
+          站长登录
+        </a>
         <a href="/rss.xml">
           <Rss size={15} />
           RSS

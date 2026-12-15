@@ -1,17 +1,42 @@
 import { test, expect } from './browser';
+import type { Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
+async function openFromFooter(blog: Page) {
+  const url = blog.url();
+  const link = blog.getByRole('navigation', { name: '页脚导航' }).getByRole('link', { name: '站长登录' });
+  const [tab] = await Promise.all([
+    blog.context().waitForEvent('page', { timeout: 8000 }),
+    link.click(),
+  ]);
+  await expect(blog).toHaveURL(url);
+  return tab;
+}
+
+test('页脚站长登录在新标签页打开，原页面继续播放音乐', async ({ page, baseURL }) => {
+  await page.route('**/api/music/*', route => route.fulfill({
+    json: new URL(route.request().url()).searchParams.has('part') ? {} : { url: '/studio-audio/study-1.wav' },
+  }));
+  await page.goto('/');
+  await page.locator('.home-radio .radio-play').click();
+  const position = () => page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.currentTime);
+  await expect.poll(position).toBeGreaterThan(0);
+  const login = await openFromFooter(page);
+  await expect(login).toHaveURL(baseURL + '/admin/login');
+  await expect(login.getByRole('button', { name: '登录创作间' })).toBeVisible();
+  expect(await login.evaluate(() => window.opener === null)).toBe(true);
+  const afterOpen = await position();
+  await expect.poll(position).toBeGreaterThan(afterOpen);
+});
+
 test.describe('创作间原生表单', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('脚本未加载时可纠正密码并进入后台，地址中仅保留固定错误标记', async ({ page, baseURL }) => {
-    await page.goto('/');
-    const stationLogin = page
-      .getByRole('navigation', { name: '页脚导航' })
-      .getByRole('link', { name: '站长登录' });
-    await stationLogin.click();
+  test('脚本未加载时可纠正密码并进入后台，地址中仅保留固定错误标记', async ({ page: blog, baseURL }) => {
+    await blog.goto('/');
+    const page = await openFromFooter(blog);
     await expect(page).toHaveURL(baseURL + '/admin/login');
     const submit = page.getByRole('button', { name: '登录创作间' });
     await expect(page.locator('form')).toHaveAttribute('method', 'post');
@@ -32,9 +57,9 @@ test.describe('创作间原生表单', () => {
     expect(result.status()).toBe(303);
     await expect(page).toHaveURL(baseURL + '/admin');
     await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible();
-    await page.goto('/');
-    await stationLogin.click();
-    await expect(page).toHaveURL(baseURL + '/admin');
+    await page.close();
+    const dashboard = await openFromFooter(blog);
+    await expect(dashboard).toHaveURL(baseURL + '/admin');
   });
 });
 

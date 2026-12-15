@@ -23,6 +23,10 @@
       }
     ],
     "paths": {
+      "@catalog/*": [
+        "./shared-catalog/*",
+        "../../services/password-verifier/lib/*"
+      ],
       "@/*": [
         "./src/*"
       ]

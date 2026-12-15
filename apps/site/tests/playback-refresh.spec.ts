@@ -210,17 +210,17 @@ test('刷新暂停的音源只更新地址，继续播放和播放中刷新都�
 });
 
 // Existing source tests resolve to a working local WAV; they miss client-only CDN TLS failures and stalls.
-for (const failure of ['error', 'stall'] as const) {
-  test(`直连音频 ${failure} 时自动回退一次，仍使用同一音频实例`, async ({ page }) => {
-    let accounts = 0;
+for (const [failure,provider] of [['error','account'],['stall','account'],['error','kugou']] as const) {
+  test(`直连音频 ${failure} 时自动回退 ${provider} 一次，仍使用同一音频实例`, async ({ page }) => {
+    let backups = 0;
     await page.route('**/api/music/*', route => {
       const url = new URL(route.request().url());
       if (url.searchParams.get('part') === 'lyrics') return route.fulfill({json:{original:'[00:00.00]回退播放'}});
-      if (url.searchParams.get('provider') === 'account') {
-        accounts++;
+      if (url.searchParams.get('provider') === provider) {
+        backups++;
         return route.fulfill({json:{url:'/studio-audio/study-1.wav'}});
       }
-      return route.fulfill({json:{url:'/blocked-cdn.mp3',fallback:'account'}});
+      return route.fulfill({json:{url:'/blocked-cdn.mp3',fallback:provider}});
     });
     let release!:()=>void;
     const pending = new Promise<void>(resolve=>{release=resolve;});
@@ -232,7 +232,7 @@ for (const failure of ['error', 'stall'] as const) {
       await page.goto('/music');
       await page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'播放',exact:true}).click();
       await expect.poll(()=>page.locator('audio').evaluate(a=>(a as HTMLAudioElement).currentTime), {timeout:8000}).toBeGreaterThan(.1);
-      expect(accounts).toBe(1);
+      expect(backups).toBe(1);
       await expect(page.locator('audio')).toHaveCount(1);
     } finally { release(); }
   });

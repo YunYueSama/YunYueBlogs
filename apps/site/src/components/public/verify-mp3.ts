@@ -15,9 +15,11 @@ async function readSample(response: Response) {
   } finally { await reader.cancel(); }
 }
 
+export type LowerTier = { bitrate: 128 | 192; size: number };
+
 export async function verifyFullMp3(
   url: URL, durationMs: number, load: typeof fetch, signal: AbortSignal,
-  standardBytes?: number,
+  tier?: LowerTier,
 ) {
   // One small range verifies the actual MP3 tier and full recording, rather than
   // trusting the provider's quality label. No audio body is relayed to readers.
@@ -25,7 +27,7 @@ export async function verifyFullMp3(
     cache: 'no-store', redirect: 'error', signal });
   const size = Number(/^bytes 0-\d+\/(\d+)$/.exec(response.headers.get('content-range') || '')?.[1]);
   if (response.status !== 206 || !(size > 0) || Number(response.headers.get('content-length')) > 4096 ||
-      (standardBytes !== undefined && (size !== standardBytes ||
+      (tier && (size !== tier.size ||
         response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'audio/mpeg'))) {
     await response.body?.cancel(); throw Error('source_media_unavailable');
   }
@@ -48,7 +50,7 @@ export async function verifyFullMp3(
   for (let i = 0; i < bytes.length - 4; i++) {
     if (bytes[i] === 255 && (bytes[i + 1] & 254) === 250) { bitrate = rates[bytes[i + 2] >> 4]; break; }
   }
-  const expected = standardBytes === undefined ? 320 : 128;
+  const expected = tier?.bitrate ?? 320;
   const tolerance = expected === 320 ? Math.max(2000, durationMs * .02) : 1500;
   if (bitrate !== expected || Math.abs((size - offset) * 8 / expected - durationMs) > tolerance)
     throw Error('source_quality_unavailable');

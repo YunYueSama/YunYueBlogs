@@ -124,9 +124,9 @@ export function PlayerProvider({
     return audio && audio.readyState >= 1 ? audio.currentTime : resumeAt.current;
   }, []);
   const wantsPlayback = useRef(false);
-  const sourceRecovery = useRef<'renew' | 'fallback' | 'account' | null>(null);
+  const sourceRecovery = useRef<'renew' | 'fallback' | 'account' | 'kugou' | null>(null);
   const startupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const recoverAccount = useRef<((failed: boolean) => void) | null>(null);
+  const recoverBackup = useRef<((failed: boolean) => void) | null>(null);
   const heardPlayback = useRef(false);
   const compatibleTrack = useRef('');
   const preparedRefresh = useRef<{signature:string;address:string} | null>(null);
@@ -294,12 +294,12 @@ export function PlayerProvider({
   }, [id, lyricsVisible || phase === 'playing', lyricVersion]);
 
   const start = useCallback(
-    async (target?: string, force = false, recovery?: 'renew' | 'fallback' | 'account', autoplay = true, resolved?: Address) => {
+    async (target?: string, force = false, recovery?: 'renew' | 'fallback' | 'account' | 'kugou', autoplay = true, resolved?: Address) => {
       const audio = audioRef.current;
       const item = tracks.find((t) => t.id === (target || selected.current));
       if (!audio || !item) return;
       clearTimeout(startupTimer.current);
-      recoverAccount.current = null;
+      recoverBackup.current = null;
       heardPlayback.current = false;
       clearTimeout(hoverTimer.current);
       const changed = selected.current !== item.id;
@@ -335,7 +335,7 @@ export function PlayerProvider({
         try {
           const api = addressPath(item.id, intended);
           let path = api;
-          if (recovery === 'account') path = api + '&provider=account';
+          if (recovery === 'account' || recovery === 'kugou') path = api + '&provider=' + recovery;
           else if (recovery === 'renew' || force) path = api + '&renewal=' + Date.now();
           else if (preparedRefresh.current?.signature === signature) path = preparedRefresh.current.address;
           if (controller.signal.aborted) return;
@@ -353,7 +353,8 @@ export function PlayerProvider({
           preparedRefresh.current = null;
           const data = resolved ?? await playbackAddress(path, controller.signal, api);
           if (controller.signal.aborted || !wantsPlayback.current) return;
-          sourceRecovery.current = data.fallback === 'account' ? 'account' : data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
+          sourceRecovery.current = data.fallback === 'account' || data.fallback === 'kugou'
+            ? data.fallback : data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
           const url = mediaAddress(data.url, location.origin);
           if (!resumeAt.current && url.startsWith('/public/music/stream?') && data.quality === '320 kbps' &&
               data.durationMs && typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mpeg')) {
@@ -390,7 +391,8 @@ export function PlayerProvider({
       }
       try {
         setPhase('resolving-track');
-        if (sourceRecovery.current === 'account') {
+        const backupProvider = sourceRecovery.current;
+        if (backupProvider === 'account' || backupProvider === 'kugou') {
           // Keep buffering the direct source while obtaining backup metadata. A late
           // response must not interrupt playback, a newer selection, or a user pause.
           let backup: Promise<Address> | undefined;
@@ -401,14 +403,14 @@ export function PlayerProvider({
             if (handling || controller.signal.aborted || !wantsPlayback.current) return;
             handling = true;
             if (failed && heardPlayback.current) backup = undefined;
-            backup ??= playbackAddress(addressPath(item.id, intended) + '&provider=account',
+            backup ??= playbackAddress(addressPath(item.id, intended) + '&provider=' + backupProvider,
               AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
             try {
-              const account = await backup;
+              const replacement = await backup;
               if (controller.signal.aborted || !wantsPlayback.current) return;
               if (!mediaFailed && heardPlayback.current) { backup = undefined; return; }
               if (audio.currentTime) resumeAt.current = audio.currentTime;
-              void start(item.id, true, 'account', true, account);
+              void start(item.id, true, backupProvider, true, replacement);
             } catch (error) {
               if (controller.signal.aborted || !wantsPlayback.current) return;
               if (!mediaFailed) {
@@ -430,7 +432,7 @@ export function PlayerProvider({
               handling = false;
             }
           };
-          recoverAccount.current = recover;
+          recoverBackup.current = recover;
           startupTimer.current = setTimeout(() => recover(false), 1200);
         }
         await audio.play();
@@ -464,8 +466,8 @@ export function PlayerProvider({
     }
     const recovery = sourceRecovery.current;
     if (!recovery) return false;
-    if (recovery === 'account' && recoverAccount.current) {
-      recoverAccount.current(true);
+    if ((recovery === 'account' || recovery === 'kugou') && recoverBackup.current) {
+      recoverBackup.current(true);
       return true;
     }
     sourceRecovery.current = null;

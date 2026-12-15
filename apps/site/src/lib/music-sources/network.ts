@@ -28,7 +28,8 @@ export function sourceHosts(raw: string) {
       (host) =>
         host.length > 253 ||
         isIP(host) ||
-        !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host),
+        !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])$/.test(host) ||
+        !URL.canParse('https://' + host),
     )
   )
     throw Error('hosts');

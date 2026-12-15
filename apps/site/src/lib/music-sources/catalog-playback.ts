@@ -1,14 +1,16 @@
 import { kugouPlayback } from '../../components/public/kugou-playback';
-import { PublishedPlaybackError } from '../../components/public/published-netease';
+import { officialPlayback, PublishedPlaybackError } from '../../components/public/published-netease';
 import { publicKugouRecording } from '../../components/public/recording-quality';
 import { xinghaiPlayback } from '../../components/public/xinghai-playback';
 import { prisma } from '../prisma';
-import { recordingFor, type TrackSource } from './recording';
-import type { CatalogSource, CatalogTrack } from './catalog';
+import { matchedNeteaseId, recordingFor, type TrackSource } from './recording';
+import { catalogChannel, type CatalogSource, type CatalogTrack } from './catalog';
+import { isLibrary } from './libraries';
+import { verifiedLowerTier } from './public-catalog';
 
 export function catalogRecording(source: CatalogSource, song: CatalogTrack) {
-  const { title, artist, album, coverUrl, ...recording } = song;
-  const channel = song.native ? source : 'kugou';
+  const { title, artist, album, coverUrl, channel: _channel, ...recording } = song;
+  const channel = catalogChannel(source, song);
   return {
     title,
     artist,
@@ -24,10 +26,16 @@ export async function selectedPlayback(
   source: CatalogSource,
   track: TrackSource & { title: string; artist: string; album: string },
   refresh = false,
+  useBackup = false,
 ) {
   const recording = recordingFor(track);
   if (!recording || !recording.durationMs) throw Error('duration');
   if (recording.standard) {
+    const pair = matchedNeteaseId(recording.standard, recording.durationMs);
+    if (pair && !useBackup) {
+      const preferred = await officialPlayback(pair, { matchedDurationMs: recording.durationMs }, fetch).catch(() => undefined);
+      if (preferred) return { address: { ...preferred, fallback: 'kugou' as const }, provider: 'netease' as const };
+    }
     const address = await publicKugouRecording(
       { id: recording.standard.hash, name: track.title, artist: track.artist, durationMs: recording.durationMs },
       fetch,
@@ -42,13 +50,18 @@ export async function selectedPlayback(
     const { filePlayback } = await import('./file-playback');
     return { address: await filePlayback(file, track, refresh), provider: 'file' as const };
   }
-  if (!recording.kugou) throw Error('channel');
   if (source === 'xinghai') {
+    const native = recording.native;
+    if (!recording.kugou && (!native || !isLibrary(native.platform) || native.platform === 'kg'))
+      throw Error('channel');
     const address = await xinghaiPlayback(
       {
-        id: track.sourceId!,
+        id: native?.musicInfo.songmid || track.sourceId!,
+        platform: native && isLibrary(native.platform) ? native.platform : undefined,
+        tier: await verifiedLowerTier(native, recording.durationMs),
         title: track.title,
         artist: track.artist,
+        album: track.album,
         durationMs: recording.durationMs,
         kugou: recording.kugou,
       },
@@ -56,6 +69,7 @@ export async function selectedPlayback(
     );
     return { address, provider: 'xinghai' as const };
   }
+  if (!recording.kugou) throw Error('channel');
   const address = await kugouPlayback(track.sourceId!, refresh, recording.kugou);
   if (!address) throw Error('account');
   return { address, provider: 'kugou' as const };

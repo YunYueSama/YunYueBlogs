@@ -43,6 +43,14 @@ for (const file of [
   await copy(appRoot, file);
 }
 
+// Share the catalogue adapters with the standalone music service. Do not stage its API or settings.
+const catalogRoot = resolve(appRoot, '../../services/password-verifier');
+for (const file of ['lib/music-catalog.mjs', 'THIRD_PARTY_NOTICES.md', 'third_party/LX-Music-Apache-2.0.txt']) {
+  const destination = join(stage, 'shared-catalog', file.replace(/^lib\//, ''));
+  await mkdir(dirname(destination), { recursive: true });
+  await copyFile(join(catalogRoot, file), destination);
+}
+
 // The legacy repository owns these public assets, including font licenses.
 for (const file of gitFiles(legacyRoot, ['--cached', '--', 'public/fonts', 'public/images'])) {
   if (!file.startsWith('public/images/emotes/netease/')) await copy(legacyRoot, file);

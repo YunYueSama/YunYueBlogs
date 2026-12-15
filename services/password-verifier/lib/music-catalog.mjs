@@ -1,5 +1,4 @@
 import {createHash,randomBytes} from 'node:crypto';
-import {publicRequest} from './public-request.mjs';
 
 export const channels={netease:{lx:'wy',name:'网易云音乐'},kugou:{lx:'kg',name:'酷狗音乐'},qq:{lx:'tx',name:'QQ 音乐'},kuwo:{lx:'kw',name:'酷我音乐'},migu:{lx:'mg',name:'咪咕音乐'}};
 export const validTrackId=(source,id)=>typeof id==='string'&&Object.hasOwn(channels,source)&&(source==='kugou'?/^[a-f0-9]{32}$/i:source==='netease'||source==='kuwo'?/^\d{1,20}$/:/^[a-zA-Z0-9]{1,64}$/).test(id);
@@ -38,7 +37,7 @@ export function normalizeCatalog(source,body,page,limit){
 // QQ 签名算法参考 LX Music Desktop（Apache-2.0），见 THIRD_PARTY_NOTICES.md。
 function qqSign(text){const hash=createHash('sha1').update(text).digest('hex'),pick=ids=>ids.map(i=>hash[i]).join('');const mask=[89,39,179,150,218,82,58,252,177,52,186,123,120,64,242,133,143,161,121,179];const body=Buffer.from(mask.map((n,i)=>n^parseInt(hash.slice(i*2,i*2+2),16))).toString('base64').replace(/[\/+=]/g,'');return `zzc${pick([23,14,6,36,16,40,7,19])}${body}${pick([16,1,32,12,19,27,8,5])}`.toLowerCase();}
 const pending=new Map();let inFlight=0;
-export async function searchCatalog(input,call,request=publicRequest){
+export async function searchCatalog(input,call,request){
   const source=input.channel,query=typeof input.query==='string'?input.query.normalize('NFKC').trim().replace(/\s+/g,' '):'',page=Number(input.page||1),limit=15;
   if(!channels[source]||!query||query.length>100||/[\u0000-\u001f]/.test(query)||!Number.isInteger(page)||page<1||page>50)throw new Error('invalid_search');
   const key=JSON.stringify([source,query.toLocaleLowerCase(),page]);const cached=pending.get(key);if(cached&&cached.until>Date.now())return cached.promise;

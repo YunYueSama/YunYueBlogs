@@ -82,7 +82,7 @@ function parseEnhancedWords(rawText: string): LyricWord[] {
   });
 }
 
-export function parseLyrics(value: string, offsetMs = 0): LyricLine[] {
+function timedLines(value: string, offsetMs = 0): LyricLine[] {
   if (!value || value.length > 1_048_576) return [];
   const embedded = Number(value.match(/\[offset:([+-]?\d+)\]/i)?.[1]) || 0;
   const timeOffset = -(embedded + (Number.isFinite(offsetMs) ? offsetMs : 0)) / 1000;
@@ -127,9 +127,22 @@ export function parseLyrics(value: string, offsetMs = 0): LyricLine[] {
     }
   }
 
-  // Kugou sometimes returns a timed promotional placeholder for an unrelated recording.
-  if (lyrics.length === 1 && lyrics[0].text.replace(/\s/g, '') === '酷狗音乐就是歌多') return [];
   return lyrics.sort((left, right) => left.time - right.time);
+}
+
+function promotional(lines: LyricLine[]) {
+  return lines.length === 1 && lines[0].text.replace(/\s/g, '') === '酷狗音乐就是歌多';
+}
+
+// Only the exact one-line placeholder is eligible for replacement. Preserve
+// free-form text and other hand edits, including those without timestamps.
+export function isKugouPlaceholder(value: string) {
+  return value.includes('酷') && promotional(timedLines(value));
+}
+
+export function parseLyrics(value: string, offsetMs = 0): LyricLine[] {
+  const lines = timedLines(value, offsetMs);
+  return promotional(lines) ? [] : lines;
 }
 
 function clampProgress(value: number) {

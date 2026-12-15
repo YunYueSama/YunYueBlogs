@@ -7,7 +7,7 @@ export type Address = {
   durationMs?: number;
   original?: string;
   expiresAt?: number;
-  fallback?: 'account';
+  fallback?: 'account' | 'kugou';
 };
 type Preparation = { path: string; started: number; result: Promise<Response | null> };
 const preparedTracks = new Map<string, Preparation>();

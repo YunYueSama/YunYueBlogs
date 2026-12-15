@@ -1,7 +1,9 @@
 import { verifyFullMp3 } from '../../components/public/verify-mp3';
-import { recordingFor, type TrackSource } from './recording';
+import { matchedNeteaseId, recordingFor, type TrackSource } from './recording';
 import { runLx } from './runtime';
 import { sourceHosts, sourceRequest } from './network';
+import { libraryMediaHost } from './libraries';
+import { verifiedLowerTier } from './public-catalog';
 
 type FileSource = { id: string; code: string; hosts: string; platforms: string };
 type Track = TrackSource & { title: string; artist: string; album: string };
@@ -13,18 +15,25 @@ async function resolve(file: FileSource, track: Track): Promise<Address> {
   const recording = recordingFor(track);
   if (!recording?.durationMs) throw Error('recording');
   const platforms = file.platforms.split(',');
-  const source = recording.native?.platform || (track.sourcePlatform==='netease' && platforms.includes('wy') ? 'wy' : 'kg');
+  // A file trial must use the script itself, including for the confirmed
+  // cross-library recording that has no Kugou HQ hash.
+  const paired = matchedNeteaseId(recording.standard, recording.durationMs);
+  const native = paired
+    ? { platform: 'wy', musicInfo: { id: paired, songmid: paired } as Record<string, string>, checkStandard: true }
+    : recording.native;
+  const source = native?.platform || (track.sourcePlatform==='netease' && platforms.includes('wy') ? 'wy' : 'kg');
   const kg = recording.kugou;
-  if (!platforms.includes(source) || (source==='kg' && !kg && !recording.native)) throw Error('channel');
+  if (!platforms.includes(source) || (source==='kg' && !kg && !native)) throw Error('channel');
   const musicInfo = {
+    source,
     id: track.sourceId,
     songmid: track.sourceId,
     name: track.title,
     singer: track.artist,
     albumName: track.album,
     interval: Math.round(recording.durationMs / 1000),
-    ...recording.native?.musicInfo,
-    ...(recording.native?.musicInfo.highHash && {_types:{'320k':{hash:recording.native.musicInfo.highHash}}}),
+    ...native?.musicInfo,
+    ...(native?.musicInfo.highHash && {_types:{'320k':{hash:native.musicInfo.highHash}}}),
     ...(source === 'kg' && kg && {
       hash: kg.hash,
       songmid: kg.hash,
@@ -33,12 +42,11 @@ async function resolve(file: FileSource, track: Track): Promise<Address> {
     }),
   };
   const hosts = sourceHosts(file.hosts);
-  const input = { action: 'musicUrl', source, info: { type: '320k', musicInfo } };
+  const tier = await verifiedLowerTier(native, recording.durationMs);
+  const input = { action: 'musicUrl', source, info: { type: tier?.bitrate === 128 ? '128k' : '320k', musicInfo } };
   const out = await runLx(file.code, { input, hosts });
   const url = new URL(out.url);
-  const knownCdn = ['.music.126.net', '.kugou.com', '.qqmusic.qq.com'].some((s) =>
-    url.hostname.endsWith(s),
-  );
+  const knownCdn = libraryMediaHost(source, url.hostname);
   if (!knownCdn && !hosts.includes(url.hostname)) throw Error('media host');
   if (knownCdn && url.protocol === 'http:') url.protocol = 'https:';
   const signal = AbortSignal.timeout(3000);
@@ -49,8 +57,8 @@ async function resolve(file: FileSource, track: Track): Promise<Address> {
       signal,
       4096,
     );
-  await verifyFullMp3(url, recording.durationMs, sample, signal);
-  return { url: url.href, quality: '320 kbps', expiresAt: Date.now() + 60000 };
+  await verifyFullMp3(url, recording.durationMs, sample, signal, tier);
+  return { url: url.href, quality: (tier?.bitrate ?? 320) + ' kbps', expiresAt: Date.now() + 60000 };
 }
 
 export async function filePlayback(file: FileSource, track: Track, refresh = false) {

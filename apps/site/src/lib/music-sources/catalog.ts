@@ -2,6 +2,8 @@ import { createRequire } from 'node:module';
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 import { parseLyrics } from '@/components/public/lyrics';
+import { librariesFor, libraryNames, type Library } from './libraries';
+import { publicCatalog } from './public-catalog';
 
 export type CatalogSource = 'xinghai' | 'kugou' | `file:${string}`;
 export function validCatalogSource(source: unknown): source is CatalogSource {
@@ -18,7 +20,8 @@ export type CatalogTrack = {
   album: string;
   coverUrl: string;
   durationMs: number;
-  native?: { platform: string; musicInfo: Record<string, string> };
+  channel?: string;
+  native?: { platform: string; musicInfo: Record<string, string>; checkStandard?: boolean };
   highHash?: string;
   albumId?: string;
   albumAudioId?: string;
@@ -71,14 +74,14 @@ async function readKugou(query: string): Promise<CatalogTrack[]> {
 }
 const kugouCatalog = unstable_cache(readKugou, ['kugou-studio-catalog-v2'], { revalidate: 300 });
 const nativeCatalog = unstable_cache(
-  async (id: string, query: string) => {
+  async (id: string, library: Library, query: string) => {
     const { prisma } = await import('../prisma');
     const file = await prisma.musicSourceFile.findUnique({ where: { id } });
     if (!file) throw Error('removed');
     const { runLx } = await import('./runtime');
     const result = await runLx(file.code, {
       hosts: file.hosts.split(','),
-      input: { action: 'search', info: { text: query, page: 1, limit: 15 } },
+      input: { action: 'search', source: library, info: { text: query, page: 1, limit: 15 } },
     });
     if (result.searchUnsupported) return null;
     const songs = new Map<string, CatalogTrack>();
@@ -102,30 +105,32 @@ const nativeCatalog = unstable_cache(
     }
     return [...songs.values()];
   },
-  ['lx-studio-catalog-v1'],
+  ['lx-studio-catalog-v2'],
   { revalidate: 300, tags: ['music-source-policy'] },
 );
-export async function searchCatalog(source: CatalogSource, query: string, useKugouCatalog = false) {
+export function catalogChannel(source: CatalogSource, song: CatalogTrack) {
+  return song.channel ?? (song.native ? source : 'kugou');
+}
+
+export async function searchCatalog(source: CatalogSource, query: string, library: Library) {
   if (!validCatalogSource(source) || !query.trim() || query.length > 100) throw Error('query');
-  let notice = '';
+  let platforms = '';
   if (source.startsWith('file:')) {
     const { prisma } = await import('../prisma');
-    const id = source.slice(5);
-    const file = await prisma.musicSourceFile.findUnique({ where: { id }, select: { platforms: true } });
+    const file = await prisma.musicSourceFile.findUnique({ where: { id: source.slice(5) }, select: { platforms: true } });
     if (!file) throw Error('removed');
-    if (!useKugouCatalog)
-      try {
-        const songs = await nativeCatalog(id, query);
-        if (songs !== null) return { songs, notice: '来自所选音源的曲库' };
-      } catch {
-        notice = '所选音源暂时无法搜索，以下曲目来自酷狗曲库。试听使用所选音源。';
-      }
-    if (!file.platforms.split(',').includes('kg')) throw Error('channel');
+    platforms = file.platforms;
   }
-  return {
-    songs: await kugouCatalog(query),
-    notice: notice || (source === 'kugou' ? '来自酷狗曲库' : '来自酷狗曲库，试听使用所选音源。'),
-  };
+  const allowed = librariesFor(source, platforms);
+  if (!allowed.includes(library)) throw Error('channel');
+  // Multi-platform LX scripts can expose one unscoped search action for every
+  // platform. Use the chosen public catalogue to obtain IDs in the correct namespace.
+  if (source.startsWith('file:') && allowed.length === 1) {
+    const songs = await nativeCatalog(source.slice(5), library, query).catch(() => null);
+    if (songs !== null) return { songs, notice: '来自所选音源的曲库' };
+  }
+  const songs = library === 'kg' ? await kugouCatalog(query) : await publicCatalog(library, query);
+  return { songs, notice: libraryNames[library] + '曲库' };
 }
 
 export async function catalogLyrics(song: CatalogTrack) {
@@ -137,7 +142,8 @@ export async function catalogLyrics(song: CatalogTrack) {
     { hash: song.id, duration: song.durationMs, album_audio_id: song.albumAudioId },
     createRequest,
   );
-  const candidate = result.body?.candidates?.[0];
+  const candidate = result.body?.candidates?.find((row: { duration?: number; singer?: string }) =>
+    row.singer !== '酷狗音乐' && (!row.duration || Math.abs(row.duration - song.durationMs) <= 1500));
   if (!candidate?.id || !candidate.accesskey) return '';
   // LRC discards the word timing available in KRC. Keep the provider's true timing;
   // recordings without a usable karaoke file still get their ordinary synced lyrics.

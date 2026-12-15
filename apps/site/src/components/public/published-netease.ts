@@ -1,5 +1,6 @@
 import { isQuality, type Quality } from './music-types';
 import { hasPublicKugouRecording, measuredQuality, previousRecording } from './recording-quality';
+import { verifyFullMp3 } from './verify-mp3';
 
 type Playback = { url: string; quality?: string; expiresAt: number; via: 'signer' | 'official' | 'catalog' };
 type Fetcher = typeof fetch;
@@ -44,15 +45,18 @@ export function publishedTicket(value: unknown) {
   }
 }
 
-async function officialPlayback(id: string, quality: Quality, load: Fetcher): Promise<Playback> {
-  const bitrate = quality === 'standard' ? 128000 : quality === 'high' ? 320000 : 999000;
+export async function officialPlayback(
+  id: string, quality: Quality | { matchedDurationMs: number }, load: Fetcher,
+): Promise<Playback & { quality: string; via: 'official' }> {
+  const matched = typeof quality === 'object';
+  const bitrate = matched ? 192000 : quality === 'standard' ? 128000 : quality === 'high' ? 320000 : 999000;
   const api = new URL('https://music.163.com/api/song/enhance/player/url');
   api.searchParams.set('ids', '[' + id + ']');
-  api.searchParams.set('br', String(bitrate));
+  api.searchParams.set('br', matched ? '320000' : String(bitrate));
   const detail = new URL('https://music.163.com/api/song/detail/');
   detail.searchParams.set('ids', '[' + id + ']');
   detail.searchParams.set('id', id);
-  const options = { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5500) } as const;
+  const options = { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(matched ? 1800 : 5500) } as const;
   const [resourceResponse, detailResponse] = await Promise.all([load(api, options), load(detail, options)]);
   if (!resourceResponse.ok || !detailResponse.ok)
     throw new PublishedPlaybackError('音乐平台暂时无法连接，请稍后重试。');
@@ -83,6 +87,14 @@ async function officialPlayback(id: string, quality: Quality, load: Fetcher): Pr
         Math.abs((size * 8) / bitrate - duration / 1000) > Math.max(3, (duration / 1000) * 0.06)
   ) {
     throw new PublishedPlaybackError('这首歌暂时没有所选音质的完整音源，请调整音质或换一首。');
+  }
+  if (matched) {
+    if (song.hMusic !== null || song.fee !== 0 || song.mMusic?.bitrate !== bitrate || song.mMusic.size !== size ||
+        Math.abs(duration - quality.matchedDurationMs) > 1500)
+      throw new PublishedPlaybackError('未能核验这首歌的完整 192 kbps 版本。', 422);
+    await verifyFullMp3(url, duration, load, options.signal, { bitrate: 192, size });
+    return { url: url.href, quality: '192 kbps', via: 'official',
+      expiresAt: Date.now() + Math.min(30, Math.max(0, Number(row.expi) - 30) || 0) * 1000 };
   }
   // Read only response headers. The browser owns the audio connection, byte ranges and playback.
   const probe = await load(url, { ...options, method: 'HEAD', headers: { Range: 'bytes=0-0' } });

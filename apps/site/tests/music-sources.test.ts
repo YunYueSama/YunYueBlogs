@@ -9,7 +9,7 @@ import { sourceHosts, sourceRequest } from '../src/lib/music-sources/network';
 
 const init = "lx.send('inited',{sources:{wy:{actions:['musicUrl'],qualitys:['320k']}}});";
 
-function mockMetadata(t: TestContext) {
+function mockMetadata(t: TestContext, reply: object = { url: 'https://media.example/full.mp3' }) {
   const sent: { path: string; headers: Record<string, string>; body: unknown }[] = [];
   t.mock.method(Resolver.prototype, 'resolve4', async () => ['1.1.1.1']);
   t.mock.method(https, 'request', (options: { path: string; headers: Record<string, string> }, callback: (response: unknown) => void) => {
@@ -19,7 +19,7 @@ function mockMetadata(t: TestContext) {
         queueMicrotask(() => {
           const response = Object.assign(new PassThrough(), { statusCode: 200, headers: { 'content-type': 'application/json' } });
           callback(response);
-          response.end(JSON.stringify({ url: 'https://media.example/full.mp3' }));
+          response.end(JSON.stringify(reply));
         });
       },
       destroy(this: EventEmitter, error: Error) { this.emit('error', error); },
@@ -108,4 +108,42 @@ test('同曲同时刷新复用取址，快速选择多首时限制并发并释�
     assert.match(String(result.reason), /media host/);
   }
   await assert.rejects(start('five'), /media host/);
+});
+
+test('LX 脚本可读取自身版本并计算文本和字节摘要，国际化域名仍需完整匹配', async () => {
+  const code = '/*\n * @version 8\n */\n'+init+
+    "lx.on('request',()=>[lx.currentScriptInfo.version,lx.utils.crypto.md5('abc'),lx.utils.crypto.md5(lx.utils.buffer.from('616263','hex'))].join('/'));";
+  const digest = '900150983cd24fb0d6963f7d28e17f72';
+  assert.equal((await runLx(code,{hosts:[],input:{}})).url,'8/'+digest+'/'+digest);
+  assert.deepEqual(sourceHosts('music.example.xn--fiqs8s'), ['music.example.xn--fiqs8s']);
+  assert.throws(()=>sourceHosts('music.example.xn--'));
+});
+
+test('LX 文件完成异步初始化后才能试播，导入阶段仍保持离线', async (t) => {
+  const sent = mockMetadata(t);
+  const code = "lx.request('https://metadata.example/info',{},()=>{" + init +
+    "lx.on('request',({source})=>'https://media.example/'+source)});";
+  assert.deepEqual((await runLx(code)).platforms,['wy']);
+  assert.equal(sent.length,0);
+  const play=await runLx(code,{input:{action:'musicUrl',source:'wy'},hosts:['metadata.example']});
+  assert.equal(play.url,'https://media.example/wy');
+  assert.equal(sent.length,1);
+});
+
+test('独立试播同一录音时由文件取址，识别脚本版本拒绝且不透传上游消息', async t => {
+  const { filePlayback } = await import('../src/lib/music-sources/file-playback');
+  const sent = mockMetadata(t, { code: 6, msg: '当前源脚本版本过低，请下载最新版本。private-details' });
+  const id = '21769259B9104ED71A1634938F6C6FE8';
+  const track = {
+    sourcePlatform: 'kugou', sourceId: id, title: '致有马公生的一封信', artist: '宫园薰', album: '',
+    catalogRecording: JSON.stringify({ id, channel: 'kugou', durationMs: 483000,
+      highHash: '', albumId: '1', albumAudioId: '65318104' }),
+  };
+  const file = { id: 'trial', hosts: 'metadata.example', platforms: 'kg,wy',
+    code: init + `lx.on('request',({source,info})=>new Promise((_,reject)=>lx.request(
+      'https://metadata.example/'+source+'/'+info.musicInfo.songmid,{},()=>reject(Error('unavailable')))));` };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 200, songs: [] }));
+  await assert.rejects(filePlayback(file, track, true), { name: 'SourceVersionError',
+    message: '音源服务已停止支持此脚本版本，请导入新版文件后重试。' });
+  assert.deepEqual(sent.map(row => row.path), ['/wy/33414791']);
 });

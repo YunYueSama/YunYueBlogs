@@ -60,7 +60,18 @@ test('站长导入私有音源、选择启用、核对公开取址、停用并�
   // The previous form could return identical platform results and discard the chosen file on add.
   await page.getByRole('combobox', { name: '搜索音源' }).click();
   await expect(page.getByRole('option', { name: '网易云音乐' })).toHaveCount(0);
+  await page.getByRole('option', { name: '星海 · 内置' }).click();
+  const catalog = page.getByRole('combobox', { name: '搜索曲库' });
+  await catalog.click();
+  await expect(page.getByRole('option')).toHaveText(['酷狗音乐','网易云音乐','QQ 音乐','酷我音乐','咪咕音乐']);
+  await page.getByRole('option', { name: 'QQ 音乐' }).click();
+  await expect(catalog).toContainText('QQ 音乐');
+  await page.getByRole('combobox', { name: '搜索音源' }).click();
   await page.getByRole('option', { name: '验收音源', exact: true }).click();
+  await expect(catalog).toContainText('网易云音乐');
+  await catalog.click();
+  await expect(page.getByRole('option')).toHaveText(['网易云音乐']);
+  await catalog.press('Escape');
   await page.getByRole('searchbox').fill('月光');
   await page.getByRole('button', { name: '搜索', exact: true }).click();
   const row = page.locator('.catalog-results li').filter({ hasText: '月光原生结果' });

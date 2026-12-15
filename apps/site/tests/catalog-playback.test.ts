@@ -81,3 +81,33 @@ test('酷狗曲库明确无极高版时，试听和歌单只返回经核验的�
   assert.equal(result.address.url, info.url);
   assert.ok(ranges.length && ranges.every(value => value === 'bytes=0-4095'));
 });
+
+test('已比对的录音先核验 192 kbps，截短或客户端取址失败才回到原曲库的 128 kbps', async t => {
+  const { catalogRecording, selectedPlayback } = await import('../src/lib/music-sources/catalog-playback');
+  const id='33414791', hash='21769259B9104ED71A1634938F6C6FE8';
+  const track=catalogRecording('xinghai',{...song,id:hash,albumAudioId:'65318104',durationMs:483000});
+  const bytes192=11614710, bytes128=7743773;
+  let short=false, hits=0;
+  t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL)=>{
+    const url=new URL(String(input));
+    if(url.hostname==='music.163.com'){
+      hits++;
+      if(url.pathname.includes('detail'))return Response.json({songs:[{id,duration:483000,hMusic:null,fee:0,mMusic:{size:bytes192,bitrate:192000}}]});
+      return Response.json({data:[{id,code:200,time:483000,br:192000,size:bytes192,type:'mp3',url:'https://m.music.126.net/complete.mp3',expi:600}]});
+    }
+    if(url.hostname==='m.kugou.com')return Response.json({...info,hash,album_audio_id:65318104,timeLength:483,fileSize:bytes128,
+      extra:{...extra,'128hash':hash,'128filesize':bytes128,'128timelength':483944}});
+    const higher=url.hostname==='m.music.126.net';
+    const bytes=new Uint8Array(4096);bytes.set([255,251,higher?176:144,0]);
+    return new Response(bytes,{status:206,headers:{'content-type':'audio/mpeg','content-range':'bytes 0-4095/'+(higher?(short?720000:bytes192):bytes128)}});
+  });
+  const result=await selectedPlayback('xinghai',track);
+  assert.equal(result.address.quality,'192 kbps');
+  assert.equal(result.provider,'netease');
+  assert.equal('fallback' in result.address && result.address.fallback,'kugou');
+  short=true;
+  assert.equal((await selectedPlayback('xinghai',track)).address.quality,'128 kbps');
+  hits=0;
+  assert.equal((await selectedPlayback('xinghai',track,false,true)).address.quality,'128 kbps');
+  assert.equal(hits,0);
+});

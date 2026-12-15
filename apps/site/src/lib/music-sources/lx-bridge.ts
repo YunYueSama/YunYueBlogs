@@ -3,6 +3,8 @@ export const lxBridge = String.raw`
 globalThis.window = globalThis;
 globalThis.console = { log(){}, info(){}, warn(){}, error(){}, debug(){}, group(){}, groupEnd(){} };
 const bridge = (() => {
+  const digest = globalThis.lxDigest;
+  delete globalThis.lxDigest;
   let handler, manifest, result, failed = false, active = false, seq = 0;
   const queue = [], callbacks = new Map(), timers = new Map();
   globalThis.setTimeout = (fn, ms=0) => {
@@ -51,7 +53,8 @@ const bridge = (() => {
   globalThis.lx = {
     EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert'},
     env:'desktop', version:'2.0.0', currentScriptInfo:{name:'Music source'},
-    utils:{buffer},
+    utils:{buffer,crypto:{md5:input=>typeof input==='string'
+      ?digest(input,'utf8'):digest(buffer.bufToString(input,'hex'),'hex')}},
     request, on:(event,fn)=>{ if(event==='request')handler=fn; },
     send:async(event,data)=>{ if(event==='inited' && data?.status!==false) manifest=data?.sources; }
   };

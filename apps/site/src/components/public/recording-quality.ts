@@ -93,7 +93,7 @@ export async function publicKugouRecording(
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.port || url.username || url.password || !url.hostname.endsWith('.kugou.com')) continue;
     if (standard) {
-      await verifyFullMp3(url, track.durationMs, load, AbortSignal.timeout(3000), data.fileSize);
+      await verifyFullMp3(url, track.durationMs, load, AbortSignal.timeout(3000), { bitrate: 128, size: data.fileSize });
       return { url: url.href, quality: '128 kbps', expiresAt: Date.now() + 30000, via: 'catalog' };
     }
     const quality = await measuredQuality(url, track.durationMs, load);

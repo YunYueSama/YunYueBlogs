@@ -32,7 +32,7 @@ export async function musicOperation(input,call=provider,measurement) {
   const {source,operation}=input;
   const request=measurement?.request||publicRequest;
   if(!Object.hasOwn(channels,source))throw new Error('invalid_source');
-  if(operation==='catalog-search')return searchCatalog(input,call);
+  if(operation==='catalog-search')return searchCatalog(input,call,request);
   if(operation==='source-info'){const manifest=await resolveLx(input.script,null,'320k',request);return {channels:Object.entries(channels).filter(([,value])=>manifest.sources[value.lx]).map(([id,value])=>({id,name:value.name,qualities:manifest.sources[value.lx].qualitys}))};}
   if(operation==='source-import'){
     let script=input.script;

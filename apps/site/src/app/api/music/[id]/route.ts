@@ -1,4 +1,4 @@
-import { recordingFor } from '@/lib/music-sources/recording';
+import { matchedNeteaseId, recordingFor } from '@/lib/music-sources/recording';
 import { after } from 'next/server';
 import { musicPolicy } from '@/lib/music-sources/policy';
 import { firstPlayback } from '@/components/public/first-playback';
@@ -10,11 +10,12 @@ import { originalCatalog, originalPlayUrl, usesOriginalMusic } from '@/component
 import { compatibilityRequest, fetchPublishedMetadata } from '@/components/public/legacy-music';
 import { PublishedPlaybackError } from '@/components/public/published-netease';
 import { isQuality, type LyricSet } from '@/components/public/music-types';
+import { isKugouPlaceholder } from '@/components/public/lyrics';
 
 const message = (error: string, status: number) => Response.json({ error }, { status });
 function addressResponse(
   data: { url: string; quality: string; expiresAt: number },
-  source: 'xinghai' | 'kugou' | 'file',
+  source: 'xinghai' | 'kugou' | 'file' | 'netease',
   started: number,
   retryDirect = false,
   accountFallback = false,
@@ -100,22 +101,38 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
       { url: src, quality: track.quality },
       { headers: { 'Cache-Control': 'no-store' } },
     );
-  if (lyricsOnly && (lyrics.original || lyrics.translation || lyrics.romaji || !track.sourceId))
-    return lyricResponse(lyrics);
   const recording = recordingFor(track);
   const chosen = recording?.provider;
+  if (lyricsOnly) {
+    if (track.sourcePlatform === 'kugou' && isKugouPlaceholder(lyrics.original)) lyrics.original = '';
+    if (lyrics.original || lyrics.translation || lyrics.romaji || !track.sourceId) return lyricResponse(lyrics);
+    if (recording?.durationMs && (track.sourcePlatform === 'kugou' || recording.native)) {
+      const { libraryLyrics, matchedLyrics } = await import('@/lib/music-sources/matched-lyrics');
+      const paired = matchedNeteaseId(recording.standard, recording.durationMs);
+      const lookup = paired ? libraryLyrics(paired, recording.durationMs, true) : track.sourcePlatform === 'netease'
+        ? libraryLyrics(track.sourceId, recording.durationMs, false)
+        : matchedLyrics({ ...track, durationMs: recording.durationMs });
+      try {
+        return lyricResponse(await lookup ?? lyrics);
+      } catch {
+        return message('歌词服务暂时无法连接，请重试。', 503);
+      }
+    }
+  }
   if (chosen && !lyricsOnly) {
     const started = performance.now();
     const { selectedPlayback } = await import('@/lib/music-sources/catalog-playback');
     const backup =
       chosen !== 'kugou' &&
       Boolean(recording.kugou && process.env.KUGOU_MUSIC_COOKIE_JSON) &&
-      (settings?.musicProvider === 'deployment' || settings?.musicAccountFallback === true);
+      (settings?.musicProvider === 'xinghai' || settings?.musicProvider === 'file') &&
+      settings.musicAccountFallback;
     const requestedBackup = query.get('provider') === 'account';
     if (requestedBackup && recording.standard) return message('这首歌没有极高版可供账号备用，请使用普通播放。', 409);
     if (requestedBackup && !backup && chosen !== 'kugou') return message('当前音源已关闭账号备用。', 409);
     try {
-      const result = await selectedPlayback(requestedBackup ? 'kugou' : chosen, track, Boolean(renewal));
+      const result = await selectedPlayback(requestedBackup ? 'kugou' : chosen, track, Boolean(renewal),
+        query.get('provider') === 'kugou');
       return addressResponse(result.address, result.provider, started, false, backup && !requestedBackup);
     } catch (error) {
       const removed = error instanceof Error && error.message === 'removed';

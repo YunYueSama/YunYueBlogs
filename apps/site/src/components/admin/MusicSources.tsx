@@ -1,6 +1,7 @@
 'use client';
 import { previewCatalogTrack } from '@/actions/music-catalog';
 import type { CatalogSource } from '@/lib/music-sources/catalog';
+import { librariesFor, libraryNames, isLibrary, type Library } from '@/lib/music-sources/libraries';
 
 import { ChevronRight, Play, RotateCw } from 'lucide-react';
 import { StudioForm, Save } from './Form';
@@ -10,6 +11,27 @@ import { ThemeSelect } from '../ThemeSelect';
 import { StudioAudio } from './StudioAudio';
 import { tryMusicSource } from '@/actions/music-sources';
 type Option = [string, string];
+
+export function CatalogSelectors({ options, initialSource, initialLibrary, platforms }: {
+  options: Option[]; initialSource: string; initialLibrary: Library; platforms: Record<string,string>;
+}) {
+  const [source, setSource] = useState(initialSource);
+  const [library, setLibrary] = useState<Library>(initialLibrary);
+  const supported = librariesFor(source, platforms[source]);
+  return (
+    <>
+      <ThemeSelect label="搜索音源" name="channel" value={source} options={options}
+        onValueChange={next => {
+          setSource(next);
+          const allowed = librariesFor(next, platforms[next]);
+          if (!allowed.includes(library)) setLibrary(allowed[0]);
+        }} />
+      <ThemeSelect label="搜索曲库" name="library" value={library}
+        options={supported.map(key => [key, libraryNames[key]])}
+        onValueChange={key => { if (isLibrary(key)) setLibrary(key); }} />
+    </>
+  );
+}
 
 export function SourceChoice({
   value,
@@ -70,8 +92,8 @@ export function SourceUpload() {
             }
             const text = await file.text();
             if (input.files?.[0] !== file) return;
-            const matches = text.matchAll(
-              /(?:https?:\/\/|["'])([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|cn|net|org|top|cc|io|dev|app|xyz|vip|music))(?=[/'":?\s])/gi,
+            const matches = text.replaceAll('\\/', '/').matchAll(
+              /(?:https?:\/\/|["'])([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|cn|net|org|top|cc|io|dev|app|xyz|vip|music|xn--[a-z0-9-]+))(?=[/'":?\s])/gi,
             );
             setHosts([...new Set(Array.from(matches, (m) => m[1].toLowerCase()))].slice(0, 16).join('\n'));
           }}
@@ -164,7 +186,7 @@ export function SourceFiles({
               授权域名
               <ChevronRight size={15} />
             </summary>
-            <small>文件声明支持 320k · {selected.platforms.split(',').join(' / ')}</small>
+            <small>支持极高音质 · {librariesFor('file:' + selected.id, selected.platforms).map(key => libraryNames[key]).join(' / ')}</small>
             <StudioForm action={saveSourceHosts}>
               <input type="hidden" name="id" value={selected.id} />
               <label>
@@ -272,14 +294,16 @@ export function CatalogTrial({
   source,
   query,
   id,
-  native,
+  library,
+  channel,
 }: {
   source: CatalogSource;
   query: string;
   id: string;
-  native: boolean;
+  library: Library;
+  channel: string;
 }) {
-  const [state, action, pending] = useActionState(previewCatalogTrack.bind(null, source, query, id, native), {
+  const [state, action, pending] = useActionState(previewCatalogTrack.bind(null, source, query, id, library, channel), {
     message: '',
     url: '',
   });

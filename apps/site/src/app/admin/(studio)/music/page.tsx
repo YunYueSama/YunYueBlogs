@@ -1,7 +1,8 @@
 import { StudioBar } from '@/components/admin/AdminShell';
 import { Drawer } from '@/components/admin/WorkControls';
 import { Plus, Pencil, ChevronRight, Search } from 'lucide-react';
-import { searchCatalog, type CatalogSource } from '@/lib/music-sources/catalog';
+import { catalogChannel, searchCatalog, type CatalogSource } from '@/lib/music-sources/catalog';
+import { librariesFor } from '@/lib/music-sources/libraries';
 import { recordingFor } from '@/lib/music-sources/recording';
 import { addCatalogTrack } from '@/actions/music-catalog';
 import { requireAdmin } from '@/lib/auth';
@@ -12,7 +13,7 @@ import { Pagination } from '@/components/admin/Pagination';
 import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
 import { saveMusicSettings } from '@/actions/settings';
 import { Save, StudioForm } from '@/components/admin/Form';
-import { CatalogTrial, SourceChoice, SourceUpload, SourceFiles } from '@/components/admin/MusicSources';
+import { CatalogSelectors, CatalogTrial, SourceChoice, SourceUpload, SourceFiles } from '@/components/admin/MusicSources';
 import { importMusicSource } from '@/actions/music-sources';
 import { kugouRecordings } from '@/components/public/kugou-recordings';
 import Link from 'next/link';
@@ -26,6 +27,7 @@ export default async function MusicWorkbench({
   searchParams: Promise<{
     q?: string;
     channel?: string;
+    library?: string;
     tab?: string;
     track?: string;
     find?: string;
@@ -85,12 +87,15 @@ export default async function MusicWorkbench({
     ['kugou', '酷狗音乐'],
   ];
   const channel = searchOptions.find(([key]) => key === params.channel)?.[0] || 'xinghai';
-  const matches = external ? await searchCatalog(channel, q).catch(() => null) : null;
+  const platforms = Object.fromEntries(files.map(file => ['file:' + file.id, file.platforms]));
+  const supported = librariesFor(channel, platforms[channel]);
+  const library = supported.find(key => key === params.library) ?? supported[0];
+  const matches = external ? await searchCatalog(channel, q, library).catch(() => null) : null;
   const rows = external
     ? await prisma.track.findMany({
         where: {
           OR: (matches?.songs || []).map((song) => ({
-            sourcePlatform: song.native ? channel : 'kugou',
+            sourcePlatform: catalogChannel(channel, song),
             sourceId: song.id,
           })),
         },
@@ -104,7 +109,7 @@ export default async function MusicWorkbench({
         },
       })
     : [];
-  const [library, libraryTotal] = sources
+  const [libraryRows, libraryTotal] = sources
     ? ([[], 0] as const)
     : await Promise.all([
         prisma.track.findMany({
@@ -170,9 +175,9 @@ export default async function MusicWorkbench({
       </h1>
       {sources && (
         <>
-          <form className="catalog-search" key={channel + q}>
+          <form className="catalog-search" key={channel + library + q}>
             <input type="hidden" name="tab" value="sources" />
-            <ThemeSelect label="搜索音源" name="channel" defaultValue={channel} options={searchOptions} />
+            <CatalogSelectors options={searchOptions} initialSource={channel} initialLibrary={library} platforms={platforms} />
             <Search size={16} aria-hidden="true" />
             <input
               type="search"
@@ -193,9 +198,10 @@ export default async function MusicWorkbench({
               <>
                 <ul className="catalog-results">
                   {matches.songs.map((song) => {
+                    const origin = catalogChannel(channel, song);
                     const saved = rows.find(
                       (row) =>
-                        row.sourcePlatform === (song.native ? channel : 'kugou') && row.sourceId === song.id,
+                        row.sourcePlatform === origin && row.sourceId === song.id,
                     );
                     const standardOnly = !song.native && song.highHash === '';
                     const savedRecording = saved && recordingFor(saved);
@@ -203,7 +209,7 @@ export default async function MusicWorkbench({
                       ? !!savedRecording?.standard
                       : !savedRecording?.standard && savedRecording?.provider === channel;
                     return (
-                      <li key={channel + q + song.id}>
+                      <li key={channel + library + q + song.id}>
                         <TrackThumb url={song.coverUrl} />
                         <div className="catalog-name">
                           <strong>{song.title}</strong>
@@ -223,11 +229,11 @@ export default async function MusicWorkbench({
                         </div>
                         <small className="catalog-origin">
                           {standardOnly
-                            ? '酷狗曲库暂无极高版，试听时核验完整的 128 kbps 版本。'
+                            ? '酷狗曲库暂无极高版，试听时核验可用的完整版本。'
                             : <>{searchOptions.find(([key]) => key === channel)?.[1]} · {matches.notice}</>}
                         </small>
                         <div className="catalog-actions">
-                          <CatalogTrial source={channel} query={q} id={song.id} native={!!song.native} />
+                          <CatalogTrial source={channel} query={q} id={song.id} library={library} channel={origin} />
                           {saved && (saved.audioUrl || sameSource) ? (
                             <Link
                               prefetch={false}
@@ -237,7 +243,7 @@ export default async function MusicWorkbench({
                             </Link>
                           ) : (
                             <StudioForm
-                              action={addCatalogTrack.bind(null, channel, q, song.id, !!song.native)}
+                              action={addCatalogTrack.bind(null, channel, q, song.id, library, origin)}
                             >
                               <Save>
                                 <Plus size={16} />
@@ -281,8 +287,7 @@ export default async function MusicWorkbench({
                   accountReady={accountReady}
                 />
                 <small>
-                  酷狗账号{accountReady ? '已配置' : '尚未配置'}
-                  。首选音源用于未指定播放音源的曲目。
+                  第三方音源可独立使用。酷狗账号{accountReady ? '已配置' : '尚未配置'}，仅用于账号播放或已开启的同录音备用。
                 </small>
                 <label>
                   兼容音乐服务地址
@@ -335,7 +340,7 @@ export default async function MusicWorkbench({
         </>
       )}{' '}
       {!sources && (
-        <OrderScope entries={library.map(({ id, order }) => ({ id, order }))}>
+        <OrderScope entries={libraryRows.map(({ id, order }) => ({ id, order }))}>
           <div className={'master-detail ' + (track ? 'detail-open' : '')}>
             <section className="studio-panel track-list">
               <form className="library-filter">
@@ -361,7 +366,7 @@ export default async function MusicWorkbench({
                 <span>专辑</span>
                 <span>状态</span>
               </div>
-              {library.map((t) => (
+              {libraryRows.map((t) => (
                 <Ordered kind="music" id={t.id} key={t.id}>
                   <Link
                     prefetch={false}

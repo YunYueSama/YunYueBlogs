@@ -227,8 +227,7 @@
   border-radius: 10px;
   background: var(--glass-control);
 }
-.shell-search input,
-.robin-compose input {
+.shell-search input {
   width: 0;
   flex: 1;
   min-width: 0;
@@ -569,16 +568,14 @@
   margin: 0 0 8px;
   padding: 0;
 }
-.lyric-options label,
-.robin-tools label {
+.lyric-options label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--text-secondary);
   font-size: 13px;
 }
-.lyric-options input,
-.robin-tools input {
+.lyric-options input {
   accent-color: var(--accent);
 }
 .radio-lyrics {
@@ -758,7 +755,6 @@
   font-size: 13px;
 }
 .radio-toast button,
-.robin-tools button,
 .dock-mobile-panel button {
   border: 0;
   background: none;
@@ -766,118 +762,10 @@
   color: var(--shell-action);
   flex: none;
 }
-.robin-dialog {
-  width: min(440px, calc(100% - 24px));
-  margin: auto 18px 80px auto;
-}
-.robin-dialog .radio-tabs {
-  margin-bottom: 8px;
-}
-.robin-intro {
-  margin: 10px 0 15px;
-  padding: 15px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-}
-.robin-messages {
-  max-height: 38dvh;
-  min-height: 100px;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.robin-bubble {
-  max-width: 92%;
-  border-radius: 10px;
-  background: var(--glass-panel);
-  padding: 9px 12px;
-  margin: 0 auto 10px 0;
-}
-.robin-bubble.user {
-  margin-left: auto;
-  margin-right: 0;
-  background: var(--accent-soft);
-}
-.robin-bubble small,
-.robin-quiz > small {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.robin-bubble p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin: 5px 0;
-}
-.robin-bubble a,
-.robin-quiz a {
-  color: var(--shell-action);
-  text-decoration: underline;
-}
-.robin-compose {
-  display: flex;
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: var(--glass-control);
-  padding: 7px 10px;
-  gap: 6px;
-}
-.robin-compose button {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--bg-base);
-  border: 0;
-  border-radius: 50%;
-}
-.robin-tools {
-  display: flex;
-  justify-content: space-between;
-  padding: 10px 0;
-}
-.robin-tools button {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  font-size: 12px;
-}
-.robin-quiz h3 {
-  font-size: 21px;
-  line-height: 1.5;
-  margin: 8px 0;
-}
-.robin-quiz p {
-  color: var(--text-secondary);
-  margin: 8px 0 14px;
-}
-.robin-quiz ol {
-  max-height: 34dvh;
-  overflow: auto;
-  padding-left: 20px;
-}
-.robin-answers {
-  display: grid;
-  gap: 7px;
-}
-.robin-answers button {
-  text-align: left;
-  padding: 9px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background: var(--glass-control);
-}
-.robin-answers button[data-correct='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
 .shell-primary {
   display: inline-flex;
   border-radius: 9px;
   padding: 9px 15px;
-}
-.robin-quiz a {
-  font-size: 12px;
-  margin-right: 12px;
 }
 @media (min-width: 768px) and (max-width: 1000px) {
   .shell-header-inner { gap: 10px; padding-inline: 16px; }
@@ -1061,9 +949,6 @@
   .dock-mobile-panel a {
     color: var(--shell-action);
     margin-right: auto;
-  }
-  .robin-dialog {
-    margin: auto auto max(16px, env(safe-area-inset-bottom));
   }
   .shell-dialog-inner {
     padding: 16px;

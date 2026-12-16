@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { readRobinText } from '@/lib/robin-stream';
 import { persona } from './persona';
 
 type Turn = { role: 'user' | 'assistant'; content: string };
@@ -17,6 +18,33 @@ const navigations = [
   { words: /站主|关于/, title: '关于云月', url: '/about' },
 ];
 const matchingText = (s: string) => s.replace(/[\s\p{P}]/gu, '').toLowerCase();
+
+function streamReply(body: ReadableStream<Uint8Array>, source: 'robin' | 'model', abort: AbortController) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const emit = (event: object) => controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
+      try {
+        for await (const text of readRobinText(body, source)) emit({ type: 'delta', text });
+        emit({ type: 'done' });
+      } catch {
+        if (!abort.signal.aborted) emit({ type: 'error' });
+      } finally {
+        active--;
+        if (!abort.signal.aborted) controller.close();
+      }
+    },
+    cancel() { abort.abort(); },
+  });
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'private, no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+
 function parseKnowledge(raw: string): Knowledge[] {
   try {
     const rows: unknown = JSON.parse(raw);
@@ -75,19 +103,19 @@ export async function POST(request: Request) {
   const navigation = navigations.find((entry) => entry.words.test(prompt));
   const key = process.env.ROBIN_AI_API_KEY?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
   const studioChat = process.env.ROBIN_CHAT_SERVICE_URL?.trim();
-  if (!key) {
-    if (navigation)
-      return Response.json({
-        reply: '你可以去「' + navigation.title + '」看看。',
-        link: { title: navigation.title, url: navigation.url },
-        mode: 'knowledge',
-      });
-    if (!studioChat)
-      return Response.json({
-        reply: '这里可以查站内内容，也可以找我出五道小考题。自由聊天还未接入。',
-        mode: 'knowledge',
-      });
-  }
+  const wantsLink = /^(带我去|打开|前往|去看看)|入口|导航|在哪|怎么去|怎么进/.test(normalized);
+  const pageName = navigation && (normalized === navigation.title || normalized === normalized.match(navigation.words)?.[0]);
+  if (navigation && ((!key && !studioChat) || wantsLink || pageName))
+    return Response.json({
+      reply: '你可以去「' + navigation.title + '」看看。',
+      link: { title: navigation.title, url: navigation.url },
+      mode: 'knowledge',
+    });
+  if (!key && !studioChat)
+    return Response.json({
+      reply: '这里可以查站内内容，也可以找我出五道小考题。自由聊天还未接入。',
+      mode: 'knowledge',
+    });
   const now = Date.now();
   for (const [address, times] of visits) if (times.at(-1)! < now - 60_000) visits.delete(address);
   const client =
@@ -99,6 +127,15 @@ export async function POST(request: Request) {
     return error('罗宾正忙，请稍后再聊。', 429);
   visits.set(client, [...recent, now]);
   active++;
+  const stream = request.headers.get('accept')?.includes('text/event-stream') === true;
+  const abort = new AbortController();
+  let streaming = false;
+  function forward(body: ReadableStream<Uint8Array>, source: 'robin' | 'model') {
+    const response = streamReply(body, source, abort);
+    // A streaming request owns its concurrency slot until the upstream reader finishes.
+    streaming = true;
+    return response;
+  }
   try {
     const path = typeof input.path === 'string' ? input.path : '/';
     const matchPost = /^\/posts\/([^/?#]{1,160})\/?$/.exec(path);
@@ -124,7 +161,7 @@ export async function POST(request: Request) {
       while (chars > 12000) chars -= turns.splice(post ? 1 : 0, 1)[0].content.length;
       const upstream = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers: { 'content-type': 'application/json', accept: stream ? 'text/event-stream' : 'application/json' },
         body: JSON.stringify({
           message: prompt,
           history: turns,
@@ -133,10 +170,12 @@ export async function POST(request: Request) {
         }),
         cache: 'no-store',
         redirect: 'error',
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(32000)]),
+        signal: AbortSignal.any([request.signal, abort.signal, AbortSignal.timeout(32000)]),
       });
       if (!upstream.ok)
         return error('罗宾的聊天服务暂时没能回复，请稍后再试。', upstream.status === 429 ? 429 : 502);
+      if (stream && upstream.body && upstream.headers.get('content-type')?.includes('text/event-stream'))
+        return forward(upstream.body, 'robin');
       const reply = (await upstream.json())?.data?.reply;
       if (typeof reply !== 'string' || !reply.trim()) return error('没有收到完整回复，请重试。', 502);
       return Response.json({ reply: reply.trim().slice(0, 3000), mode: 'chat' });
@@ -151,12 +190,12 @@ export async function POST(request: Request) {
     });
     const response = await fetch('https://api.deepseek.com/chat/completions', {
       method: 'POST',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(35000)]),
+      signal: AbortSignal.any([request.signal, abort.signal, AbortSignal.timeout(35000)]),
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
       body: JSON.stringify({
         model: 'deepseek-flash',
         max_tokens: 650,
-        stream: false,
+        stream,
         thinking: { type: 'disabled' },
         messages: [
           {
@@ -173,6 +212,8 @@ export async function POST(request: Request) {
       }),
     });
     if (!response.ok) return error('罗宾的聊天服务暂时不可用，请重试。', response.status === 429 ? 429 : 502);
+    if (stream && response.body && response.headers.get('content-type')?.includes('text/event-stream'))
+      return forward(response.body, 'model');
     const payload = await response.json();
     const reply = payload?.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) return error('没有收到完整回复，请重试。', 502);
@@ -180,6 +221,6 @@ export async function POST(request: Request) {
   } catch {
     return error('连接中断，可以重新发送。', 502);
   } finally {
-    active--;
+    if (!streaming) active--;
   }
 }

@@ -1,0 +1,373 @@
+/* Keep the page behind the window visible. Only messages or quiz content scroll. */
+.shell-dialog.robin-dialog {
+  --inset: clamp(16px, 5vw, 25px);
+  --mist: color-mix(in srgb, var(--scene-west) 38%, transparent);
+  container: robin / size;
+  width: min(466px, calc(100vw - 24px));
+  max-width: none;
+  height: min(686px, calc(100dvh - 36px));
+  max-height: none;
+  overflow: hidden;
+  border-color: var(--glass-rim);
+  border-radius: 26px;
+  background: radial-gradient(ellipse 95% 48% at 0 0, var(--mist), transparent),
+    radial-gradient(ellipse 70% 42% at 104% 90%, var(--accent-soft), transparent), var(--glass-paper);
+  box-shadow: inset 0 0 0 1px var(--border-subtle), 0 24px 72px #10263529, 0 5px 18px var(--glass-depth);
+}
+.robin-dialog .shell-dialog-inner, .robin-chat, .robin-intro {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+.robin-dialog .shell-dialog-head {
+  flex: none;
+  gap: 2px;
+  margin: 0;
+  padding: 16px calc(var(--inset) - 8px) 8px var(--inset);
+  user-select: none;
+}
+.robin-dialog .shell-dialog-head:focus-visible { outline-offset: -5px; border-radius: 22px; }
+.robin-dialog .shell-dialog-head h2 { flex: 1; }
+.robin-dialog .shell-icon { color: var(--text-secondary); }
+.robin-dialog .shell-icon svg { width: 18px; height: 18px; }
+.robin-dialog button:disabled { cursor: default; }
+.robin-dialog .shell-icon:disabled { opacity: .38; }
+.robin-title { display: flex; gap: 12px; align-items: center; }
+.robin-title strong { display: block; font: 600 22px/1.22 var(--font-main); letter-spacing: .01em; }
+.robin-title small { display: block; margin-top: 4px; font: 400 12px/1.35 var(--font-main); color: var(--text-secondary); }
+.robin-character-art {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--glass-rim);
+  background: linear-gradient(145deg, var(--glass-control), var(--mist));
+  box-shadow: var(--glass-shadow);
+}
+.robin-character-art img { width: 26px; height: 44px; object-fit: contain; }
+.robin-tabs {
+  position: relative;
+  flex: none;
+  display: flex;
+  margin-inline: var(--inset);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.robin-tabs::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 50%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 15%, var(--accent) 15% 85%, transparent 85%);
+}
+.robin-tabs[data-tab=quiz]::after { transform: translateX(100%); }
+.robin-tabs button, .robin-primary, .robin-tools button, .robin-retry button,
+.robin-bubble a, .robin-quiz a, .robin-quiz summary, .robin-suggestions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.robin-tabs button {
+  flex: 1;
+  justify-content: center;
+  min-height: 46px;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+.robin-tabs button[aria-pressed=true] { font-weight: 600; color: var(--accent-ink); }
+.robin-chat, .robin-history, .robin-quiz { flex: 1; min-height: 0; }
+.robin-history { position: relative; container: robin-log / size; }
+.robin-messages, .robin-quiz {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--glass-line) transparent;
+  padding: 22px var(--inset);
+}
+.robin-messages { height: 100%; overflow-anchor: none; }
+.robin-intro {
+  height: auto;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.robin-scene { position: relative; width: min(76%, 258px); }
+.robin-scene svg { display: block; width: 100%; color: var(--accent-ink); }
+.robin-scene img { position: absolute; height: auto; filter: drop-shadow(0 6px 5px var(--glass-depth)); }
+.robin-scene-flight { width: 17%; left: 62%; top: 27%; transform: rotate(12deg); }
+.robin-scene.quiz { width: min(92%, 306px); margin-bottom: 4px; }
+.robin-scene-alice { width: 20%; bottom: 12%; left: 43%; }
+.robin-scene-bird { width: 15%; bottom: 12%; left: 30%; transform: rotate(-12deg); }
+.robin-intro h3, .robin-quiz .robin-intro h3, .robin-quiz .robin-score {
+  margin: 10px 0 9px;
+  font-size: 23px;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: .03em;
+  text-align: center;
+}
+.robin-intro p { color: var(--text-secondary); font-size: 14px; line-height: 1.95; }
+.robin-intro small { color: var(--text-secondary); font-size: 12px; margin-top: 14px; }
+.robin-suggestions { display: grid; gap: 9px; margin-top: 24px; width: min(100%, 278px); }
+.robin-suggestions button {
+  gap: 11px;
+  padding: 11px 15px;
+  border-radius: 13px;
+  border: 1px solid var(--border-subtle);
+  background: var(--glass-panel);
+  font-size: 14px;
+}
+.robin-suggestions svg { color: var(--accent-ink); }
+.robin-suggestions svg:last-child { margin-left: auto; }
+.robin-bubble { width: fit-content; font-size: 15px; line-height: 1.9; }
+.robin-bubble + .robin-bubble { margin-top: 20px; }
+.robin-bubble.user {
+  margin-left: auto;
+  max-width: 87%;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 18px 5px 18px 18px;
+  padding: 9px 16px;
+}
+.robin-bubble small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.robin-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.robin-bubble p + p { margin-top: .7em; }
+.robin-bubble a, .robin-quiz a {
+  min-height: 36px;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.robin-thinking { display: inline-flex; gap: 5px; vertical-align: middle; }
+.robin-thinking i { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
+.robin-bubble[data-streaming] p:last-child::after {
+  content: '';
+  display: inline-block;
+  margin-left: 3px;
+  width: 2px;
+  height: 1em;
+  background: var(--accent);
+  vertical-align: -.16em;
+}
+.robin-retry, .robin-tools, .robin-preferences > div, .robin-next, .robin-step {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.robin-retry { margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
+.robin-retry button { flex: none; min-height: 38px; color: var(--accent-ink); }
+.robin-dialog .robin-latest {
+  display: grid;
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--glass-line);
+  border-radius: 50%;
+  box-shadow: var(--glass-shadow);
+}
+.robin-footer { flex: none; padding: 6px var(--inset) 5px; }
+.robin-compose {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 9px 8px 16px;
+  background: var(--glass-control);
+  border: 1px solid var(--glass-line);
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 var(--glass-rim), 0 3px 12px var(--glass-depth);
+}
+.robin-compose:focus-within { border-color: color-mix(in srgb, var(--accent) 64%, transparent); }
+.robin-compose textarea {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  min-height: 40px;
+  max-height: min(120px, 18cqh);
+  resize: none;
+  padding: 7px 0;
+  font: 400 16px/26px var(--font-main);
+  background: transparent;
+  color: var(--text-primary);
+  border: 0;
+  outline: 0;
+  scrollbar-width: thin;
+}
+.robin-compose textarea::placeholder { color: var(--text-secondary); opacity: .8; }
+.robin-compose button {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.robin-compose button:disabled { background: var(--accent-soft); color: var(--text-secondary); }
+.robin-tools { color: var(--text-secondary); margin-inline: 4px; }
+.robin-tools button { font-size: 12px; min-height: 40px; gap: 6px; }
+.robin-tools button[aria-expanded=true] { color: var(--accent-ink); font-weight: 600; }
+.robin-tools small, .robin-preferences small { font-size: 11px; }
+.robin-preferences {
+  max-height: max(88px, 25cqh);
+  overflow: auto;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  border-radius: 15px;
+  background: var(--accent-soft);
+}
+.robin-preferences label { display: flex; align-items: center; gap: 7px; min-height: 40px; }
+.robin-preferences input { accent-color: var(--accent); width: 16px; height: 16px; }
+.robin-preferences small { display: block; margin-top: 6px; color: var(--text-secondary); }
+.robin-loading { margin: auto; font-size: 14px; color: var(--text-secondary); }
+.robin-quiz { font-size: 15px; }
+.robin-quiz .robin-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 8px 20px;
+  margin: 24px auto 0;
+  min-width: min(100%, 206px);
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 5px 12px var(--glass-depth);
+}
+.robin-quiz h3 { margin: 20px 0; font-size: 19px; font-weight: 600; line-height: 1.65; }
+.robin-step { font-size: 13px; font-weight: 600; color: var(--accent-ink); }
+.robin-step div { width: 46%; display: flex; gap: 5px; }
+.robin-step i { flex: 1; height: 4px; border-radius: 2px; background: var(--border-subtle); }
+.robin-step i[data-active=true] { background: var(--accent); }
+.robin-answers { display: grid; gap: 10px; }
+.robin-answers button {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 56px;
+  text-align: left;
+  border-radius: 14px;
+  padding: 10px 13px;
+  border: 1px solid var(--border-subtle);
+  background: var(--glass-control);
+  font-size: 14px;
+}
+.robin-answers button span {
+  background: var(--accent-soft);
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 26px;
+  color: var(--accent-ink);
+  text-align: center;
+}
+.robin-answers button[data-correct=true] { border-color: var(--accent); background: var(--accent-soft); }
+.robin-answers button[data-correct=true] span { background: var(--accent); color: var(--on-accent); }
+.robin-answers button[data-correct=false][aria-pressed=true] {
+  border-color: color-mix(in srgb, #c14d38 75%, var(--text-primary));
+  background: #ce47300d;
+}
+.robin-quiz .lucide-x { color: color-mix(in srgb, #c14d38 62%, var(--text-primary)); }
+.robin-quiz .lucide-check { color: var(--accent); }
+.robin-hint, .robin-explanation { font-size: 14px; margin-top: 14px; line-height: 1.85; }
+.robin-quiz summary { list-style: none; min-height: 42px; }
+.robin-quiz summary::-webkit-details-marker { display: none; }
+.robin-quiz details[open] .lucide-chevron-down { transform: rotate(180deg); }
+.robin-hint summary { color: var(--accent-ink); font-size: 13px; }
+.robin-hint p { margin: 4px 0; }
+.robin-explanation strong { color: var(--accent-ink); }
+.robin-next { margin-top: 18px; }
+.robin-next .robin-primary { min-width: auto; margin: 0; font-size: 14px; }
+.robin-review details { border-bottom: 1px solid var(--border-subtle); padding-block: 6px; }
+.robin-review summary { display: grid; grid-template-columns: 18px 1fr 16px; font-size: 14px; }
+.robin-review :is(p,a) { margin: 6px 0 0 26px; color: var(--text-secondary); font-size: 13px; line-height: 1.85; }
+@media (hover:hover) {
+  .robin-dialog :is(.shell-icon, .robin-suggestions button, .robin-answers button):enabled:hover {
+    background: var(--accent-soft);
+    border-color: var(--glass-line);
+  }
+  .robin-dialog :is(.robin-tabs button, .robin-tools button, summary):hover { color: var(--accent); }
+  .robin-dialog :is(.robin-primary, .robin-compose button):enabled:hover { background: var(--accent-ink); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .robin-tabs::after { transition: transform 220ms var(--ease-out); }
+  .robin-dialog button, .robin-compose { transition: color .15s, background-color .15s, border-color .15s; }
+  .robin-thinking i, .robin-bubble[data-streaming] p:last-child::after { animation: robin-pulse .95s ease-in-out infinite alternate; }
+  .robin-thinking i:nth-child(2) { animation-delay: .16s; }
+  .robin-thinking i:nth-child(3) { animation-delay: .32s; }
+  .robin-intro, .robin-explanation, .robin-answers, .robin-preferences { animation: shell-glass-open .18s var(--ease-out); }
+}
+@keyframes robin-pulse { from { opacity: .25; } to { opacity: 1; } }
+@media (max-width: 520px) {
+  .shell-dialog.robin-dialog { border-radius: 22px; height: min(692px, calc(100dvh - 24px)); }
+  .robin-quiz .robin-intro h3, .robin-intro h3 { font-size: 21px; }
+  .robin-quiz h3 { font-size: 18px; }
+}
+@media (max-height: 610px) {
+  .shell-dialog.robin-dialog { height: calc(100dvh - 16px); }
+}
+@container robin (max-height: 594px) {
+  .robin-dialog .shell-dialog-head { padding-block: 6px 0; }
+  .robin-title strong { font-size: 19px; }
+  .robin-title small { display: none; }
+  .robin-character-art { width: 36px; height: 36px; }
+  .robin-character-art img { height: 34px; }
+  .robin-tabs button { min-height: 40px; }
+  .robin-messages, .robin-quiz { padding-block: 14px; }
+  .robin-quiz .robin-scene { width: 215px; }
+  .robin-quiz h3 { margin-block: 12px; }
+  .robin-answers button { min-height: 48px; padding-block: 8px; }
+  .robin-footer { padding-block: 3px 2px; }
+  .robin-tools button { min-height: 34px; }
+  .robin-preferences { padding-block: 7px; }
+}
+@container robin (max-height: 470px) {
+  .robin-compose { padding-block: 4px; }
+}
+@container robin-log (max-height: 392px) {
+  .robin-scene { width: 168px; }
+  .robin-suggestions { margin-top: 14px; }
+}
+@container robin-log (max-height: 314px) {
+  .robin-scene, .robin-intro p { display: none; }
+  .robin-intro h3 { margin: 0; font-size: 18px; }
+}
+@container robin-log (max-height: 195px) {
+  .robin-suggestions { display: none; }
+}
+@container robin-log (max-height: 80px) {
+  .robin-messages:has(.robin-intro), .robin-dialog .robin-latest { display: none; }
+}
+/* Temporarily supersede a saved drag position while the keyboard covers the page. */
+.shell-dialog.robin-dialog[data-keyboard] {
+  top: calc(var(--robin-top) + 8px) !important;
+  margin-block: 0 !important;
+  height: calc(var(--robin-height) - 16px);
+}
+@media (forced-colors:active) {
+  .robin-dialog button[aria-pressed=true], .robin-dialog button[data-correct=true] { outline: 1px solid Highlight; outline-offset: -3px; }
+  .robin-compose { border: 1px solid CanvasText; }
+}

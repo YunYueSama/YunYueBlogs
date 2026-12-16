@@ -199,7 +199,7 @@ body:has(#public-content):not(:has(#music-room))::after {
     background-position: right 60px top 0;
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active), print {
+@media (forced-colors: active), print {
   .study-lead::before,
   .legacy-article .article-heading::before {
     content: none;

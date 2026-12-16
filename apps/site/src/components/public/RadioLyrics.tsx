@@ -4,7 +4,7 @@ import { Music2 } from 'lucide-react';
 import { usePlayer } from './PlayerProvider';
 import { lineAt, parseLyrics, alignTranslations, isInstrumentalLyrics } from './lyrics';
 import { LyricScene } from './LyricScene';
-import { mistStaticMedia, type LyricStyle } from './music-appearance';
+import { staticMusicMedia, type LyricStyle } from './music-appearance';
 import type { MistWriter } from './mist-writing';
 import '../../styles/radio-lyrics.css';
 
@@ -49,11 +49,11 @@ export function RadioLyrics({shown=true,appearance='monet'}:{shown?:boolean;appe
   },[shown,visible,rows,lines,getPlaybackPosition]);
   useEffect(()=>{setLyricsVisible(shown);return()=>setLyricsVisible(false);},[shown,setLyricsVisible]);
   useLayoutEffect(()=>{
-    const reduce=matchMedia(appearance==='nebbia'?mistStaticMedia:'(prefers-reduced-motion: reduce), (forced-colors: active)');
+    const reduce=matchMedia(staticMusicMedia);
     const update=()=>setMotion(!reduce.matches);
     reduce.addEventListener('change',update);update();
     return()=>reduce.removeEventListener('change',update);
-  },[appearance]);
+  },[]);
   useEffect(()=>{
     let intersecting=false;
     const update=()=>setVisible(intersecting&&!document.hidden);

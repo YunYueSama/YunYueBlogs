@@ -30,6 +30,40 @@ async function sample(page: Page, readable: boolean) {
   return requests;
 }
 
+// A valid scene name did not mean the canvas was visible, or that the pen was running.
+test('减少透明度保留音乐画面与雾笺笔画，减少动态保留静态画面', async ({page}) => {
+  const cdp = await page.context().newCDPSession(page);
+  const reduced = {name:'prefers-reduced-transparency', value:'reduce'};
+  await cdp.send('Emulation.setEmulatedMedia', {features:[reduced]});
+  const requests = await sample(page, true);
+  const surface = page.locator('.music-backdrop');
+  await expect(surface).toBeVisible();
+  await page.getByRole('button',{name:'播放设置',exact:true}).click();
+  const dialog = page.getByRole('dialog',{name:'播放设置'});
+  await expect(dialog).toHaveCSS('backdrop-filter', 'none');
+  await dialog.getByRole('button',{name:'雾笺',exact:true}).click();
+  const ink = surface.locator('canvas.mist-glass[data-ready]');
+  await expect(ink).toBeVisible();
+  await expect(page.locator('.scene-word').first()).toBeHidden();
+  await cdp.send('Emulation.setEmulatedMedia', {features:[reduced,{name:'prefers-reduced-motion',value:'reduce'}]});
+  await expect(surface.locator('.street-lights')).toBeVisible();
+  await expect(surface.locator('.folia-surface, .mist-glass[data-ready]')).toHaveCount(0);
+  await expect(page.locator('.scene-word').first()).toBeVisible();
+  await cdp.send('Emulation.setEmulatedMedia', {features:[reduced]});
+  await expect(ink).toBeVisible();
+  await dialog.getByRole('button',{name:'莫奈',exact:true}).click();
+  await dialog.getByRole('tab',{name:'背景类型'}).click();
+  for (const name of ['通用','莫奈','漫游','隐现','空']) {
+    await dialog.getByRole('button',{name,exact:true}).click();
+    await expect(surface).toHaveAttribute('data-moving','true');
+    await expect(surface.locator('canvas:visible').first()).toBeVisible();
+  }
+  await cdp.send('Emulation.setEmulatedMedia', {features:[reduced,{name:'forced-colors',value:'active'}]});
+  await expect(surface).toBeHidden();
+  await expect(surface.locator('.folia-surface')).toHaveCount(0);
+  expect(requests).toEqual({cover:1,source:1,media:0});
+});
+
 // The external hosts are blocked in the normal appearance matrix. A visible fallback
 // there cannot prove the browser accepted the shaders or reused the decoded cover.
 test('已缓存封面驱动三种着色器，预览和切换不会重复下载', async ({page}) => {

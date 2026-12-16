@@ -695,7 +695,7 @@
   padding: 4px 14px 10px;
   gap: 3px;
   border-radius: 18px;
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--glass-filter, blur(12px));
 }
 .desktop-radio-handle { padding: 4px; display: grid; place-items: center; touch-action: none; cursor: grab; }
 .desktop-radio-handle span { width: 27px; height: 3px; border-radius: 4px; background: var(--glass-line); }
@@ -720,9 +720,6 @@
 .home-radio { gap: clamp(4px, .6vw, 10px); }
 .home-radio-copy { min-width: 52px; }
 .home-radio-copy span { max-width: 136px; }
-@media (prefers-reduced-transparency: reduce) {
-  .dock-music[data-expanded='true'] { backdrop-filter: none; }
-}
 .dock-disc {
   border: 0;
   background: var(--text-primary);
@@ -961,9 +958,9 @@
   }
 }
 /* On touch screens only the open, scroll-locked dialog samples the layers beneath it. */
-@media (hover: none) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+@media (hover: none) and (forced-colors: none) {
   .shell-dialog[open]:not(.nav-drawer) {
-    backdrop-filter: blur(7px);
+    backdrop-filter: var(--glass-filter, blur(7px));
   }
   .nav-drawer {
     background: color-mix(in srgb, var(--glass-dialog) 38%, var(--bg-base));
@@ -971,10 +968,10 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .shell-header {
-    backdrop-filter: blur(8px);
+    backdrop-filter: var(--glass-filter, blur(8px));
   }
   .shell-dialog[open]:not(.nav-drawer) {
-    backdrop-filter: blur(12px);
+    backdrop-filter: var(--glass-filter, blur(12px));
   }
   body:has(.shell-dialog[open]:not(.robin-dialog)) .shell-header {
     backdrop-filter: none;
@@ -1009,18 +1006,12 @@
     scroll-behavior: auto;
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (forced-colors: active) {
   .shell-dialog::backdrop {
     /* Keep the current page visible; only the dialog surface becomes opaque. */
     background: rgb(22 27 39 / 20%);
     forced-color-adjust: none;
   }
-  .shell-header,
-  .shell-dialog[open]:not(.nav-drawer) {
-    backdrop-filter: none;
-  }
-}
-@media (forced-colors: active) {
   .shell-dialog,
   .shell-header,
   .dock-mobile-panel,

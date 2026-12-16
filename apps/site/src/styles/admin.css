@@ -571,7 +571,7 @@
   border: 1px solid var(--glass-line);
   border-radius: 20px;
   background: var(--glass-dialog);
-  backdrop-filter: blur(15px);
+  backdrop-filter: var(--glass-filter, blur(15px));
   color: var(--text-primary);
   box-shadow: var(--glass-shadow);
 }
@@ -600,9 +600,8 @@
 .first-password-dialog a {
   color: var(--accent-ink);
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (forced-colors: active) {
   .first-password-dialog {
-    backdrop-filter: none;
     background: var(--bg-surface);
   }
 }
@@ -630,11 +629,11 @@
     display: none;
   }
 }
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (forced-colors: none) {
   .studio-sidebar,
   .studio-drawer,
   .studio-login-form > div::before {
-    backdrop-filter: blur(14px) saturate(1.16);
+    backdrop-filter: var(--glass-filter, blur(14px) saturate(1.16));
   }
 }
 /* Touch panels have no live blur. Increase their tint so underlying text does not compete with labels. */
@@ -644,7 +643,7 @@
     background: color-mix(in srgb, var(--glass-dialog) 32%, var(--bg-base));
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active), print {
+@media (forced-colors: active), print {
   .studio-login-form::before {
     display: none;
   }
@@ -1191,11 +1190,11 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .studio-layout {
-    --glass-panel: var(--admin-editor-bg);
+  :root:not([data-glass]) .studio-layout {
+    --desk-tint: var(--desk);
+    --admin-editor-bg: var(--bg-elevated);
   }
-  .studio-layout :is(.studio-drawer, .studio-sidebar) {
-    backdrop-filter: none;
+  :where(:root:not([data-glass])) .studio-layout .studio-drawer {
     background: var(--admin-editor-bg);
   }
 }
@@ -1448,8 +1447,8 @@
   .studio-journal-row { grid-template-columns: 1fr; }
   .studio-journal-row > :last-child { justify-self: start; }
 }
-@media (min-width:1024px) and (prefers-reduced-transparency:no-preference) {
-  .studio-media-picker { backdrop-filter: blur(16px); }
+@media (min-width:1024px) {
+  .studio-media-picker { backdrop-filter: var(--glass-filter, blur(16px)); }
 }
 .studio-lyric-preview { --music-ink: var(--text-primary); --music-muted: var(--text-secondary); --font-music: var(--font-main); display: flex; min-height: 230px; height: 280px; padding: 12px; }
 .studio-main .studio-lyric-preview .scene-neighbor { display: block; width: 100%; background: transparent; box-shadow: none; border: 0; padding: 8px 12px; }

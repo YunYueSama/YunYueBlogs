@@ -56,9 +56,7 @@ export function setTheme(theme: Theme) {
   const apply = () => {
     if (latest === selection && root.dataset.theme !== theme) applyTheme(theme);
   };
-  const reduced = matchMedia(
-    '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce)',
-  ).matches;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches;
   if (document.hidden || reduced) {
     apply();
     return;
@@ -132,6 +130,21 @@ export function ThemeSwitcher() {
   const [priority, setPriority] = useState<SceneLoad>();
   const prepareScenes = () => setPriority('auto');
   const theme = useTheme();
+  const glass = useSyncExternalStore(
+    subscribeTheme,
+    () => document.documentElement.hasAttribute('data-glass'),
+    () => false,
+  );
+  function toggleGlass() {
+    document.documentElement.toggleAttribute('data-glass', !glass);
+    try {
+      if (glass) localStorage.removeItem('yunyue:glass');
+      else localStorage.setItem('yunyue:glass', 'on');
+    } catch {
+      // Like the character choice, this still applies to the open page.
+    }
+    window.dispatchEvent(new Event('yunyue:theme'));
+  }
   useEffect(() => {
     if (priority) return;
     // The first idle callback often fires before a reader can tap play. Leave
@@ -205,6 +218,10 @@ export function ThemeSwitcher() {
             </button>
           ))}
         </div>
+        <label className="theme-glass">
+          <span>玻璃效果<small>系统已减少透明度，可在本站单独开启</small></span>
+          <input type="checkbox" role="switch" aria-label="玻璃效果" checked={glass} onChange={toggleGlass} />
+        </label>
       </Dialog>
     </>
   );

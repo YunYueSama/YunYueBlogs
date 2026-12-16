@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useLayoutEffect, type CSSProperties } from 'react';
 import { FoliaSurface } from './FoliaSurface';
-import { backgroundDefaults, type MusicBackground, type BackgroundTuning } from './music-appearance';
+import { backgroundDefaults, staticMusicMedia, type MusicBackground, type BackgroundTuning } from './music-appearance';
 
 type Scene = MusicBackground | 'nebbia' | 'still';
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -98,9 +98,6 @@ function Field({
       frame = 0,
       previous = 0,
       active = false;
-    const motion = matchMedia(
-      '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)',
-    );
     const period = 1000 / (kind === 'latent' ? 16 : 24);
     // The threshold pattern moves independently of the softer colour field.
     let grain: ImageData | undefined;
@@ -196,13 +193,12 @@ function Field({
     const sync = () => {
       cancelAnimationFrame(frame);
       previous = 0;
-      if (active && !motion.matches && kind !== 'nomand') frame = requestAnimationFrame(animate);
+      if (active && kind !== 'nomand') frame = requestAnimationFrame(animate);
     };
     play.current = (run) => {
       active = run;
       sync();
     };
-    motion.addEventListener('change', sync);
     const resize = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (!width || !height) return;
@@ -223,7 +219,6 @@ function Field({
     resize.observe(canvas);
     return () => {
       resize.disconnect();
-      motion.removeEventListener('change', sync);
       cancelAnimationFrame(frame);
     };
   }, [kind, seed, image]);
@@ -293,9 +288,7 @@ export function MusicBackdrop({
   const [enabled, setEnabled] = useState(false);
   const [roomForBars, setRoomForBars] = useState(false);
   useEffect(() => {
-    const preferences = matchMedia(
-      '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)',
-    );
+    const preferences = matchMedia(staticMusicMedia);
     const sync = () => setEnabled(!preferences.matches && !(navigator as Navigator & {
       connection?: { saveData?: boolean };
     }).connection?.saveData);

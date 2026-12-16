@@ -2,7 +2,7 @@ export const mistStrokeUrl = '/nebbia/nebbia-strokes.4885b7b4.bin.gz';
 export const mistFullStrokeUrl = '/nebbia/nebbia-strokes.22c48f31.bin.gz';
 export const mistLoadTimeout = 12000;
 export const mistScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-export const mistStaticMedia = '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)';
+export const staticMusicMedia = '(prefers-reduced-motion: reduce), (forced-colors: active), print';
 export const lyricStyles = [
   ['classic', '流光', '单句逐词浮现'],
   ['partita', '云阶', '错落分行'],

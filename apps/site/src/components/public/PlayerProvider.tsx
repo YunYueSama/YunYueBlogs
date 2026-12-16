@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 import { emptyLyrics, type PublicTrack, type Quality, type LyricSet } from './music-types';
-import { addressPath, playbackAddress, prepareOnEntry, preparePlayback, type Address } from './prepare-playback';
+import { addressPath, playbackAddress, prepareOnEntry, preparePlayback, watchNativeBuffer, type Address } from './prepare-playback';
 import { mediaAddress, verifiedDestination } from './original-playback';
 import { bufferRelay } from './relay-buffer';
 import { coverImage } from './track-art';
@@ -300,7 +300,7 @@ export function PlayerProvider({
   }, [id, lyricsVisible || phase === 'playing', lyricVersion]);
 
   const start = useCallback(
-    async (target?: string, force = false, recovery?: 'renew' | 'fallback' | 'account' | 'kugou', autoplay = true, resolved?: Address) => {
+    async (target?: string, force = false, recovery?: 'renew' | 'fallback' | 'account' | 'kugou' | 'stall', autoplay = true, resolved?: Address) => {
       const audio = audioRef.current;
       const item = tracks.find((t) => t.id === (target || selected.current));
       if (!audio || !item) return;
@@ -360,7 +360,7 @@ export function PlayerProvider({
           preparedRefresh.current = null;
           const data = resolved ?? await playbackAddress(path, controller.signal, api);
           if (controller.signal.aborted || !wantsPlayback.current) return;
-          sourceRecovery.current = data.fallback === 'account' || data.fallback === 'kugou'
+          sourceRecovery.current = recovery === 'stall' ? null : data.fallback === 'account' || data.fallback === 'kugou'
             ? data.fallback : data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
           const url = mediaAddress(data.url, location.origin);
           if (!resumeAt.current && url.startsWith('/public/music/stream?') && data.quality === '320 kbps' &&
@@ -441,6 +441,28 @@ export function PlayerProvider({
           };
           recoverBackup.current = recover;
           startupTimer.current = setTimeout(() => recover(false), 1200);
+        }
+        if (!relay.current) {
+          // Native playback (including iOS) can run out of data after 'playing'
+          // without raising 'error'. Keep it alive while checking the same song.
+          const alternate = backupProvider === 'account' || backupProvider === 'kugou';
+          const path = () => addressPath(item.id, intended) +
+            (alternate ? '&provider=' + backupProvider : '&renewal=' + Date.now());
+          watchNativeBuffer(audio, controller.signal, recovery === 'stall',
+            item.adjustable || alternate ? path : undefined,
+            (replacement) => {
+              resumeAt.current = audio.currentTime;
+              void start(item.id, true, 'stall', true, replacement);
+            },
+            () => {
+              wantsPlayback.current = false;
+              loaded.current = '';
+              controller.abort();
+              audio.pause();
+              setPhase('error');
+              setMessage('音频缓冲超时，请点播放重试或切换歌曲。');
+            },
+          );
         }
         await audio.play();
       } catch (err) {

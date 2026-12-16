@@ -143,11 +143,11 @@
   }
 }
 
-@media (pointer: fine) and (prefers-reduced-transparency: no-preference) {
+@media (pointer: fine) {
   .theme-select-menu {
     background: var(--glass-dialog);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: var(--glass-filter, blur(14px));
+    -webkit-backdrop-filter: var(--glass-filter, blur(14px));
   }
 }
 @media (pointer: coarse) {
@@ -155,12 +155,6 @@
   .theme-select > .theme-select-native:not([hidden]),
   .theme-select-menu [role='option'] {
     min-height: 44px;
-  }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .theme-select-menu,
-  .theme-select > .theme-select-trigger {
-    background: var(--bg-elevated);
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -164,9 +164,11 @@ svg.lucide {
     scroll-behavior: smooth;
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active), print {
-  :root,
-  [data-theme] {
+/* Only the surfaces above the scene respond to reduced transparency. An unset
+   --glass-filter lets each surface use its own blur, including on touch screens. */
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-glass]) {
+    --glass-filter: none;
     --bg-glass: var(--bg-base);
     --glass-panel: var(--bg-elevated);
     --glass-control: var(--bg-elevated);
@@ -174,6 +176,17 @@ svg.lucide {
     --glass-dialog: var(--bg-elevated);
     --glass-line: var(--border-strong);
     --glass-rim: transparent;
+    --glass-shadow: none;
+  }
+}
+@media (forced-colors: active), print {
+  :root {
+    --glass-filter: none;
+    --bg-glass: Canvas;
+    --glass-panel: Canvas;
+    --glass-control: Canvas;
+    --glass-paper: Canvas;
+    --glass-dialog: Canvas;
     --glass-shadow: none;
   }
   body::before,

@@ -67,7 +67,7 @@
   border-radius: 999px;
   background: rgb(0 0 0 / 38%);
   box-shadow: inset 0 0 0 1px #ffffff16, 0 8px 26px #05091c21;
-  backdrop-filter: blur(22px) saturate(1.12);
+  backdrop-filter: var(--glass-filter, blur(22px) saturate(1.12));
   transition: inset .7s var(--spring) var(--delay), background-color .3s;
 }
 .music-capsule .music-play-button { grid-area: 1/1/3/2; }
@@ -168,8 +168,8 @@
     transition: none;
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .capsule-glass { backdrop-filter: none; background-color: var(--bg-surface); }
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-glass]) .capsule-glass { background-color: var(--bg-surface); }
 }
 
 /* VisualizerMonet.tsx + styles/monet/layout.rs. The browser header and

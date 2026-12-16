@@ -2,7 +2,10 @@
 // preload=none still requests bytes=0- (the whole song) once play is pressed.
 const firstRange = 512 * 1024;
 const followingRange = 1536 * 1024;
-const refillSeconds = 7;
+// The first 512 KiB lasts about 13 s. Leave the first three seconds for short
+// previews, then allow more time for a new connection on subsequent refills.
+const firstRefillSeconds = 10;
+const refillSeconds = 15;
 
 export function bufferRelay(
   audio: HTMLAudioElement,
@@ -36,59 +39,84 @@ export function bufferRelay(
       signal.addEventListener('abort', finish);
     });
   }
-  function bufferedEnd() {
+  function bufferedAhead() {
     const ranges = audio.buffered;
-    return ranges.length ? ranges.end(ranges.length - 1) : 0;
+    return ranges.length ? ranges.end(ranges.length - 1) - audio.currentTime : 0;
   }
   async function refill() {
     if (!buffer || signal.aborted || pending || audio.paused || (total && next >= total)) return;
-    if (bufferedEnd() - audio.currentTime > refillSeconds) return;
+    if (bufferedAhead() > (next <= firstRange ? firstRefillSeconds : refillSeconds)) return;
     pending = true;
-    const last = next ? Math.min(next + followingRange, total) - 1 : firstRange - 1;
+    let end = next ? Math.min(next + followingRange, total) : firstRange;
+    const data = new Uint8Array(end - next);
+    let used = 0, sent = 0;
     try {
-      const response = await fetch(url, {
-        headers: { Range: 'bytes=' + next + '-' + last },
-        // A credentialless fetch opens a separate connection in Chromium. This
-        // path stays on the reader origin. The Worker forwards only Range.
-        mode: 'same-origin', referrerPolicy: 'no-referrer', priority: 'high',
-        // A full refill spans ~39 seconds of 320 kbps audio, even at playback speed.
-        signal: AbortSignal.any([signal, AbortSignal.timeout(next ? 55000 : 22000)]),
-      });
-      if (signal.aborted) return;
-      // A denied or exhausted ticket must not turn into another full-song request.
-      if (response.status >= 400 && response.status < 500) {
-        fail(response.status === 429 ? '当前播放额度不足，请稍后再试。' : '播放地址已失效，请刷新音源。');
-        return;
-      }
-      const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') || '');
-      if (!response.body || response.status !== 206 || !range || Number(range[1]) !== next ||
-          (total && Number(range[3]) !== total) || Number(range[2]) !== Math.min(last, Number(range[3]) - 1)) {
-        void response.body?.cancel();
-        resumeNative();
-        return;
-      }
-      total = Number(range[3]);
-      const end = Number(range[2]) + 1;
-      const reader = response.body.getReader();
-      // Append during transfer so the decoder need not wait for the full first range.
-      const data = new Uint8Array(end - next);
-      let used = 0, sent = 0;
-      while (!signal.aborted) {
-        const { value, done } = await reader.read();
-        if (signal.aborted) return;
-        if (done) break;
-        data.set(value, used);
-        used += value.length;
-        // 16 KiB buys only 0.4 s at 320 kbps. Start with ~1.6 s in hand,
-        // then feed small chunks promptly if a later transfer falls behind.
-        const starting = next === 0 && sent === 0;
-        const batch = !starting && bufferedEnd() - audio.currentTime < 2 ? 16384 : 65536;
-        if (used - sent >= batch) {
-          await append(data.subarray(sent, used));
-          sent = used;
+      // A connection can remain open while no bytes arrive. Time the silence,
+      // not the whole transfer, and keep partial MP3 frames across one retry.
+      for (let attempt = 0; next + used < end; attempt++) {
+        const from = next + used;
+        const connection = new AbortController();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const watchdog = () => {
+          clearTimeout(timer);
+          const budget = (bufferedAhead() - 2.5) * 1000;
+          const wait = attempt || (!next && !used) ? 8000 : Math.min(8000, Math.max(1800, budget));
+          timer = setTimeout(() => connection.abort(), wait);
+        };
+        watchdog();
+        try {
+          const response = await fetch(url, {
+            headers: { Range: 'bytes=' + from + '-' + (end - 1) },
+            mode: 'same-origin', referrerPolicy: 'no-referrer', priority: 'high',
+            signal: AbortSignal.any([signal, connection.signal]),
+          });
+          if (signal.aborted) return;
+          if (response.status >= 400 && response.status < 500) {
+            fail(response.status === 429 ? '当前播放额度不足，请稍后再试。' : '播放地址已失效，请刷新音源。');
+            return;
+          }
+          if (response.status >= 500) throw new Error('Relay unavailable');
+          const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') || '');
+          if (!response.body || response.status !== 206 || !range || Number(range[1]) !== from ||
+              (total && Number(range[3]) !== total) || Number(range[2]) !== Math.min(end, Number(range[3])) - 1) {
+            void response.body?.cancel();
+            resumeNative();
+            return;
+          }
+          total = Number(range[3]);
+          end = Number(range[2]) + 1;
+          const reader = response.body.getReader();
+          while (next + used < end) {
+            const { value, done } = await reader.read();
+            if (signal.aborted) return;
+            if (done) throw new Error('Incomplete relay range');
+            data.set(value, used);
+            used += value.length;
+            // 64 KiB gives the first frame ~1.6 s of runway. Feed smaller
+            // batches when low, even when the next packet is delayed.
+            const batch = (next || sent) && bufferedAhead() < 4 ? 16384 : 65536;
+            if (used - sent >= batch) {
+              await append(data.subarray(sent, used));
+              sent = used;
+            }
+            watchdog();
+          }
+        } catch (error) {
+          if (signal.aborted) return;
+          if (audio.error || buffer.updating) throw error;
+          connection.abort();
+          if (audio.paused) {
+            next += sent;
+            return;
+          }
+          if (attempt) {
+            fail('音频传输中断，请点播放重试或切换歌曲。');
+            return;
+          }
+        } finally {
+          clearTimeout(timer);
         }
       }
-      if (used !== data.length) throw new Error('Incomplete relay range');
       if (sent < used) await append(data.subarray(sent, used));
       next = end;
       if (next === total) media.endOfStream();

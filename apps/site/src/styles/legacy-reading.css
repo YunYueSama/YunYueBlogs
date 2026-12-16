@@ -129,7 +129,7 @@ body:has(.reader-focused) :is(.shell-desktop-dock,.shell-mobile-dock) {display:n
 .article-page .reader-focused .reader-tools > :not(.reader-focus):not(.reader-size) {display:none}
 @media(max-width:1023px) {
   .article-page .reader-layout {grid-template-columns:minmax(0,1fr);gap:0;padding-bottom:80px}
-  .article-page .reader-layout .reader-side {display:block;position:fixed;z-index:15;inset:auto 72px max(14px,env(safe-area-inset-bottom)) 16px;transform:none;margin:auto;width:fit-content;max-width:calc(100vw - 88px);padding:4px;background:var(--glass-dialog);border:1px solid var(--border-subtle);border-radius:14px;box-shadow:var(--glass-shadow);backdrop-filter:blur(16px)}
+  .article-page .reader-layout .reader-side {display:block;position:fixed;z-index:15;inset:auto 72px max(14px,env(safe-area-inset-bottom)) 16px;transform:none;margin:auto;width:fit-content;max-width:calc(100vw - 88px);padding:4px;background:var(--glass-dialog);border:1px solid var(--border-subtle);border-radius:14px;box-shadow:var(--glass-shadow);backdrop-filter:var(--glass-filter,blur(16px))}
   .article-page .reader-side :is(.reader-directory,.reader-explore) {display:none}
   .article-page .reader-side .reader-tools {margin:0;overflow-x:auto;flex-wrap:nowrap}
   .article-page .reader-tools .mobile-toc-trigger {display:inline-flex}

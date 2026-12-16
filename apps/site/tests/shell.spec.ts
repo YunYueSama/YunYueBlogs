@@ -1,5 +1,29 @@
 import { expect, test } from './browser';
 
+test('首页首屏与接管后都选中首页，导航原位切换', async ({ page }) => {
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const nav = document.querySelector('.shell-desktop-nav');
+      if (!nav?.querySelector('a')) return;
+      nav.setAttribute('data-first-nav', '');
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  const response = await page.goto('/');
+  const link = '.shell-desktop-nav a[aria-current="page"]';
+  const selected = await page.evaluate(({ html, link }) =>
+    new DOMParser().parseFromString(html, 'text/html').querySelector(link)?.getAttribute('href'),
+    { html: await response!.text(), link });
+  expect(selected).toBe('/');
+  await expect(page.locator('.home-radio .radio-play')).toBeEnabled();
+  await expect(page.locator(link)).toHaveAttribute('href', '/');
+  const nav = page.locator('[data-first-nav]');
+  await nav.getByRole('link', { name: '文章' }).click();
+  await expect(page).toHaveURL(/\/archive$/);
+  await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', '/archive');
+});
+
 test('音乐页在脚本就绪前准备当前地址，按下播放才传输音频', async ({ page }) => {
   let releaseScripts!: () => void;
   const scriptsReady = new Promise<void>((resolve) => {

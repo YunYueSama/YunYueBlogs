@@ -391,7 +391,7 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .study-hero .home-radio {
+  :where(:root:not([data-glass])) .study-hero .home-radio {
     background: #193344;
   }
 }

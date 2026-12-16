@@ -23,7 +23,8 @@ const navigation = [
   ['/about', '关于'],
 ] as const;
 function current(path: string, href: string) {
-  if (href === '/') return path === '/';
+  // Vercel can render the home page as /index while the browser hydrates /.
+  if (href === '/') return path === '/' || path === '/index';
   if (href === '/archive' && (path.startsWith('/posts/') || path.startsWith('/tags/'))) return true;
   if (href === '/journal' && (path.startsWith('/chatter') || path.startsWith('/moments'))) return true;
   return path === href || path.startsWith(href + '/');

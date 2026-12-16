@@ -47,7 +47,7 @@
   background: var(--glass-dialog);
   color: var(--music-ink);
   box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(22px) saturate(1.12);
+  backdrop-filter: var(--glass-filter, blur(22px) saturate(1.12));
   font-family: var(--font-music);
 }
 .music-settings::backdrop {
@@ -149,12 +149,6 @@
   .music-page-stage:is(:fullscreen, [data-immersive]) .music-transport,
   [data-layout='covers'] img {
     transition: none !important;
-  }
-}
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .music-settings {
-    backdrop-filter: none;
-    background: var(--bg-surface);
   }
 }
 
@@ -426,7 +420,7 @@ html[data-mist-boot] .music-backdrop,
     animation: none !important;
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (forced-colors: active), print {
   .music-backdrop {
     display: none;
   }
@@ -582,17 +576,6 @@ html[data-mist-boot] .music-backdrop,
   opacity: 0.32;
   transform: scale(1.2);
 }
-@media (prefers-reduced-motion: reduce) {
-  .music-backdrop * {
-    animation: none !important;
-  }
-}
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .music-backdrop {
-    display: none;
-  }
-}
-
 .queue-sort-hint {
   color: var(--music-muted);
   font-size: 12px;

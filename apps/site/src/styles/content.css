@@ -1342,26 +1342,26 @@ html:has(.toc-sheet[open]) {
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  @media screen and (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  @media screen and (hover: hover) and (pointer: fine) and (forced-colors: none) {
     .collection-filters::before,
     .reader-tools {
-      -webkit-backdrop-filter: blur(9px) saturate(118%);
-      backdrop-filter: blur(9px) saturate(118%);
+      -webkit-backdrop-filter: var(--glass-filter, blur(9px) saturate(118%));
+      backdrop-filter: var(--glass-filter, blur(9px) saturate(118%));
     }
   }
-  @media screen and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  @media screen and (forced-colors: none) {
     .toc-sheet[open] {
       background: var(--glass-dialog);
-      -webkit-backdrop-filter: blur(8px);
-      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: var(--glass-filter, blur(8px));
+      backdrop-filter: var(--glass-filter, blur(8px));
     }
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .image-lightbox[open] {
+  :where(:root:not([data-glass])) .image-lightbox[open] {
     background: #101617;
   }
-  .lightbox-inner :is(button, a) {
+  :where(:root:not([data-glass])) .lightbox-inner :is(button, a) {
     background: #293238;
   }
 }

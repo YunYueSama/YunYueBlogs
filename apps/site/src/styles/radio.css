@@ -891,8 +891,15 @@ body:has(#music-room) .shell-header {
     transition: none;
   }
 }
+/* The stage uses its own dark palette, independent of the reader theme. */
 @media (prefers-reduced-transparency: reduce) {
-  .music-page-stage {
+  :root:not([data-glass]) body:has(#music-room) .shell-header,
+  :root:not([data-glass]) #music-room {
+    --glass-dialog: var(--bg-surface);
+    --glass-control: var(--bg-elevated);
+    --glass-panel: var(--bg-surface);
+  }
+  :root:not([data-glass]) body:has(#music-room) .shell-header {
     background: var(--bg-base);
   }
 }

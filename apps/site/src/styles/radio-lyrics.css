@@ -471,7 +471,7 @@
 .scene-words[data-mist-ready] .scene-word {
   visibility: hidden;
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (forced-colors: active), print {
   .scene-words[data-mist-ready] .scene-word {
     visibility: visible;
   }
@@ -565,12 +565,6 @@
   padding: 2px 0.8em;
   border-radius: 0.5em;
   background: #14121c87;
-}
-@media (prefers-reduced-transparency: reduce) {
-  [data-style='nebbia'] .scene-words {
-    --music-ink: #bccad6;
-    --accent-ink: #fff;
-  }
 }
 
 /* The glowing column follows the same character timestamps as horizontal lyrics. */
@@ -782,6 +776,11 @@
 .lyric-empty strong {
   color: var(--music-ink);
   font-size: 18px;
+}
+[data-appearance='nebbia'][data-tab='lyrics'] .lyric-empty {
+  --music-muted: #242333;
+  --music-ink: #15151e;
+  --accent-ink: #15151e;
 }
 @container (max-height:320px) {
   .scene-echo {

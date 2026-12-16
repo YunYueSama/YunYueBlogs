@@ -92,6 +92,127 @@ test('首包只有 16 KiB 时等候安全余量，不等整段下载完成', asy
   await expect(audio).not.toHaveAttribute('data-stalled', 'true');
 });
 
+// The first chunk plays for ~4.9 s, then the connection stays open without sending
+// another byte. Waiting for the full request timeout used to empty the decoder.
+test('分段传输中途停住时只续取未收到的字节，播放不中断', async ({ page }) => {
+  await page.route('**/api/music/*', route => route.fulfill({json:{
+    url:'/public/music/stream?ticket=test&signature=test',quality:'320 kbps',durationMs:13104,
+  }}));
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    const bytes = new Uint8Array(960 * 546);
+    for (let i = 0; i < bytes.length; i += 960) bytes.set([255,251,228,0],i);
+    window.fetch = (url, options) => {
+      if (!String(url).startsWith('/public/music/stream?')) return original(url, options);
+      const range = new Headers(options?.headers).get('range')!;
+      const from = Number(range.slice(6).split('-')[0]);
+      const audio = document.querySelector('audio')!;
+      audio.dataset.requests = (audio.dataset.requests || '') + range + ' ';
+      const stream = new ReadableStream({
+        start(out) {
+          if (!from) {
+            out.enqueue(bytes.slice(0, 196608));
+            options?.signal?.addEventListener('abort', () => out.error(new Error('aborted')));
+          } else {
+            out.enqueue(bytes.slice(from));
+            out.close();
+          }
+        },
+      });
+      return Promise.resolve(new Response(stream, {status:206,headers:{
+        'content-range':'bytes '+from+'-'+(bytes.length-1)+'/'+bytes.length,'content-type':'audio/mpeg',
+      }}));
+    };
+  });
+  await page.goto('/');
+  const audio = page.locator('audio');
+  await audio.evaluate(el => el.addEventListener('waiting', () => {
+    if ((el as HTMLAudioElement).currentTime > 0) el.setAttribute('data-stalled','true');
+  }));
+  await page.locator('.home-radio .radio-play').click();
+  await expect.poll(() => audio.evaluate(el => (el as HTMLAudioElement).currentTime), {timeout:8500}).toBeGreaterThan(5.2);
+  await expect(audio).toHaveAttribute('data-requests', 'bytes=0-524287 bytes=196608-524159 ');
+  await expect(audio).not.toHaveAttribute('data-stalled','true');
+});
+
+// Feed five seconds of decodable audio to the native URL path, without ending
+// the stream. Chrome can remain in waiting indefinitely without firing error.
+for (const [mode, title] of [
+  ['fallback', '原生播放五秒后断流，自动从停顿处接续'],
+  ['renew', '原生播放没有备用地址时刷新同曲并接续'],
+  ['silent', '原生播放时钟停住且没有等待事件时也能接续'],
+  ['pause', '原生播放断流时暂停，迟到的备用地址不会恢复播放'],
+  ['timeout', '原生播放备用地址也无数据，结束等待并允许手动重试'],
+] as const) {
+  test(title, async ({page}) => {
+    await page.goto('/');
+    const url = await page.evaluate(() => {
+      const media = new MediaSource();
+      media.addEventListener('sourceopen', () => {
+        media.duration = 11;
+        const bytes = new Uint8Array(960 * 210);
+        for (let i = 0; i < bytes.length; i += 960) bytes.set([255,251,228,0],i);
+        media.addSourceBuffer('audio/mpeg').appendBuffer(bytes);
+      }, {once:true});
+      return URL.createObjectURL(media);
+    });
+    const backup = Promise.withResolvers<void>();
+    const responded = Promise.withResolvers<void>();
+    const replacement = mode === 'timeout'
+      ? await page.evaluate(() => URL.createObjectURL(new MediaSource()))
+      : '/studio-audio/study-1.wav';
+    let lookups = 0;
+    await page.route('**/api/music/*', async route => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.has('part')) return route.fulfill({json:{}});
+      if (!query.has('provider') && !query.has('renewal'))
+        return route.fulfill({json:mode === 'renew' ? {url} : {url, fallback:'account'}});
+      lookups++;
+      expect(query.has('renewal')).toBe(mode === 'renew');
+      await backup.promise;
+      await route.fulfill({json:{url:replacement, fallback:'account'}});
+      responded.resolve();
+    });
+    try {
+      const audio = page.locator('audio');
+      const play = page.locator('.home-radio .radio-play');
+      const position = () => audio.evaluate(el => (el as HTMLAudioElement).currentTime);
+      if (mode === 'silent') {
+        // WebKit can stay at HAVE_ENOUGH_DATA without a waiting event even
+        // when its clock stops. Keep the decoder and its real clock intact.
+        await audio.evaluate(el => window.addEventListener('waiting', event => {
+          if (event.target === el) event.stopImmediatePropagation();
+        }, {capture:true}));
+      }
+      await play.click();
+      await expect.poll(position).toBeGreaterThan(.1);
+      await expect.poll(() => lookups, {timeout:10000}).toBe(1);
+      const stopped = await position();
+      expect(stopped).toBeGreaterThan(4.5);
+      if (mode === 'pause') await play.click();
+      backup.resolve();
+      await responded.promise;
+      if (mode === 'pause') {
+        await expect(play).toHaveAccessibleName('播放');
+        await expect(audio).toHaveAttribute('src',url);
+        expect(await audio.evaluate(el => (el as HTMLAudioElement).paused)).toBe(true);
+      } else if (mode === 'timeout') {
+        await expect(audio).toHaveAttribute('src',replacement);
+        await expect(page.locator('.home-radio')).toContainText('音频缓冲超时',{timeout:15000});
+        await expect(play).toBeEnabled();
+      } else {
+        await expect(audio).toHaveAttribute('src','/studio-audio/study-1.wav');
+        await expect.poll(position,{timeout:3000}).toBeGreaterThan(stopped+.2);
+      }
+      expect(lookups).toBe(1);
+    } finally {
+      backup.resolve();
+      await page.evaluate(value => URL.revokeObjectURL(value),url);
+      if (mode === 'timeout') await page.evaluate(value => URL.revokeObjectURL(value),replacement);
+    }
+  });
+}
+
 test('分段播放被限流时停止，不重复请求整首', async ({ page }) => {
   let reads = 0;
   await page.route('**/api/music/*', route => route.fulfill({ json: {

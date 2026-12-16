@@ -120,6 +120,51 @@ test('省流量时按需加载，角色主题窗口复用预览，连续换色�
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'soujuurou');
 });
 
+// Solid controls used to hide the entire page wash and every character's artwork.
+test('减少透明度保留三套角色背景，玻璃效果可以单独恢复', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const reduced = { name: 'prefers-reduced-transparency', value: 'reduce' };
+  await cdp.send('Emulation.setEmulatedMedia', { features: [reduced] });
+  await page.goto('/');
+  const header = page.locator('.shell-header');
+  const open = page.getByRole('button', { name: '切换角色主题' });
+  const dialog = page.getByRole('dialog', { name: '角色主题' });
+  const glass = dialog.getByRole('switch', { name: '玻璃效果' });
+  const wash = () => page.evaluate(() => {
+    const light = getComputedStyle(document.body, '::before');
+    return light.display === 'none' ? 'none' : light.backgroundImage;
+  });
+  const washes = new Set<string>();
+  for (const id of ['aoko', 'alice', 'soujuurou']) {
+    await page.locator('.theme-strip [data-palette="' + id + '"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', id);
+    const background = await wash();
+    expect(background).toContain('gradient');
+    washes.add(background);
+    expect(await page.locator('.study-lead').evaluate(node =>
+      getComputedStyle(node, '::before').content)).not.toBe('none');
+  }
+  expect(washes.size).toBe(3);
+  await expect(header).toHaveCSS('backdrop-filter', 'none');
+  await open.click();
+  await expect(dialog).toHaveCSS('backdrop-filter', 'none');
+  await glass.click();
+  await expect(dialog).toHaveCSS('backdrop-filter', /blur/);
+  await page.reload();
+  await expect(header).toHaveCSS('backdrop-filter', /blur/);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [reduced, { name: 'forced-colors', value: 'active' }] });
+  await expect(header).toHaveCSS('backdrop-filter', 'none');
+  expect(await wash()).toBe('none');
+  await cdp.send('Emulation.setEmulatedMedia', { features: [reduced] });
+  await open.click();
+  await expect(glass).toBeChecked();
+  await glass.click();
+  await page.reload();
+  await expect(header).toHaveCSS('backdrop-filter', 'none');
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ ...reduced, value: 'no-preference' }] });
+  await expect(header).toHaveCSS('backdrop-filter', /blur/);
+});
+
 test('降低动态与透明度时使用实底导航和即时换色', async ({ page }) => {
   const browser = await page.context().newCDPSession(page);
   await browser.send('Emulation.setEmulatedMedia', {

@@ -1,5 +1,5 @@
 import type { LyricSet, Quality } from './music-types';
-import { mistLoadTimeout, mistScript, mistStaticMedia, mistStrokeUrl } from './music-appearance';
+import { mistLoadTimeout, mistScript, staticMusicMedia, mistStrokeUrl } from './music-appearance';
 import { isOriginalAddress, originalPrepare, refreshedOriginal, verifiedDestination } from './original-playback';
 
 export type Address = {
@@ -39,7 +39,7 @@ export const prepareOnEntry = `(() => {
     selected = tracks.find(row => row[0] === state.songId || row[1] === state.songId);
   } catch {}
   selected ||= tracks[0];
-  if (mist && selected && !matchMedia('${mistStaticMedia}').matches) {
+  if (mist && selected && !matchMedia('${staticMusicMedia}').matches) {
     const id = selected[0];
     window.yunyueMistLyrics = { id, result: fetch('/api/music/' + encodeURIComponent(id) + '?part=lyrics', {signal:AbortSignal.timeout?.(5000)})
       .then(r => r.ok ? r.json() : null).then(data => {
@@ -98,6 +98,68 @@ export function preparePlayback(path: string, explicit = false) {
 }
 
 class PlaybackMessage extends Error {}
+
+// WebKit can keep reporting HAVE_ENOUGH_DATA and never fire waiting while
+// the audio clock is frozen. Track progress only while native audio is playing.
+export function watchNativeBuffer(
+  audio: HTMLAudioElement,
+  signal: AbortSignal,
+  recovering: boolean,
+  address: (() => string) | undefined,
+  resume: (replacement: Address) => void,
+  timeout: () => void,
+) {
+  const stallMs = 1800;
+  const limitMs = 12000;
+  let started = false;
+  let position = 0;
+  let pending: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    clearTimeout(timer);
+    pending?.abort();
+    pending = undefined;
+  };
+  const advancing = () => Math.abs(audio.currentTime - position) >= .05;
+  const active = () => !signal.aborted && !audio.paused && !audio.ended;
+  const watch = () => {
+    cancel();
+    if (!active()) return;
+    position = audio.currentTime;
+    timer = setTimeout(check, stallMs);
+  };
+  async function check() {
+    if (!active()) return;
+    // Background tabs may delay timeupdate even though playback continues.
+    if (advancing()) return watch();
+    timer = setTimeout(() => {
+      if (!active()) return;
+      if (advancing()) watch();
+      else timeout();
+    }, limitMs - stallMs);
+    if (!address || recovering || audio.seeking) return;
+    const attempt = new AbortController();
+    pending = attempt;
+    const replacement = await playbackAddress(address(),
+      AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]),
+    ).catch(() => undefined);
+    // Keep the original connection alive until the replacement is usable.
+    if (replacement && !attempt.signal.aborted && active() && !audio.seeking && !advancing())
+      resume(replacement);
+  }
+  signal.addEventListener('abort', cancel, { once: true });
+  audio.addEventListener('playing', () => { started = true; watch(); }, { signal });
+  audio.addEventListener('timeupdate', () => { if (started && advancing()) watch(); }, { signal });
+  // A replacement may never deliver metadata, or seek immediately on load
+  // without a second waiting event. Bound that entire restart as well.
+  if (recovering) audio.addEventListener('play', () => {
+    timer = setTimeout(() => { if (active()) timeout(); }, limitMs);
+  }, { once: true, signal });
+  audio.addEventListener('seeking', () => { if (started) watch(); }, { signal });
+  for (const name of ['pause', 'ended', 'error'])
+    audio.addEventListener(name, cancel, { signal });
+}
+
 export async function playbackAddress(
   path: string,
   signal: AbortSignal,

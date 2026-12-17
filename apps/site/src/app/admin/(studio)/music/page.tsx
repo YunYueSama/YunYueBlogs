@@ -4,6 +4,7 @@ import { Plus, Pencil, ChevronRight, Search } from 'lucide-react';
 import { catalogChannel, searchCatalog, type CatalogSource } from '@/lib/music-sources/catalog';
 import { librariesFor } from '@/lib/music-sources/libraries';
 import { recordingFor } from '@/lib/music-sources/recording';
+import { playbackPolicy } from '@/lib/music-sources/policy';
 import { addCatalogTrack } from '@/actions/music-catalog';
 import { requireAdmin } from '@/lib/auth';
 import { ThemeSelect } from '@/components/ThemeSelect';
@@ -143,6 +144,7 @@ export default async function MusicWorkbench({
     ...files.map((f): [string, string] => ['file:' + f.id, f.name]),
   ];
   const accountReady = Boolean(process.env.KUGOU_MUSIC_COOKIE_JSON);
+  const policy = playbackPolicy(settings);
   const membership = sources ? await readKugouMembership() : null;
   const accountDate = (date: Date) =>
     new Intl.DateTimeFormat('zh-CN', {
@@ -268,9 +270,7 @@ export default async function MusicWorkbench({
               <summary>
                 <span>
                   {options.find(([v]) => v === selected)?.[1]}
-                  {settings?.musicAccountFallback &&
-                  accountReady &&
-                  (selected === 'xinghai' || selected.startsWith('file:'))
+                  {policy.fallback && (policy.provider === 'xinghai' || policy.provider === 'file')
                     ? ' → 酷狗账号备用'
                     : ''}
                 </span>

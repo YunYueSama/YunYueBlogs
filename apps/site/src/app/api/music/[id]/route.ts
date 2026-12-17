@@ -1,12 +1,12 @@
 import { matchedNeteaseId, recordingFor } from '@/lib/music-sources/recording';
 import { after } from 'next/server';
-import { musicPolicy } from '@/lib/music-sources/policy';
+import { musicPolicy, playbackPolicy } from '@/lib/music-sources/policy';
+import type { CatalogSource } from '@/lib/music-sources/catalog';
 import { firstPlayback } from '@/components/public/first-playback';
 import { kugouRecordings } from '@/components/public/kugou-recordings';
 import { kugouPlayback } from '@/components/public/kugou-playback';
 import { xinghaiPlayback } from '@/components/public/xinghai-playback';
 import { prisma } from '@/lib/prisma';
-import { originalCatalog, originalPlayUrl, usesOriginalMusic } from '@/components/public/original-catalog';
 import { compatibilityRequest, fetchPublishedMetadata } from '@/components/public/legacy-music';
 import { PublishedPlaybackError } from '@/components/public/published-netease';
 import { isQuality, type LyricSet } from '@/components/public/music-types';
@@ -33,6 +33,14 @@ function addressResponse(
       'Server-Timing': `${direct ? 'resolve' : 'account'};dur=${Math.round(performance.now() - started)}`,
     },
   });
+}
+async function firstAddress(direct: Promise<Response>, account: () => Promise<Response>, warm: boolean) {
+  const selected = await firstPlayback(direct, account, warm ? 850 : 0, warm ? 250 : 0);
+  if (selected.headers.get('X-Music-Source') === 'kugou') {
+    // Finish the bounded direct check for the next listener before serverless freeze.
+    after(() => direct.then(() => undefined, () => undefined));
+  }
+  return selected;
 }
 function publicAudio(value: unknown) {
   if (typeof value !== 'string' || /[\\\s]/.test(value)) return '';
@@ -119,32 +127,33 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
       }
     }
   }
+  const { configured, provider, fallback } = playbackPolicy(settings);
+  const canFallback = fallback && Boolean(recording?.kugou);
   if (chosen && !lyricsOnly) {
     const started = performance.now();
     const { selectedPlayback } = await import('@/lib/music-sources/catalog-playback');
-    const backup =
-      chosen !== 'kugou' &&
-      Boolean(recording.kugou && process.env.KUGOU_MUSIC_COOKIE_JSON) &&
-      (settings?.musicProvider === 'xinghai' || settings?.musicProvider === 'file') &&
-      settings.musicAccountFallback;
+    const backup = chosen !== 'kugou' && canFallback;
     const requestedBackup = query.get('provider') === 'account';
     if (requestedBackup && recording.standard) return message('这首歌没有极高版可供账号备用，请使用普通播放。', 409);
     if (requestedBackup && !backup && chosen !== 'kugou') return message('当前音源已关闭账号备用。', 409);
+    const resolve = async (source: CatalogSource, retryDirect = false) => {
+      const result = await selectedPlayback(source, track, Boolean(renewal), query.get('provider') === 'kugou');
+      return addressResponse(result.address, result.provider, started, retryDirect, backup && source !== 'kugou');
+    };
     try {
-      const result = await selectedPlayback(requestedBackup ? 'kugou' : chosen, track, Boolean(renewal),
-        query.get('provider') === 'kugou');
-      return addressResponse(result.address, result.provider, started, false, backup && !requestedBackup);
+      if (requestedBackup) return await resolve('kugou');
+      const direct = resolve(chosen);
+      if (!backup) return await direct;
+      const account = () => resolve('kugou', true);
+      if (chosen === 'xinghai') return await firstAddress(direct, account, xinghaiPlayback.hasFreshToken());
+      // A deleted private file must still report 410, even when an account is available.
+      return await direct.catch(error => {
+        if (error instanceof Error && error.message === 'removed') throw error;
+        return account();
+      });
     } catch (error) {
       const removed = error instanceof Error && error.message === 'removed';
-      let failure = error;
-      if (backup && !requestedBackup && !removed) {
-        const alternative = await selectedPlayback('kugou', track, Boolean(renewal)).catch(error => {
-          failure = error;
-          return null;
-        });
-        if (alternative) return addressResponse(alternative.address, 'kugou', started, true);
-      }
-      if (failure instanceof PublishedPlaybackError) return message(failure.message, failure.status);
+      if (error instanceof PublishedPlaybackError) return message(error.message, error.status);
       return message(
         removed
           ? '这首歌的音源已移除，请站长重新选择音源。'
@@ -161,22 +170,11 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
     kugouRecordings[track.sourceId || '']?.instrumental
   )
     return lyricResponse({ ...lyrics, original: '[00:00.00]纯音乐' });
-  const configured = settings?.musicProvider || 'deployment';
-  const provider =
-    configured === 'deployment'
-      ? process.env.MUSIC_PLAYBACK_PROVIDER === 'xinghai'
-        ? 'xinghai'
-        : 'account'
-      : configured;
-  const fallback =
-    Boolean(process.env.KUGOU_MUSIC_COOKIE_JSON) &&
-    (configured === 'deployment' || settings?.musicAccountFallback === true);
   if (
     !lyricsOnly &&
     (track.sourcePlatform === 'netease' || track.sourcePlatform === 'kugou') &&
     provider !== 'compat'
   ) {
-    const canFallback = fallback && Boolean(recording?.kugou);
     const started = performance.now();
     const refresh = Boolean(renewal);
     const account = async (retryDirect = false) => {
@@ -223,27 +221,11 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
           return addressResponse(data, 'xinghai', started, false, canFallback);
         })();
         if (canFallback) {
-          const selected = await firstPlayback(
-            direct,
-            async () => {
-              const result = await account(true);
-              if (!result) throw new Error('Account unavailable');
-              return result;
-            },
-            warm ? 850 : 0,
-            warm ? 250 : 0,
-          );
-          if (selected.headers.get('X-Music-Source') === 'kugou') {
-            // A serverless invocation can freeze after sending the account address.
-            // Finish the already-started, time-limited verification for the next listener.
-            after(() =>
-              direct.then(
-                () => undefined,
-                () => undefined,
-              ),
-            );
-          }
-          return selected;
+          return await firstAddress(direct, async () => {
+            const result = await account(true);
+            if (!result) throw new Error('Account unavailable');
+            return result;
+          }, warm);
         }
         const result = await direct.catch(() => undefined);
         if (result) return result;
@@ -286,6 +268,7 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
     return message('音乐服务地址无效，请稍后再试。', 503);
   }
   try {
+    const { originalCatalog, originalPlayUrl, usesOriginalMusic } = await import('@/components/public/original-catalog');
     const catalog =
       !lyricsOnly && usesOriginalMusic(settings.musicSourceUrl) ? await originalCatalog() : undefined;
     const key = track.sourcePlatform + ':' + track.sourceId;

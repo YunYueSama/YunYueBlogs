@@ -34,8 +34,11 @@ function addressResponse(
     },
   });
 }
-async function firstAddress(direct: Promise<Response>, account: () => Promise<Response>, warm: boolean) {
-  const selected = await firstPlayback(direct, account, warm ? 850 : 0, warm ? 250 : 0);
+async function firstAddress(direct: Promise<Response>, account: () => Promise<Response>, source: 'xinghai' | 'file') {
+  // A valid Xinghai session does not guarantee this recording is available.
+  // Overlap the metadata lookups sooner, keeping the direct CDN's grace period.
+  const delay = source === 'file' ? 850 : xinghaiPlayback.hasFreshToken() ? 350 : 0;
+  const selected = await firstPlayback(direct, account, delay, delay ? 250 : 0);
   if (selected.headers.get('X-Music-Source') === 'kugou') {
     // Finish the bounded direct check for the next listener before serverless freeze.
     after(() => direct.then(() => undefined, () => undefined));
@@ -145,7 +148,7 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
       const direct = resolve(chosen);
       if (!backup) return await direct;
       const account = () => resolve('kugou', true);
-      if (chosen === 'xinghai') return await firstAddress(direct, account, xinghaiPlayback.hasFreshToken());
+      if (chosen === 'xinghai') return await firstAddress(direct, account, chosen);
       // A deleted private file must still report 410, even when an account is available.
       return await direct.catch(error => {
         if (error instanceof Error && error.message === 'removed') throw error;
@@ -193,7 +196,6 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
         recording &&
         (provider === 'file' || track.sourcePlatform === 'netease' || recording.kugou)
       ) {
-        const warm = provider === 'file' || xinghaiPlayback.hasFreshToken();
         const direct = (async () => {
           if (provider === 'file') {
             const [file, { filePlayback }] = await Promise.all([
@@ -225,7 +227,7 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
             const result = await account(true);
             if (!result) throw new Error('Account unavailable');
             return result;
-          }, warm);
+          }, provider);
         }
         const result = await direct.catch(() => undefined);
         if (result) return result;

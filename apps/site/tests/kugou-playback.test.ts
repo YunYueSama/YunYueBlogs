@@ -41,6 +41,13 @@ test('默认酷狗极高只签发完整同录音，拒绝试听、低档、截�
   assert.equal(payload.id, 'D89573BA09B50EEE2D3C3DA4F8EA1395');
   assert.equal(payload.size, size); assert.equal(payload.quality, '320 kbps');
   assert.ok(!ticket.includes('isolated-test'));
+  // A second reader can hit the server cache after the browser's one-second
+  // validity margin has already elapsed, including on a reload.
+  const clock = t.mock.method(Date, 'now', () => first!.expiresAt - 500);
+  const renewed = await kugouPlayback('1809646618');
+  assert.ok(renewed!.expiresAt > Date.now() + 1000);
+  assert.equal(calls, 2);
+  clock.mock.restore();
   for (const invalid of [{ free_part: true }, { is_free_part: true }, { bitRate: 128000 }, { bitRate: undefined }, { timeLength: 30 }, { url: ['http://example.com/private'] }, { extName: 'flac' }]) {
     body = { ...good, ...invalid };
     await assert.rejects(kugouPlayback('1809646618', true), /完整极高音质/);

@@ -223,9 +223,11 @@ export async function playbackAddress(
     const usable = (data: Address) =>
       data.expiresAt === undefined || data.expiresAt > Date.now() + 1000;
     if (fresh) {
+      const response = await prepared.result;
+      signal.throwIfAborted();
       let failure: unknown;
       try {
-        const data = await read(await prepared.result);
+        const data = await read(response);
         signal.throwIfAborted();
         if (usable(data)) return data;
       } catch (error) {
@@ -234,7 +236,9 @@ export async function playbackAddress(
       }
       if (preparedTracks.get(path) === prepared) preparedTracks.delete(path);
       if (window.yunyueTrackPreparation === prepared) delete window.yunyueTrackPreparation;
-      if (failure instanceof PlaybackMessage) throw failure;
+      // A gateway error during prefetch may already have cleared by the
+      // first click. Reload once, but respect denials and quota responses.
+      if (failure instanceof PlaybackMessage && ![502, 503, 504].includes(response?.status ?? 0)) throw failure;
     }
     // Only completed, usable responses are shared. Cancelling one selection must
     // never attach its aborted request to the next selection of the same song.

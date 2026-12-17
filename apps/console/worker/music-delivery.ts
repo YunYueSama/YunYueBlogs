@@ -74,9 +74,39 @@ export async function deliveryRoute(request:Request,env:DeliveryEnv,path:string)
     if(!requestQuota)throw new HttpError(429,'本站今日播放请求已达到保护阈值，请稍后再试。');
   }
   const quotaMs=performance.now()-quotaStarted,sourceStarted=performance.now();
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);let response:Response;
-  try{response=await fetch(upstream,{method:request.method,headers:upstreamRange?{Range:upstreamRange}:{},redirect:'manual',signal:AbortSignal.any([request.signal,controller.signal])});}catch{throw new HttpError(502,'音频连接暂时不可用，请刷新后重试。');}finally{clearTimeout(timer);}
+  // Only reconnect a stalled first segment, before any headers arrive. Keep
+  // both attempts inside this reservation, using the same verified byte range.
+  const firstSegment = source === 'kugou' && quality === '320 kbps' &&
+    expectedLength !== undefined && expectedLength <= 512 * 1024 && range?.startsWith('bytes=0-');
+  const timeoutMs = 12000, retryAfterMs = 1200;
+  const connect = async (wait: number) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), wait);
+    try {
+      const response = await fetch(upstream, {
+        method: request.method, headers: upstreamRange ? { Range: upstreamRange } : {},
+        redirect: 'manual', signal: AbortSignal.any([request.signal, controller.signal]),
+      });
+      return { controller, response };
+    } catch {
+      if (!controller.signal.aborted || request.signal.aborted)
+        throw new HttpError(502,'音频连接暂时不可用，请刷新后重试。');
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let connection = await connect(firstSegment ? retryAfterMs : timeoutMs);
+  if (!connection && firstSegment && !request.signal.aborted) connection = await connect(timeoutMs - retryAfterMs);
+  if (!connection) throw new HttpError(502,'音频连接暂时不可用，请刷新后重试。');
+  const { controller, response } = connection;
   const sourceMs=performance.now()-sourceStarted;
+  // A denial often has a short error body. A size mismatch here would turn
+  // it into a retryable 502 and charge the player for an identical request.
+  if (response.status >= 400 && response.status < 500) {
+    await response.body?.cancel();
+    throw new HttpError(response.status, response.status === 429
+      ? '音源请求过于频繁，请稍后重试。' : '音源无法提供这段音频，请刷新音源或换一首。');
+  }
   const length=Number(response.headers.get('content-length'));
   if(expectedLength!==undefined&&length!==expectedLength){await response.body?.cancel();throw new HttpError(502,'音频响应大小与请求范围不一致。');}
   if(![200,206].includes(response.status)||!Number.isSafeInteger(length)||length<=0||length>max||response.headers.has('content-encoding')&&response.headers.get('content-encoding')!=='identity'){await response.body?.cancel();throw new HttpError(502,'音频响应暂时不可用。');}

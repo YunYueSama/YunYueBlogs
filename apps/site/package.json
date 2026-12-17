@@ -21,6 +21,7 @@
     "db:postgres": "node scripts/postgres.mjs",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
+    "music:check": "node scripts/check-music.mjs",
     "sync:bangumi": "tsx --env-file=.env scripts/sync-bangumi.ts",
     "perf": "node scripts/measure-performance.mjs"
   },

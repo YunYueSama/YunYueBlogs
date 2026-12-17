@@ -1,5 +1,31 @@
 import { expect, test } from './browser';
 
+// A completed entry prefetch can fail before the first click. The previous
+// successful prefetch fixtures could not catch a cached 502 masking recovery.
+for (const status of [502, 429]) {
+  test(`进音乐页预取返回 ${status}，点击播放只对临时故障重取一次`, async ({ page }) => {
+    let attempts = 0;
+    await page.route('**/api/music/*', route => {
+      if (new URL(route.request().url()).searchParams.has('part')) return route.fulfill({json:{}});
+      if (++attempts === 1) return route.fulfill({status, json:{error:'预取暂不可用'}});
+      return route.fulfill({json:{url:'/studio-audio/study-1.wav'}});
+    });
+    await page.goto('/music');
+    const play = page.getByRole('region', {name:'播放器'}).getByRole('button', {name:'播放', exact:true});
+    await expect(play).toBeEnabled();
+    await expect.poll(() => attempts).toBe(1);
+    await play.click();
+    if (status === 502) {
+      await expect.poll(() => page.locator('audio').evaluate(a => (a as HTMLAudioElement).currentTime),
+        {timeout: 3000}).toBeGreaterThan(.1);
+      expect(attempts).toBe(2);
+    } else {
+      await expect(page.locator('.music-error')).toContainText('预取暂不可用');
+      expect(attempts).toBe(1);
+    }
+  });
+}
+
 // Native WAV fixtures do not exercise MP3 range boundaries, refill or out-of-buffer seeks.
 // 48 kHz MPEG-1 Layer III silence, 320 kbps, 960 bytes and 24 ms per frame.
 test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位', async ({ page }) => {

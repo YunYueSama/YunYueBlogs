@@ -16,7 +16,9 @@ export async function kugouPlayback(id: string, refresh = false, track = kugouRe
   const existing = cache.get(key);
   if (!refresh && existing && existing.until > Date.now()) return existing.result;
   const result = resolve(track, credential);
-  const entry = { until: Date.now() + 60000, result };
+  // The browser rejects addresses with <1 s left. Leave room for delivery
+  // and clock skew so reloading cannot return the same unusable address.
+  const entry = { until: Date.now() + 50000, result };
   cache.set(key, entry);
   try { return await result; }
   catch (error) {

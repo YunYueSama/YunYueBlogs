@@ -8,6 +8,7 @@ import { mockMusicOperation,decodeMusicInput } from './mock-integrations.mjs';
 
 let mf: Miniflare; let db: D1Database;
 let mediaRequests=0;let resolutions=0;let manifestRequests=0;let lastResolve:Record<string,unknown>={};
+const delayedRanges: (string | null)[] = [];
 const resolutionBehaviors=new Map<string,{delay?:number;fail?:boolean;result?:Record<string,unknown>}>();
 const base='https://studio.example.test',secret='c'.repeat(64),csrf='acceptance-csrf',session='a'.repeat(64);
 const audio=new Uint8Array(400000).map((_,i)=>i%251);
@@ -43,6 +44,15 @@ beforeAll(async()=>{
     if(url.hostname==='fs.youthandroid2.kugou.com'){
       mediaRequests++;
       const raw=request.headers.get('range'),range=raw?.match(/^bytes=(\d*)-(\d*)$/);
+      if (url.pathname === '/delayed.mp3') {
+        delayedRanges.push(raw);
+        if (delayedRanges.length === 1) {
+          await new Promise(resolve => setTimeout(resolve, 2400));
+          return new WorkerResponse(null, { status: 504 });
+        }
+      }
+      if (url.pathname === '/denied.mp3') return new WorkerResponse(null, { status: 403 });
+      if (url.pathname === '/limited.mp3') return new WorkerResponse(null, { status: 429 });
       const start=range?(range[1]?Number(range[1]):Math.max(0,audio.length-Number(range[2]))):0;
       const end=range?(range[1]&&range[2]?Math.min(Number(range[2]),audio.length-1):audio.length-1):audio.length-1;
       const bytes=audio.slice(start,end+1);return new WorkerResponse(request.method==='HEAD'?null:bytes,{status:range?206:200,headers:{'Content-Length':String(bytes.length),'Content-Type':'application/octet-stream','Accept-Ranges':'bytes',...(range?{'Content-Range':`bytes ${start}-${end}/${audio.length}`}:{})}});
@@ -197,6 +207,25 @@ describe.sequential('音乐连接、加密设置与边缘传输',()=>{
     expect(response.status).toBe(200);
     const result=await response.json() as {expiresAt:number};
     expect(result.expiresAt).toBeGreaterThan(now+50000);expect(result.expiresAt).toBeLessThanOrEqual(Date.now()+60000);
+  });
+  it('首段源站长时间无响应时只重连一次，保留偏移且只预留一次流量，明确拒绝不重连', async () => {
+    const reserved = async () => Number((await db.prepare(
+      "SELECT SUM(count) AS n FROM rate_limits WHERE key LIKE 'delivery-bytes:%'",
+    ).first<{n:number}>())?.n);
+    const before = await reserved();
+    const request = (name: string) => call(stream({
+      url: 'http://fs.youthandroid2.kugou.com/' + name + '.mp3', offset: 30000,
+    }), 'GET', undefined, { Range: 'bytes=0-524287' });
+    const response = await request('delayed');
+    expect(response.status).toBe(206);
+    expect(response.headers.get('content-range')).toBe('bytes 0-369999/370000');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(audio.slice(30000));
+    expect(delayedRanges).toEqual(['bytes=30000-399999', 'bytes=30000-399999']);
+    expect(await reserved() - before).toBe(370000 + 4096);
+    const requests = mediaRequests;
+    expect((await request('denied')).status).toBe(403);
+    expect((await request('limited')).status).toBe(429);
+    expect(mediaRequests - requests).toBe(2);
   });
   it('MP3/FLAC 正文及 Range 字节保持一致，HEAD 不计字节预留',async()=>{
     await db.prepare("DELETE FROM rate_limits WHERE key LIKE 'delivery-bytes:%'").run();

@@ -16,7 +16,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { savePost } from '@/actions/posts';
 import { MediaPicker } from './MediaPicker';
-import { MarkdownTools } from './MarkdownTools';
+import { MarkdownTools, formatShortcut } from './MarkdownTools';
 import { CodeCopy } from '@/components/content/CodeCopy';
 import { fieldLabels, type PostFields } from './PostFields';
 import { readDraft, removeDraft, writeDraft, type LocalDraft } from './drafts';
@@ -184,6 +184,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
       if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setFocused(false);
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
+        if (event.repeat || event.isComposing || document.querySelector('dialog[open]')) return;
         document.querySelector<HTMLFormElement>('#post-editor')?.requestSubmit();
       }
     };
@@ -300,7 +301,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
             预览
           </button>
         </div>
-        <button disabled={busy || uploading || !!local} form="post-editor" className="editor-save">
+        <button disabled={busy || uploading || !!local} form="post-editor" className="editor-save" title="保存 (Ctrl / ⌘ + S)">
           <SaveIcon size={15} />
           {busy
             ? '正在保存…'
@@ -441,9 +442,11 @@ export function PostEditor({ id, version, fields, options }: Props) {
               onChange={(e) => change('content', e.target.value)}
               ref={body}
               onKeyDown={(e) => {
-                if (e.key === '/' && !e.nativeEvent.isComposing) {
+                formatShortcut(e, insert);
+                const at = e.currentTarget.selectionStart;
+                if (e.key === '/' && !e.nativeEvent.isComposing && (!at || e.currentTarget.value[at-1] === '\n')) {
                   setSlash(true);
-                } else if (e.key === 'Escape') {
+                } else if (slash) {
                   setSlash(false);
                 }
               }}
@@ -517,6 +520,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
           <p>
             保存文稿 <kbd>Ctrl / ⌘ + S</kbd>
           </p>
+          <p>加粗 / 斜体 <kbd>Ctrl / ⌘ + B / I</kbd></p>
           <p>
             搜索创作间 <kbd>Ctrl / ⌘ + K</kbd>
           </p>
@@ -532,14 +536,25 @@ export function PostEditor({ id, version, fields, options }: Props) {
           {focused ? '退出专注' : '专注'}
         </button>
       </footer>
-      <dialog className="studio-drawer" ref={drawer} onCancel={cancel}>
+      <dialog className="studio-drawer publishing-drawer" aria-label="发布设置" ref={drawer} onCancel={cancel}>
         <header>
           <h2>发布设置</h2>
           <button onClick={cancel} aria-label="关闭发布设置">
             关闭
           </button>
         </header>
-        <div className="studio-stack">
+        <div className="studio-stack publication-fields">
+          <section>
+            <h3>发布与展示</h3>
+            <div className="studio-actions">
+              {check('published', '公开到博客')}
+              {check('pinned', '置顶文章')}
+              {check('featured', '设为精选')}
+            </div>
+            <small>{draft.published ? '保存后读者可查看这篇文章。' : serverFields.published ? '保存后将从公开站撤回。' : '保存为草稿，仅站长可见。'}</small>
+          </section>
+          <section>
+          <h3>文章信息</h3>
           <details>
             <summary>高级选项（地址 / 摘要）</summary>
             {text('slug', '文章地址标识', '例如 agent-day-7')}
@@ -565,6 +580,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
               />
             </label>
           </details>
+          <div className="studio-field-grid">
           <label>
             系列名称
             <input
@@ -583,6 +599,7 @@ export function PostEditor({ id, version, fields, options }: Props) {
             ))}
           </datalist>
           {text('seriesOrder', '系列顺序')}
+          </div>
           <label>
             分类
             <input
@@ -620,6 +637,9 @@ export function PostEditor({ id, version, fields, options }: Props) {
               );
             })}
           </div>
+          </section>
+          <section>
+          <h3>封面</h3>
           <div className="studio-actions">
             <MediaPicker label="从素材库选封面" onSelect={(url) => change('coverImage', url)} />
             {draft.coverImage && (
@@ -631,13 +651,11 @@ export function PostEditor({ id, version, fields, options }: Props) {
           {draft.coverImage && <img alt="封面预览" className="studio-photo" src={draft.coverImage} />}
           {text('coverImage', '封面地址', 'HTTPS 或站内素材路径')}
           {check('hideCoverInDetail', '详情页隐藏封面')}
-          {check('pinned', '置顶文章')}
-          {check('featured', '设为精选')}
-          {check('published', '公开到博客')}
+          </section>
         </div>
         <footer>
           <button onClick={cancel}>取消</button>
-          <button onClick={() => drawer.current?.close()}>完成设置</button>
+          <button onClick={() => drawer.current?.close()} title="返回正文，暂不提交">完成设置</button>
           <button
             disabled={uploading || busy || !!local}
             className="studio-primary"

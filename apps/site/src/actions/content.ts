@@ -50,7 +50,7 @@ function refresh(kind: CollectionKind, visible: boolean, slugs: string[] = [], m
   );
   if (!visible) return;
   revalidatePath(sections[kind]);
-  if (['journal', 'projects', 'albums'].includes(kind)) revalidatePath('/api/public-data');
+  if (['journal', 'projects', 'albums', 'photos'].includes(kind)) revalidatePath('/api/public-data');
   if (['journal', 'projects', 'albums', 'photos'].includes(kind)) revalidatePath('/');
   if (kind === 'journal')
     for (const slug of new Set(slugs.filter(Boolean)))
@@ -176,7 +176,7 @@ export async function saveItem(
           description: value('description', 4000),
           coverUrl: url('coverUrl'),
           featured: checked('featured'),
-          order: order(),
+          ...(id ? {} : {order:order()}),
         };
         if (id) await prisma.album.update({ where: { id }, data });
         else await prisma.album.create({ data });
@@ -192,8 +192,16 @@ export async function saveItem(
           caption: value('caption', 4000),
           order: order(),
         };
-        if (id) await prisma.photo.update({ where: { id }, data });
-        else await prisma.photo.create({ data });
+        await prisma.$transaction(async tx => {
+          const current = id ? await tx.photo.findUniqueOrThrow({where:{id},select:{order:true, albumId:true}}) : null;
+          if (current?.albumId === data.albumId) data.order = current.order;
+          else {
+            const last = await tx.photo.aggregate({where:{albumId:data.albumId},_max:{order:true}});
+            data.order = (last._max.order ?? -1) + 1;
+          }
+          if (id) await tx.photo.update({where:{id},data});
+          else await tx.photo.create({data});
+        });
         break;
       }
       case 'friends': {
@@ -293,7 +301,7 @@ export async function setVisibility(
   return { ok: true, message: '已保存。' };
 }
 export async function reorder(
-  kind: 'projects' | 'music' | 'photos',
+  kind: 'projects' | 'music' | 'photos' | 'albums',
   from: string,
   to: string,
   albumId?: string,
@@ -309,6 +317,7 @@ export async function reorder(
           ? await tx.project.findMany(args)
           : kind === 'music'
             ? await tx.track.findMany(args)
+            : kind === 'albums' ? await tx.album.findMany(args)
             : kind === 'photos' && albumId
               ? await tx.photo.findMany({ ...args, where: { albumId } })
               : [];
@@ -330,6 +339,7 @@ export async function reorder(
         const update = { where: { id }, data: { order } };
         if (kind === 'projects') await tx.project.update(update);
         else if (kind === 'music') await tx.track.update(update);
+        else if (kind === 'albums') await tx.album.update(update);
         else await tx.photo.update({ ...update, where: { id, albumId } });
       }
     },

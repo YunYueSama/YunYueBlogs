@@ -46,11 +46,17 @@ function PickerPanel({ onSelect, close }: { onSelect: (url: string) => void; clo
       const response = await fetch('/api/upload', { method: 'POST', body: form });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || '上传失败，请重试。');
-      onSelect(data.url);
+      // The picker can be dismissed or another image chosen during upload.
+      // The file still belongs to the library, not the now-closed editor slot.
+      if (dialog.current?.open) onSelect(data.url);
     } catch (error) { setError(error instanceof Error ? error.message : '上传失败，请重试。'); }
     finally { setUploading(false); }
   }
-  return <dialog ref={dialog} className="studio-media-picker" aria-label="选择素材" onCancel={close} onClose={close}>
+  return <dialog ref={dialog} className="studio-media-picker" aria-label="选择素材"
+    onChange={event=>event.stopPropagation()} onKeyDown={event=>{
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+    }} onCancel={event=>{event.preventDefault();close();}}>
     <header><div><h2>选择图片</h2><small>复用已有素材，或上传一张新图片。</small></div><button type="button" aria-label="关闭素材选择" onClick={close}><X size={20}/></button></header>
     <div className="media-picker-tools">
       <label><Search size={16}/><input autoFocus aria-label="搜索素材" placeholder="搜索文件名" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }}/></label>

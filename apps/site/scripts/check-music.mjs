@@ -3,7 +3,10 @@ import { chromium } from '@playwright/test';
 // Opt-in only. Each selection consumes real provider quota and media bandwidth.
 if (!process.argv[2]) throw Error('请指定要验收的站点，例如 npm run music:check -- https://example.org');
 const url = new URL('/music', process.argv[2]);
-const positions = new Set(process.argv.slice(3).map(Number));
+const args = process.argv.slice(3);
+const seconds = Number(args.find(arg => arg.startsWith('--seconds='))?.slice(10) ?? 1);
+if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw Error('请将 --seconds 设为 1 至 600 秒。');
+const positions = new Set(args.filter(arg => !arg.startsWith('--seconds=')).map(Number));
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -50,8 +53,12 @@ try {
     audio.muted = true;
     document.addEventListener('click', event => {
       const track = event.target.closest('.music-playlist-track')?.closest('[data-track-id]');
-      if (track) window.sample = { id: track.dataset.trackId, started: performance.now() };
+      if (track) window.sample = { id: track.dataset.trackId, started: performance.now(), stalls: [] };
     }, true);
+    audio.addEventListener('waiting', () => {
+      if (window.sample?.ms != null && audio.currentTime > .05)
+        window.sample.stalls.push(audio.currentTime.toFixed(1));
+    });
     audio.addEventListener('playing', () => {
       if (window.sample) window.sample.ms ??= Math.round(performance.now() - window.sample.started);
     });
@@ -63,32 +70,34 @@ try {
     if (positions.size && !positions.has(index + 1)) continue;
     const card = cards.nth(index);
     await card.tap();
-    await page.waitForFunction(id => {
+    await page.waitForFunction(({ id, seconds }) => {
       const audio = document.querySelector('audio[data-yunyue-audio]');
       return window.sample?.id === id && (document.querySelector('.music-error') ||
-        (window.sample.ms != null && !audio.paused && audio.currentTime >= 1));
-    }, id, { timeout: 15000 }).catch(error => {
+        (window.sample.ms != null && !audio.paused && audio.currentTime >= seconds));
+    }, { id, seconds }, { timeout: 15000 + seconds * 1000 }).catch(error => {
       if (error.name !== 'TimeoutError') throw error;
     });
     const state = await page.evaluate(() => {
       const audio = document.querySelector('audio[data-yunyue-audio]');
       return {
         selected: document.querySelector('.music-playlist-track[aria-current]')?.closest('[data-track-id]')?.dataset.trackId,
-        clicked: window.sample?.id, ms: window.sample?.ms, time: audio.currentTime, paused: audio.paused,
+        clicked: window.sample?.id, ms: window.sample?.ms, time: audio.currentTime, paused: audio.paused, stalls: window.sample?.stalls,
         error: Boolean(document.querySelector('.music-error')),
       };
     });
     const ok = state.clicked === id && state.selected === id && state.ms != null &&
-      state.time >= 1 && !state.paused && !state.error;
+      state.time >= seconds && !state.paused && !state.error && !state.stalls.length;
     if (ok) times.push(state.ms);
     else failed++;
     const lookup = sources.get(id);
     console.log([index + 1, name, lookup?.status ?? '-', lookup?.source ?? '-', lookup?.quality ?? '-',
-      lookup?.lookup >= 0 ? lookup.lookup + ' ms' : '-', ok ? state.ms + ' ms' : '起播失败',
+      lookup?.lookup >= 0 ? lookup.lookup + ' ms' : '-', state.ms != null ? state.ms + ' ms' : '起播失败',
+      ...(state.stalls?.length ? ['等待位置 ' + state.stalls.join('、') + ' 秒'] : []),
+      ...(!ok ? ['未通过，进度 ' + state.time.toFixed(1) + ' 秒'] : []),
       ...(ok && state.ms > 3000 ? ['超过 3 秒'] : [])].join('\t'));
   }
   const slow = times.filter(ms => ms > 3000).length;
-  console.log(`共 ${times.length + failed} 首，起播失败 ${failed} 首，起播超过 3 秒 ${slow} 首。`);
+  console.log(`共 ${times.length + failed} 首，每首检查 ${seconds} 秒，未通过 ${failed} 首，起播超过 3 秒 ${slow} 首。`);
   if (times.length) {
     times.sort((a, b) => a - b);
     const percentile = p => times[Math.ceil(p * times.length) - 1];

@@ -1,14 +1,16 @@
 'use client';
 import { createContext, useContext, useState } from 'react';
 import { useUnsavedNavigation } from './useUnsavedNavigation';
-import { StudioForm, Save } from './Form';
+import { StudioForm } from './Form';
 import type { FormAction } from './fields';
 import { StudioImage } from './StudioImage';
 import { MediaPicker } from './MediaPicker';
 import { themes } from '../public/ThemeSwitcher';
 
 const SiteChanged = createContext<(() => void) | undefined>(undefined);
-export function SiteForm({ action, children }: { action: FormAction; children: React.ReactNode }) {
+export function SiteForm({ action, children, label = '保存站点设置' }: {
+  action: FormAction; children: React.ReactNode; label?: string;
+}) {
   const [dirty, setDirty] = useState(false);
   useUnsavedNavigation(dirty);
   function changed() {
@@ -16,12 +18,9 @@ export function SiteForm({ action, children }: { action: FormAction; children: R
   }
   return (
     <SiteChanged.Provider value={changed}>
-      <StudioForm action={action} onChange={changed} onSaved={() => setDirty(false)}>
+      <StudioForm action={action} onChange={changed} onSaved={() => setDirty(false)}
+        editor={{dirty, label}}>
         {children}
-        <div className="site-save">
-          <Save>保存站点设置</Save>
-          {dirty && <small>有未保存的修改</small>}
-        </div>
       </StudioForm>
     </SiteChanged.Provider>
   );

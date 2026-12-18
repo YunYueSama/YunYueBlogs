@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   const page = adminPage(params.get('page') || undefined);
   const query = (params.get('q') || '').trim().slice(0, 160);
   const rows = await prisma.media.findMany({
-    where: query ? { filename: { contains: query } } : {},
+    where: { deletedAt: null, ...(query && { filename: { contains: query } }) },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     skip: (page - 1) * 24, take: 25,
     select: { id: true, url: true, filename: true, size: true },

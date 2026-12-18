@@ -9,6 +9,8 @@ import {
   Feather,
   Library,
   Images,
+  GalleryHorizontal,
+  CloudUpload,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -21,6 +23,7 @@ import {
 import { setTheme, themes } from '../public/ThemeSwitcher';
 import { clearDrafts } from './drafts';
 import { useUnsavedNavigation } from './useUnsavedNavigation';
+import { StudioNotices } from './Form';
 
 // The rail can paint before hydration. Keep only the search intent until React takes over.
 declare global {
@@ -65,14 +68,9 @@ const workspaces = [
     ],
   },
   { text: '书架', icon: Library, items: [['/admin/bangumi', 'ACG 书架']] },
-  {
-    text: '素材',
-    icon: Images,
-    items: [
-      ['/admin/media', '素材库'],
-      ['/admin/photowall', '相册', '相册管理'],
-    ],
-  },
+  { text: '素材库', icon: Images, items: [['/admin/media', '素材库']] },
+  { text: '相册', icon: GalleryHorizontal, items: [['/admin/photowall', '相册', '相册管理']] },
+  { text: '图床', icon: CloudUpload, items: [['/admin/imagebed', '图床', '图床设置']] },
   {
     text: '站点',
     icon: Settings,
@@ -375,7 +373,7 @@ export function AdminShell({
       </dialog>
       <main inert={opened || undefined} className="studio-main">
         {error && <p role="alert">{error}</p>}
-        <BarContext.Provider value={breadcrumb}>{children}</BarContext.Provider>
+        <BarContext.Provider value={breadcrumb}><StudioNotices>{children}</StudioNotices></BarContext.Provider>
       </main>
     </div>
   );

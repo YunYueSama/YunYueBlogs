@@ -26,6 +26,29 @@ for (const status of [502, 429]) {
   });
 }
 
+test('预取没有响应头时点击后及时另取一次，迟到的回复不能换掉当前音频', async ({ page }) => {
+  let calls = 0;
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/music/*', async route => {
+    if (new URL(route.request().url()).searchParams.has('part')) return route.fulfill({ json: {} });
+    const first = ++calls === 1;
+    if (first) await blocked;
+    await route.fulfill({ json: { url: first ? '/studio-audio/study-2.wav' : '/studio-audio/study-1.wav' } });
+  });
+  try {
+    await page.goto('/music');
+    const play = page.getByRole('region', {name:'播放器'}).getByRole('button', {name:'播放', exact:true});
+    await expect(play).toBeEnabled();
+    await expect.poll(() => calls).toBe(1);
+    await play.click();
+    await expect.poll(() => page.locator('audio').evaluate(a => (a as HTMLAudioElement).currentTime),
+      { timeout: 3000, intervals: [100] }).toBeGreaterThan(.1);
+  } finally { release(); }
+  await expect(page.locator('audio')).toHaveAttribute('src', /study-1.wav/);
+  expect(calls).toBe(2);
+});
+
 // Native WAV fixtures do not exercise MP3 range boundaries, refill or out-of-buffer seeks.
 // 48 kHz MPEG-1 Layer III silence, 320 kbps, 960 bytes and 24 ms per frame.
 test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位', async ({ page }) => {
@@ -120,11 +143,11 @@ test('首包只有 16 KiB 时等候安全余量，不等整段下载完成', asy
 
 // The first chunk plays for ~4.9 s, then the connection stays open without sending
 // another byte. Waiting for the full request timeout used to empty the decoder.
-test('分段传输中途停住时只续取未收到的字节，播放不中断', async ({ page }) => {
+for (const cut of [65536, 196608]) test('分段传输在 ' + cut + ' 字节停住时只续取未收到的字节，播放不中断', async ({ page }) => {
   await page.route('**/api/music/*', route => route.fulfill({json:{
     url:'/public/music/stream?ticket=test&signature=test',quality:'320 kbps',durationMs:13104,
   }}));
-  await page.addInitScript(() => {
+  await page.addInitScript(cut => {
     const original = window.fetch;
     const bytes = new Uint8Array(960 * 546);
     for (let i = 0; i < bytes.length; i += 960) bytes.set([255,251,228,0],i);
@@ -137,7 +160,7 @@ test('分段传输中途停住时只续取未收到的字节，播放不中断',
       const stream = new ReadableStream({
         start(out) {
           if (!from) {
-            out.enqueue(bytes.slice(0, 196608));
+            out.enqueue(bytes.slice(0, cut));
             options?.signal?.addEventListener('abort', () => out.error(new Error('aborted')));
           } else {
             out.enqueue(bytes.slice(from));
@@ -149,7 +172,7 @@ test('分段传输中途停住时只续取未收到的字节，播放不中断',
         'content-range':'bytes '+from+'-'+(bytes.length-1)+'/'+bytes.length,'content-type':'audio/mpeg',
       }}));
     };
-  });
+  }, cut);
   await page.goto('/');
   const audio = page.locator('audio');
   await audio.evaluate(el => el.addEventListener('waiting', () => {
@@ -157,7 +180,7 @@ test('分段传输中途停住时只续取未收到的字节，播放不中断',
   }));
   await page.locator('.home-radio .radio-play').click();
   await expect.poll(() => audio.evaluate(el => (el as HTMLAudioElement).currentTime), {timeout:8500}).toBeGreaterThan(5.2);
-  await expect(audio).toHaveAttribute('data-requests', 'bytes=0-524287 bytes=196608-524159 ');
+  await expect(audio).toHaveAttribute('data-requests', 'bytes=0-524287 bytes='+cut+'-524159 ');
   await expect(audio).not.toHaveAttribute('data-stalled','true');
 });
 

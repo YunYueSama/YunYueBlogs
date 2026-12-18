@@ -7,9 +7,9 @@ export const metadata = { title: '视觉档案' };
 export default async function Page() {
   const albums = await prisma.album.findMany({
     include: { photos: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
-    orderBy: [{ featured: 'desc' }, { order: 'asc' }, { id: 'asc' }],
+    orderBy: [{ order: 'asc' }, { id: 'asc' }],
   });
-  const lead = albums[0];
+  const lead = albums.find(album=>album.featured) || albums[0];
   return (
     <div className="content-wrap collection-page gallery-page">
       <PageTitle
@@ -25,10 +25,10 @@ export default async function Page() {
       {lead ? (
         <>
           <a className="photo-feature" href={'#album-' + lead.slug}>
-            {usableImage(lead.coverUrl) && (
+            {usableImage(lead.coverUrl || lead.photos[0]?.imageUrl) && (
               <img
                 alt=""
-                {...imageProps(lead.coverUrl, 960, '(max-width:767px) 92vw, 90vw')}
+                {...imageProps(lead.coverUrl || lead.photos[0].imageUrl, 960, '(max-width:767px) 92vw, 90vw')}
                 fetchPriority="high"
               />
             )}

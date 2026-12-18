@@ -5,7 +5,7 @@ const followingRange = 1536 * 1024;
 // The first 512 KiB lasts about 13 s. Leave the first three seconds for short
 // previews, then allow more time for a new connection on subsequent refills.
 const firstRefillSeconds = 10;
-const refillSeconds = 15;
+const refillSeconds = 22;
 
 export function bufferRelay(
   audio: HTMLAudioElement,
@@ -59,8 +59,11 @@ export function bufferRelay(
         let timer: ReturnType<typeof setTimeout> | undefined;
         const watchdog = () => {
           clearTimeout(timer);
-          const budget = (bufferedAhead() - 2.5) * 1000;
-          const wait = attempt || (!next && !used) ? 8000 : Math.min(8000, Math.max(1800, budget));
+          // 64 KiB is only 1.64 s at 320 kbps. Retrying after a fixed 1.8 s
+          // guarantees an underrun if the first packet is the last one received.
+          const ahead = bufferedAhead();
+          const budget = Math.max(450, Math.min(ahead * 400, (ahead - 2.5) * 1000));
+          const wait = attempt ? 8000 : !next && !sent ? 3000 : Math.min(8000, budget);
           timer = setTimeout(() => connection.abort(), wait);
         };
         watchdog();
@@ -94,12 +97,13 @@ export function bufferRelay(
             used += value.length;
             // 64 KiB gives the first frame ~1.6 s of runway. Feed smaller
             // batches when low, even when the next packet is delayed.
-            const batch = (next || sent) && bufferedAhead() < 4 ? 16384 : 65536;
+            const ahead = bufferedAhead();
+            const batch = !next && !sent ? 65536 : ahead < 2 ? 4096 : ahead < 4 ? 16384 : 65536;
             if (used - sent >= batch) {
               await append(data.subarray(sent, used));
               sent = used;
+              watchdog();
             }
-            watchdog();
           }
         } catch (error) {
           if (signal.aborted) return;

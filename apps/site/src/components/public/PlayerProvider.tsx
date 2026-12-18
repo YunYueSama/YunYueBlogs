@@ -50,6 +50,9 @@ type Model = {
   setLyricsVisible: (visible: boolean) => void;
 };
 const PlayerContext = createContext<Model | undefined>(undefined);
+// Navigation only needs an intent handler, not the player's time updates.
+const MusicIntent = createContext<() => void>(() => {});
+export const useMusicIntent = () => useContext(MusicIntent);
 export function usePlayer() {
   const context = useContext(PlayerContext);
   if (!context) throw new Error('PlayerProvider is required.');
@@ -523,6 +526,7 @@ export function PlayerProvider({
     if (immediate) prepare();
     else hoverTimer.current = setTimeout(prepare, 65);
   }, [tracks, defaultQuality]);
+  const prepareCurrent = useCallback(() => prepareTrack(selected.current, true), [prepareTrack]);
   function toggle() {
     const audio = audioRef.current;
     if (wantsPlayback.current || (audio && !audio.paused)) {
@@ -654,7 +658,7 @@ export function PlayerProvider({
           }
         }}
       />
-      {children}
+      <MusicIntent.Provider value={prepareCurrent}>{children}</MusicIntent.Provider>
     </PlayerContext.Provider>
   );
 }

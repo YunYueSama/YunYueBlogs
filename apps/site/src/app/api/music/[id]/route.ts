@@ -38,7 +38,9 @@ async function firstAddress(direct: Promise<Response>, account: () => Promise<Re
   // A valid Xinghai session does not guarantee this recording is available.
   // Overlap the metadata lookups sooner, keeping the direct CDN's grace period.
   const delay = source === 'file' ? 850 : xinghaiPlayback.hasFreshToken() ? 350 : 0;
-  const selected = await firstPlayback(direct, account, delay, delay ? 250 : 0);
+  // A verified direct CDN starts in ~0.15 s here, while a fresh relay can
+  // take another 1–3 s. Include the token handshake on a cold function.
+  const selected = await firstPlayback(direct, account, delay, source === 'file' ? 250 : delay ? 450 : 700);
   if (selected.headers.get('X-Music-Source') === 'kugou') {
     // Finish the bounded direct check for the next listener before serverless freeze.
     after(() => direct.then(() => undefined, () => undefined));

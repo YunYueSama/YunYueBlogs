@@ -9,6 +9,7 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 import { CommandPalette } from './CommandPalette';
 import { Dialog } from './Dialog';
 import { Hitokoto } from './Quotes';
+import { useMusicIntent } from './PlayerProvider';
 
 const navigation = [
   ['/', '首页'],
@@ -45,6 +46,7 @@ export function Header({ quote }: { quote: string }) {
   const [pending, startTransition] = useTransition();
   const [destination, setDestination] = useState(path);
   const prefetched = useRef(new Map<string, number>());
+  const prepareMusic = useMusicIntent();
   const intent = (href: string) => {
     if (href === path || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
     if ((prefetched.current.get(href) || 0) > Date.now()) return;
@@ -53,6 +55,7 @@ export function Header({ quote }: { quote: string }) {
   };
   const navigate = (event: { preventDefault(): void }, href: string) => {
     event.preventDefault();
+    if (href === '/music' && path !== href) prepareMusic();
     setDestination(href);
     showDrawer(false);
     startTransition(() => router.push(href));

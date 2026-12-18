@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { revalidatePath } from 'next/cache';
 import { getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { uploadImagebed } from '@/lib/imagebed';
 import { sameOrigin } from '@/components/admin/request-origin';
 import {
   mediaStore,
@@ -51,13 +52,6 @@ export async function POST(request: Request) {
   const limit = mediaUploadLimitMb(),
     maxFile = limit * 1024 * 1024,
     maxBody = maxFile + 32768;
-  let storage;
-  try {
-    storage = mediaStore();
-  } catch (error) {
-    if (error instanceof MediaStorageError) return failure(503, error.message);
-    throw error;
-  }
   if (Number(request.headers.get('content-length')) > maxBody)
     return failure(413, `单张图片限 ${limit} MB。`);
   const form = await limitedForm(request, maxBody);
@@ -89,29 +83,28 @@ export async function POST(request: Request) {
   } catch {
     return failure(400, '图片无法解码或尺寸过大，请更换文件。');
   }
-  const thumbnail = await sharp(bytes).resize({width:480,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:76}).toBuffer();
-  const name = randomUUID() + '.v2.webp',
+  const imagebed = await prisma.imagebedSetting.findUnique({where:{id:'default'}});
+  const name = randomUUID() + (imagebed?.enabled ? '.webp' : '.v2.webp'),
     filename = file.name.split(/[\\/]/).pop()?.slice(0, 160) || name;
+  const register = (url: string) => prisma.$transaction(async (tx) => {
+    await tx.media.create({ data: { filename, url, mimeType: 'image/webp', size: bytes.byteLength } });
+    if (typeof albumId === 'string' && albumId) {
+      const last = await tx.photo.aggregate({ where: { albumId }, _max: { order: true } });
+      await tx.photo.create({ data: {
+        albumId, imageUrl: url, title: filename.replace(/\.[^.]+$/, ''), order: (last._max.order ?? -1) + 1,
+      } });
+    }
+  });
   let url;
   try {
-    url = await storeAndRegister(storage, name, bytes, async (url) => {
-      await storeAndRegister(storage, name.replace(/\.webp$/,'.thumb.webp'), thumbnail, () => prisma.$transaction(async (tx) => {
-        await tx.media.create({
-          data: { filename, url, mimeType: 'image/webp', size: bytes.byteLength },
-        });
-        if (typeof albumId === 'string' && albumId) {
-          const last = await tx.photo.aggregate({ where: { albumId }, _max: { order: true } });
-          await tx.photo.create({
-            data: {
-              albumId,
-              imageUrl: url,
-              title: filename.replace(/\.[^.]+$/, ''),
-              order: (last._max.order ?? -1) + 1,
-            },
-          });
-        }
-      })); },
-    );
+    if (imagebed?.enabled) url = await uploadImagebed(imagebed.encryptedToken, bytes, name, register);
+    else {
+      const storage = mediaStore();
+      const thumbnail = await sharp(bytes).resize({width:480,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:76}).toBuffer();
+      url = await storeAndRegister(storage, name, bytes, async (url) => {
+        await storeAndRegister(storage, name.replace(/\.webp$/,'.thumb.webp'), thumbnail, () => register(url));
+      });
+    }
   } catch (error) {
     if (error instanceof MediaStorageError) return failure(503, error.message);
     throw error;
@@ -120,6 +113,8 @@ export async function POST(request: Request) {
   if (albumId) {
     revalidatePath('/admin/photowall');
     revalidatePath('/photowall');
+    revalidatePath('/');
+    revalidatePath('/api/public-data');
   }
   return Response.json({ url, filename }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
 }

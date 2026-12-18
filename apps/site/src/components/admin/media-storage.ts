@@ -31,7 +31,7 @@ export function mediaDirectory() {
   return override || join(process.cwd(), 'public', 'uploads');
 }
 
-export function mediaStore(request: typeof fetch = fetch): MediaStore {
+export function mediaStore(request: typeof fetch = fetch): MediaStore & { label: string } {
   const {
     R2_ACCOUNT_ID: account,
     R2_BUCKET_NAME: bucket,
@@ -98,6 +98,7 @@ export function mediaStore(request: typeof fetch = fetch): MediaStore {
         throw new MediaStorageError('对象存储操作未完成，请检查存储桶权限与连接。');
     };
     return {
+      label: 'Cloudflare R2',
       async put(name, bytes) {
         await transfer('PUT', name, bytes);
         return new URL('/uploads/' + name, cdn).href;
@@ -107,6 +108,7 @@ export function mediaStore(request: typeof fetch = fetch): MediaStore {
   }
   if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) {
     return {
+      label: 'Vercel Blob',
       async put(name, bytes) {
         try {
           const blob = await put('uploads/' + name, bytes, {
@@ -138,6 +140,7 @@ export function mediaStore(request: typeof fetch = fetch): MediaStore {
   if (!dir)
     throw new MediaStorageError('当前部署未连接持久图片存储。请连接 Vercel Blob 或 R2，或引用已上传的公开图片。');
   return {
+    label: '本机目录',
     async put(name, bytes) {
       try {
         await mkdir(dir, { recursive: true });

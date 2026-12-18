@@ -6,6 +6,7 @@ import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { CollectionEditor } from '@/components/admin/CollectionEditor';
 import { MediaUploader } from '@/components/admin/MediaUploader';
+import { UploadDestination } from '@/components/admin/UploadDestination';
 import { mediaUploadLimitMb } from '@/components/admin/media-storage';
 import Link from 'next/link';
 import { Ordered, CoverButton, OrderScope } from '@/components/admin/WorkControls';
@@ -39,28 +40,35 @@ export default async function PhotoMediaManager({
   return (
     <>
       <StudioBar>
-        <CollectionEditor kind="albums" title="新建相册" label="新建相册" />
+        <CollectionEditor kind="albums" title="新建相册" label="新建相册" initial={{order:(albums.at(-1)?.order ?? -1)+1}}/>
       </StudioBar>
-      <h1 className="desk-title">相册管理</h1>
-
+      <h1 className="desk-title">{album ? album.title : '相册管理'}<small>{album ? album._count.photos + ' 张照片' : albums.length + ' 个相册'}</small></h1>
+      <div className="media-tools">
+        <Link href={album ? '/admin/photowall' : '/admin/media'}>{album ? '← 全部相册' : '打开素材库'}</Link>
+        <UploadDestination/>
+      </div>
       {!album ? (
-        <div className="album-grid">
-          {albums.map((a) => (
-            <Link key={a.id} className="album-tile" href={'?album=' + a.id}>
-              {(a.coverUrl || a.photos[0]) && (
-                <img src={imageVariant(a.coverUrl || a.photos[0].imageUrl, 480)} loading="lazy" alt="" />
-              )}
-              <strong>{a.title}</strong>
-              <small>{a._count.photos} 张照片</small>
-            </Link>
-          ))}
-        </div>
+        <OrderScope entries={albums.map(({id,order})=>({id,order}))}>
+          <div className="album-grid album-collection">
+            {albums.map(({_count, photos, ...a}) => (
+              <Ordered kind="albums" key={a.id} id={a.id}>
+                <Link className="album-tile" href={'?album=' + a.id}>
+                  {a.coverUrl || photos[0] ? (
+                    <img src={imageVariant(a.coverUrl || photos[0].imageUrl, 480)} loading="lazy" alt="" />
+                  ) : <span className="empty-cover">添加第一张照片</span>}
+                  <strong>{a.title}</strong>
+                  <small>{_count.photos} 张照片{a.featured && ' · 首页精选'}</small>
+                </Link>
+                <CollectionEditor kind="albums" initial={a} title="相册设置" label="相册设置"/>
+              </Ordered>
+            ))}
+          </div>
+          {!albums.length && <p className="desk-empty">新建相册后，可以上传照片或从素材库选图。</p>}
+        </OrderScope>
       ) : (
         <>
           <div className="studio-links">
-            <Link href="/admin/photowall">← 全部相册</Link>
-            <h2>{album.title}</h2>
-            <CollectionEditor kind="albums" id={album.id} title="相册设置" label="相册设置" />
+            <CollectionEditor kind="albums" initial={album} title="相册设置" label="相册设置" />
             <CollectionEditor
               kind="photos"
               title="引用已有图片"
@@ -70,7 +78,7 @@ export default async function PhotoMediaManager({
           </div>
           <MediaUploader albumId={album.id} limitMb={mediaUploadLimitMb()} />
           <OrderScope entries={photos.map(({ id, order }) => ({ id, order }))}>
-            <div className="album-grid">
+            <div className="album-grid photo-collection">
               {photos.map((p) => (
                 <Ordered kind="photos" albumId={album.id} id={p.id} key={p.id}>
                   <img
@@ -79,13 +87,16 @@ export default async function PhotoMediaManager({
                     alt={p.title}
                     loading="lazy"
                   />
-                  <StudioForm action={editPhotoText.bind(null, p.id)}>
-                    <input aria-label="照片标题" name="title" defaultValue={p.title} />
-                    <input aria-label="照片说明" name="caption" defaultValue={p.caption} />
+                  <StudioForm action={editPhotoText.bind(null, p.id)} inlineSave>
+                    <input key={'title'+p.title} aria-label="照片标题" name="title" placeholder="照片标题" defaultValue={p.title} />
+                    <input key={'caption'+p.caption} aria-label="照片说明" name="caption" placeholder="添加照片说明" defaultValue={p.caption} />
                     <Save>保存说明</Save>
                   </StudioForm>
-                  <CoverButton albumId={album.id} id={p.id} />
-                  <CollectionEditor kind="photos" id={p.id} title="编辑照片" />
+                  <div className="studio-actions">
+                    <CoverButton albumId={album.id} id={p.id} />
+                    <CollectionEditor kind="photos" initial={p} title="编辑照片" label="编辑照片"
+                      albums={albums.map(a=>[a.id,a.title])}/>
+                  </div>
                 </Ordered>
               ))}
             </div>

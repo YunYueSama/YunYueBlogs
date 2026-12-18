@@ -14,6 +14,15 @@ import {
 } from 'lucide-react';
 import { MediaPicker } from './MediaPicker';
 
+export function formatShortcut(event: React.KeyboardEvent, insert: (prefix:string, suffix:string)=>void) {
+  if (event.nativeEvent.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'b' && key !== 'i') return;
+  event.preventDefault();
+  const marker = key === 'b' ? '**' : '*';
+  insert(marker, marker);
+}
+
 /** Shared writing controls for articles and long journal entries. */
 export function MarkdownTools({
   insert,
@@ -43,7 +52,7 @@ export function MarkdownTools({
           key={label}
           type="button"
           aria-label={label}
-          title={label}
+          title={label === '加粗' ? '加粗 (Ctrl / ⌘ + B)' : label === '斜体' ? '斜体 (Ctrl / ⌘ + I)' : label}
           disabled={disabled}
           onClick={() => insert(prefix, suffix)}
         >

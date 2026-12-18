@@ -44,7 +44,8 @@ function TrackForm({track,options,provider,canChoose,reset}: Props & {reset:()=>
   function mark(){const el=lyricInput.current;if(!el)return;const value=`[${String(Math.floor(time/60)).padStart(2,'0')}:${(time%60).toFixed(2).padStart(5,'0')}]`;const at=el.selectionStart;setOriginal(original.slice(0,at)+value+original.slice(el.selectionEnd));setDirty(true);requestAnimationFrame(()=>{el.focus();el.setSelectionRange(at+value.length,at+value.length);});}
   return <div className="track-editor">
     <nav className="studio-segments" aria-label="曲目编辑"><button type="button" aria-pressed={tab==='basic'} onClick={()=>setTab('basic')}>基础资料</button><button type="button" aria-pressed={tab==='lyrics'} onClick={()=>setTab('lyrics')}>歌词</button></nav>
-    <StudioForm action={saveItem.bind(null,'music')} onSaved={()=>setDirty(false)} onChange={()=>setDirty(true)}>
+    <StudioForm action={saveItem.bind(null,'music')} onSaved={()=>setDirty(false)} onChange={()=>setDirty(true)}
+      editor={{dirty,label:'保存修改',hint:'资料和歌词一并保存',reset:()=>{if(window.confirm('放弃这次未保存的修改并恢复服务器版本？'))reset();}}}>
       <input type="hidden" name="id" value={track.id}/><input type="hidden" name="order" value={track.order}/>
       <input type="hidden" name="lrcText" value={original}/><input type="hidden" name="translationText" value={translation}/><input type="hidden" name="romajiText" value={romaji}/>
       <div hidden={tab!=='basic'} className="studio-stack">
@@ -65,7 +66,6 @@ function TrackForm({track,options,provider,canChoose,reset}: Props & {reset:()=>
         <small>{!lines.length?'暂无时间轴':isInstrumentalLyrics(lines)?'纯音乐':lines.some(line=>line.words?.length)?'逐词时间已导入':'逐行同步'} · 预览使用前台的时间配对和歌词样式</small>
         <details><summary>罗马音</summary><textarea aria-label="罗马音 LRC" value={romaji} onChange={e=>setRomaji(e.target.value)} rows={6}/></details>
       </div>}
-      <div className="editor-save-row"><Save>保存修改</Save>{dirty&&<button type="button" onClick={()=>{if(window.confirm('放弃这次未保存的修改并恢复服务器版本？'))reset();}}>放弃修改</button>}<small>{dirty?'有未保存的修改':'音源、资料和歌词一并保存'}</small></div>
     </StudioForm>
     <div className="track-audition-bar"><div className="studio-actions"><button type="button" disabled={busy} onClick={preview}>{busy?'正在取址…':url?'重新取址':'试播曲目'}</button><small role="status">{status}</small></div><StudioAudio url={url} title={track.title} autoPlay onTime={setTime} onClock={setClock} onPlayingChange={setPlaying}/></div>
     <details className="editor-danger"><summary>删除曲目</summary><StudioForm action={removeItem.bind(null,'music')} confirm={'永久删除「'+track.title+'」及其歌词记录？公开歌单将移除这首歌，无法恢复。'} onSaved={()=>setDirty(false)}><input type="hidden" name="id" value={track.id}/><Save danger>删除此项</Save></StudioForm></details>

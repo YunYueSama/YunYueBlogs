@@ -142,7 +142,7 @@ export default async function SettingsManager({ searchParams }: { searchParams: 
                 </StudioForm>
                 <div className="studio-actions">
                   <Visibility kind="friends" id={item.id} value={item.active} label="展示" />
-                  <CollectionEditor kind="friends" id={item.id} title="编辑友链" />
+                  <CollectionEditor kind="friends" initial={item} title="编辑友链" />
                 </div>
               </article>
             ))}

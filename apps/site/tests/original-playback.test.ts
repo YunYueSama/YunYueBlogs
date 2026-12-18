@@ -105,7 +105,7 @@ test('正式域初访预备默认曲，恢复上次的非默认曲会与点击�
     const browser = {};
     (globalThis as unknown as { window: Partial<Window> }).window = browser;
     runInNewContext(prepareOnEntry, {
-      URL, AbortSignal, window: browser, location: {origin:'https://yunyuesama.cn'},
+      URL, AbortSignal, AbortController, window: browser, location: {origin:'https://yunyuesama.cn'},
       navigator: {onLine:true}, document: {currentScript: {dataset: {tracks: JSON.stringify(rows), quality: 'high'}}},
       sessionStorage: {getItem: () => saved ? JSON.stringify({songId:'netease:' + id, quality: 'standard'}) : null},
       fetch: async (raw: string) => {

@@ -14,6 +14,7 @@ import { Pagination } from '@/components/admin/Pagination';
 import { adminPage, ADMIN_PAGE_SIZE } from '@/lib/admin-pagination';
 import { saveMusicSettings } from '@/actions/settings';
 import { Save, StudioForm } from '@/components/admin/Form';
+import { SiteForm } from '@/components/admin/SettingFields';
 import { CatalogSelectors, CatalogTrial, SourceChoice, SourceUpload, SourceFiles } from '@/components/admin/MusicSources';
 import { importMusicSource } from '@/actions/music-sources';
 import { kugouRecordings } from '@/components/public/kugou-recordings';
@@ -279,7 +280,7 @@ export default async function MusicWorkbench({
                   <Pencil size={14} />
                 </span>
               </summary>
-              <StudioForm action={saveMusicSettings}>
+              <SiteForm action={saveMusicSettings} label="保存">
                 <SourceChoice
                   value={selected}
                   options={options}
@@ -302,8 +303,7 @@ export default async function MusicWorkbench({
                     options={qualityOptions}
                   />
                 </label>
-                <Save />
-              </StudioForm>
+              </SiteForm>
             </details>
             {membership && (
               <details className="source-membership">

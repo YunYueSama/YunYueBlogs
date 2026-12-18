@@ -59,10 +59,16 @@ export function ShelfReview({
           save('comment', String(new FormData(e.currentTarget).get('comment') || ''));
         }}
       >
-        <input name="comment" aria-label="短评" defaultValue={comment} placeholder="写短评，回车保存" />
+        <input name="comment" aria-label="短评" defaultValue={comment} placeholder="写短评，回车保存"
+          disabled={pending} onInput={()=>setMsg('有未保存的修改')} onKeyDown={event=>{
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}/>
         <button disabled={pending}>保存短评</button>
       </form>
-      <small role="status">{msg}</small>
+      <small role="status">{pending ? '正在保存…' : msg}</small>
     </div>
   );
 }

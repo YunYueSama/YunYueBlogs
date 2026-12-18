@@ -36,7 +36,7 @@ export default async function ProjectsPage() {
               </div>
               <div className="studio-actions">
                 <Visibility kind="projects" id={row.id} value={row.featured} label="首页精选" />
-                <CollectionEditor kind="projects" id={row.id} title={row.name} />
+                <CollectionEditor kind="projects" initial={row} title={row.name} />
               </div>
             </Ordered>
           ))}

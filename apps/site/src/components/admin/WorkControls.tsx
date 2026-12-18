@@ -6,7 +6,8 @@ import { ArrowUp, ArrowDown, Disc3, GripVertical, Pencil, Upload, FileUp, X } fr
 import { setVisibility, reorder, usePhotoCover } from '@/actions/content';
 import { StudioImage } from './StudioImage';
 import { imageVariant } from '@/lib/image-variants';
-import { mediaReferences } from '@/actions/media-references';
+import { mediaReferences, setMediaDeleted } from '@/actions/media-references';
+import { CopyLink, useStudioNotice } from './Form';
 export function Drawer({
   title,
   icon,
@@ -192,7 +193,13 @@ export function SearchInput({
     />
   );
 }
-export function MediaTile({ url, name }: { url: string; name: string }) {
+export function MediaTile({ id, url, name, deleted, sizeKb }: {
+  id: string; url: string; name: string; deleted: boolean; sizeKb: number;
+}) {
+  const announce = useStudioNotice();
+  const [pending, start] = useTransition();
+  const [deleting, setDeleting] = useState(false);
+  const [failure, setFailure] = useState('');
   const [opened,setOpened] = useState(false);
   const [references,setReferences] = useState<Awaited<ReturnType<typeof mediaReferences>> | null>(null);
   const [error,setError] = useState('');
@@ -201,24 +208,57 @@ export function MediaTile({ url, name }: { url: string; name: string }) {
     d = useRef<HTMLDialogElement>(null);
   async function loadReferences() {
     setError('');
+    setReferences(null);
     try { setReferences(await mediaReferences(url)); }
     catch { setError('暂时无法核对引用，请重试。'); }
   }
+  function open(confirm: boolean) {
+    setFailure('');
+    setOpened(true);
+    setDeleting(confirm);
+    d.current?.showModal();
+    void loadReferences();
+  }
+  function change() {
+    start(async () => {
+      try {
+        const result = await setMediaDeleted(id, !deleted);
+        if (result.ok) {
+          d.current?.close();
+          announce(result.message);
+        } else {
+          setFailure(result.message);
+          if (!deleted) void loadReferences();
+        }
+      } catch { setFailure('操作未确认，请刷新素材库核对。'); }
+    });
+  }
   return (
     <>
-      <button ref={trigger} className="media-thumb" aria-label={'放大' + name} onClick={() => {setOpened(true);d.current?.showModal();void loadReferences();}}>
+      <button ref={trigger} className="media-thumb" aria-label={'放大' + name} onClick={() => open(false)}>
         <img
           loading="lazy"
           alt={name}
           src={imageVariant(url,480)}
         />
       </button>
-      <dialog className="studio-lightbox" ref={d} aria-label={name} onClose={()=>trigger.current?.focus()}>
+      <strong title={name}>{name}</strong>
+      <span>{sizeKb} KB · {url.startsWith('https://tu.yunyuesama.cn/') ? '图床' : 'WebP'}</span>
+      <div className="media-tile-actions">
+        {!deleted && <CopyLink url={url}/>}
+        <button type="button" disabled={pending} onClick={() => deleted ? change() : open(true)}>{deleted ? '恢复' : '删除'}</button>
+      </div>
+      {deleted && failure && <p role="alert">{failure}</p>}
+      <dialog className="studio-lightbox" ref={d} aria-label={name} onClose={()=>{setOpened(false); trigger.current?.focus();}}>
         <button onClick={() => d.current?.close()}>关闭</button>
-        {opened && <><img alt={name} src={url} onLoad={event=>setSize(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight)}/><p>{size} · WebP</p>
-          <section className="media-references"><h3>含此地址的内容</h3>
-            {error?<p role="alert">{error}<button type="button" onClick={()=>void loadReferences()}>重试</button></p>:references?references.length?<ul>{references.map(reference=><li key={reference.key}><a href={reference.href}>{reference.label}</a></li>)}</ul>:<p>未找到直接引用，素材仍保留。</p>:<p role="status">正在核对引用…</p>}
-          </section></>}
+        {opened && <><h2>{name}</h2><img alt={name} src={url} onLoad={event=>setSize(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight)}/><p>{size} · WebP</p>
+          <section className="media-references"><h3>使用位置</h3>
+            {error?<p role="alert">{error}<button type="button" onClick={()=>void loadReferences()}>重试</button></p>:references?references.length?<ul>{references.map(reference=><li key={reference.key}><a href={reference.href}>{reference.label}</a></li>)}</ul>:<p>未找到直接引用。</p>:<p role="status">正在核对引用…</p>}
+          </section>
+          {deleting && (references?.length ? <p>这张图仍在使用，请先更换以上内容的配图。</p> :
+            <><p>从素材库和选图列表移除，原文件和链接保留，可在回收站恢复。</p>
+            <button className="studio-danger" disabled={pending || !references} onClick={change}>移入回收站</button></>)}
+          {failure && <p role="alert">{failure}</p>}</>}
       </dialog>
     </>
   );

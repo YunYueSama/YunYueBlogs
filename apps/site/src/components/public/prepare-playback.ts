@@ -10,7 +10,7 @@ export type Address = {
   expiresAt?: number;
   fallback?: 'account' | 'kugou';
 };
-type Preparation = { path: string; started: number; result: Promise<Response | null> };
+type Preparation = { path: string; started: number; result: Promise<Response | null>; controller?: AbortController };
 const preparedTracks = new Map<string, Preparation>();
 const inFlight = new Set<string>();
 declare global {
@@ -53,9 +53,9 @@ export const prepareOnEntry = `(() => {
   if (!selected?.[2]) return;
   const quality = script.dataset.quality;
   let path = '/api/music/' + encodeURIComponent(selected[0]) + '?quality=' + quality;
-  let target = path, options = {headers:{accept:'application/json'}};
-  window.yunyueTrackPreparation = { path, started: Date.now(), result:
-    fetch(target, options).catch(() => null) };
+  const controller = new AbortController();
+  window.yunyueTrackPreparation = { path, controller, started: Date.now(), result:
+    fetch(path, {headers:{accept:'application/json'}, signal:AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])}).catch(() => null) };
 })();`;
 
 export function addressPath(id: string, quality: Quality) {
@@ -82,12 +82,15 @@ export function preparePlayback(path: string, explicit = false) {
   if (previous?.path === path && Date.now() - previous.started < 60000) return previous;
   if (!explicit && inFlight.size >= 2) return;
   inFlight.add(path);
+  const controller = new AbortController();
   const entry = {
     path,
+    controller,
     started: Date.now(),
     result: (isOriginalAddress(path)
       ? originalPrepare(path)
-      : fetch(path, { headers: { accept: 'application/json' } })
+      : fetch(path, { headers: { accept: 'application/json' },
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) })
     )
       .catch(() => null)
       .finally(() => inFlight.delete(path)),
@@ -150,9 +153,18 @@ export function watchNativeBuffer(
   signal.addEventListener('abort', cancel, { once: true });
   audio.addEventListener('playing', () => { started = true; watch(); }, { signal });
   audio.addEventListener('timeupdate', () => { if (started && advancing()) watch(); }, { signal });
+  // An explicit buffer underrun is a stronger signal than a quiet media clock.
+  // Ignore short decoding gaps and seeks, then prepare a replacement promptly.
+  audio.addEventListener('waiting', () => {
+    if (!started || !active() || audio.seeking || pending) return;
+    clearTimeout(timer);
+    position = audio.currentTime;
+    timer = setTimeout(check, 350);
+  }, { signal });
   // A replacement may never deliver metadata, or seek immediately on load
   // without a second waiting event. Bound that entire restart as well.
-  if (recovering) audio.addEventListener('play', () => {
+  audio.addEventListener('play', () => {
+    if (started) return;
     timer = setTimeout(() => { if (active()) timeout(); }, limitMs);
   }, { once: true, signal });
   audio.addEventListener('seeking', () => { if (started) watch(); }, { signal });
@@ -170,8 +182,6 @@ export async function playbackAddress(
     preparedTracks.delete(path);
     if (window.yunyueTrackPreparation?.path === path) delete window.yunyueTrackPreparation;
   }
-  const request = (cache: RequestCache) =>
-    fetch(path, { signal, cache, headers: { accept: 'application/json' } });
   const read = async (response: Response | null) => {
     if (!response) throw new Error();
     const data = response.headers.get('content-type')?.includes('application/json')
@@ -222,37 +232,67 @@ export async function playbackAddress(
     }
     const usable = (data: Address) =>
       data.expiresAt === undefined || data.expiresAt > Date.now() + 1000;
+    // Claim an in-flight prefetch. A paused or superseded selection must not
+    // leave its cancelled promise attached to the next click on the same song.
     if (fresh) {
-      const response = await prepared.result;
-      signal.throwIfAborted();
-      let failure: unknown;
-      try {
-        const data = await read(response);
-        signal.throwIfAborted();
-        if (usable(data)) return data;
-      } catch (error) {
-        signal.throwIfAborted();
-        failure = error;
-      }
       if (preparedTracks.get(path) === prepared) preparedTracks.delete(path);
       if (window.yunyueTrackPreparation === prepared) delete window.yunyueTrackPreparation;
-      // A gateway error during prefetch may already have cleared by the
-      // first click. Reload once, but respect denials and quota responses.
-      if (failure instanceof PlaybackMessage && ![502, 503, 504].includes(response?.status ?? 0)) throw failure;
     }
-    // Only completed, usable responses are shared. Cancelling one selection must
-    // never attach its aborted request to the next selection of the same song.
-    let response = await request(fresh ? 'reload' : 'default');
-    let data = await read(response);
-    if (!fresh && !usable(data)) {
-      response = await request('reload');
-      data = await read(response);
+    const primary = (fresh && prepared.controller) || new AbortController();
+    const secondary = new AbortController();
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+    const stop = () => { primary.abort(); secondary.abort(); };
+    deadline.throwIfAborted();
+    deadline.addEventListener('abort', stop, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function attempt(controller: AbortController, cached?: Preparation) {
+      let response: Response | null = null;
+      try {
+        response = cached ? await cached.result : await fetch(path, {
+          signal: controller.signal, headers: { accept: 'application/json' },
+          cache: controller === primary ? 'default' : 'no-store', priority: 'high',
+        });
+        const data = await read(response);
+        if (!usable(data)) throw new PlaybackMessage('播放地址已过期，请重试播放。');
+        return { data, controller };
+      } catch (error) {
+        return { error, controller, denied: !!response && response.status >= 400 && response.status < 500 };
+      }
     }
-    if (!usable(data)) throw new PlaybackMessage('播放地址已过期，请重试播放。');
-    signal.throwIfAborted();
-    if (preparedTracks.size >= 24) preparedTracks.delete(preparedTracks.keys().next().value!);
-    preparedTracks.set(path, { path, started: Date.now(), result: Promise.resolve(response) });
-    return data;
+    try {
+      // Only explicit playback can race a hung lookup. Give a slow valid
+      // result a chance even if the other connection fails. No audio is raced.
+      const first = attempt(primary, fresh ? prepared : undefined);
+      const age = fresh ? Date.now() - prepared.started : 0;
+      // A recovery lookup is already the spare path for a still-live stream.
+      const recovery = /[?&](provider|renewal)=/.test(path);
+      let result = recovery ? await first : await Promise.race([first, new Promise<undefined>(resolve => {
+        timer = setTimeout(() => resolve(undefined), Math.max(0, 1350 - age));
+      })]);
+      deadline.throwIfAborted();
+      if (!result || (!recovery && 'error' in result && !result.denied)) {
+        const retry = attempt(secondary);
+        if (result) result = await retry;
+        else {
+          const winner = await Promise.race([first, retry]);
+          result = 'error' in winner && !winner.denied
+            ? await (winner.controller === primary ? retry : first)
+            : winner;
+        }
+      }
+      deadline.throwIfAborted();
+      if ('error' in result) throw result.error;
+      (result.controller === primary ? secondary : primary).abort();
+      if (preparedTracks.size >= 24) preparedTracks.delete(preparedTracks.keys().next().value!);
+      preparedTracks.set(path, { path, started: Date.now(), result: Promise.resolve(Response.json(result.data)) });
+      return result.data;
+    } catch (error) {
+      stop();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      deadline.removeEventListener('abort', stop);
+    }
   } catch (error) {
     if (error instanceof PlaybackMessage) throw error;
     throw new PlaybackMessage('音乐服务暂时没有返回播放地址，请重试或换一首。');

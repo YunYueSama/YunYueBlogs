@@ -267,7 +267,9 @@ export async function playbackAddress(
       // A recovery lookup is already the spare path for a still-live stream.
       const recovery = /[?&](provider|renewal)=/.test(path);
       let result = recovery ? await first : await Promise.race([first, new Promise<undefined>(resolve => {
-        timer = setTimeout(() => resolve(undefined), Math.max(0, 1350 - age));
+        // Chrome reads even a fully buffered Response.clone() asynchronously.
+        // A zero-delay timer can race an older, already completed prefetch.
+        timer = setTimeout(() => resolve(undefined), Math.max(120, 1350 - age));
       })]);
       deadline.throwIfAborted();
       if (!result || (!recovery && 'error' in result && !result.denied)) {

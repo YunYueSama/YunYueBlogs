@@ -26,6 +26,32 @@ for (const status of [502, 429]) {
   });
 }
 
+// An older, already completed prefetch must not start another request while
+// Chrome is asynchronously reading the cached JSON. Immediate clicks miss this.
+test('预取完成几秒后点击播放，只使用已准备好的地址', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/api/music/') && !request.url().includes('part='))
+      requests.push(request.url());
+  });
+  await page.route('**/api/music/*', route => route.fulfill({
+    json: route.request().url().includes('part=') ? {} : { url: '/studio-audio/study-1.wav' },
+  }));
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
+  const ready = page.waitForResponse(response =>
+    response.url().includes('/api/music/') && !response.url().includes('part='));
+  await page.goto('/music');
+  await (await ready).finished();
+  const play = page.getByRole('region', { name: '播放器' }).getByRole('button', { name: '播放', exact: true });
+  await expect(play).toBeEnabled();
+  await page.clock.setFixedTime(now + 4000);
+  await play.click();
+  await expect.poll(() => page.locator('audio').evaluate(a => (a as HTMLAudioElement).currentTime),
+    { timeout: 3000, intervals: [100] }).toBeGreaterThan(.1);
+  expect(requests).toHaveLength(1);
+});
+
 test('预取没有响应头时点击后及时另取一次，迟到的回复不能换掉当前音频', async ({ page }) => {
   let calls = 0;
   let release!: () => void;
@@ -115,13 +141,20 @@ test('首包只有 16 KiB 时等候安全余量，不等整段下载完成', asy
       for (let i = 0; i + 4 <= bytes.length; i += 960) bytes.set([255, 251, 228, 0], i);
       const body = new ReadableStream({
         start(controller) {
-          controller.enqueue(bytes.slice(0, 16384));
-          window.setTimeout(() => controller.enqueue(bytes.slice(16384, 65536)), 850);
-          // Hold the rest until the clock has advanced through the initial buffer.
-          window.addEventListener('finish-range', () => {
-            controller.enqueue(bytes.slice(65536));
-            controller.close();
-          }, { once: true });
+          // The first bytes can arrive late on a cold connection. A range
+          // still making progress should survive the initial three seconds.
+          window.setTimeout(() => controller.enqueue(bytes.slice(0, 16384)), 2300);
+          window.setTimeout(() => {
+            const audio = document.querySelector('audio')!;
+            audio.dataset.initialRange = options?.signal?.aborted ? 'aborted' : 'open';
+            // Release the remaining bytes only after playback starts. A stall
+            // after 64 KiB is a separate retry case covered below.
+            audio.addEventListener('playing', () => {
+              controller.enqueue(bytes.slice(65536));
+              controller.close();
+            }, { once: true });
+            controller.enqueue(bytes.slice(16384, 65536));
+          }, 3150);
         },
       });
       return Promise.resolve(new Response(body, {
@@ -135,9 +168,9 @@ test('首包只有 16 KiB 时等候安全余量，不等整段下载完成', asy
     if ((el as HTMLAudioElement).currentTime > 0) el.setAttribute('data-stalled', 'true');
   }));
   await page.locator('.home-radio .radio-play').click();
-  await expect.poll(() => audio.evaluate(el => (el as HTMLAudioElement).currentTime), { intervals: [80] })
+  await expect.poll(() => audio.evaluate(el => (el as HTMLAudioElement).currentTime), { intervals: [80], timeout: 6500 })
     .toBeGreaterThan(0.6);
-  await page.evaluate(() => window.dispatchEvent(new Event('finish-range')));
+  await expect(audio).toHaveAttribute('data-initial-range', 'open');
   await expect(audio).not.toHaveAttribute('data-stalled', 'true');
 });
 

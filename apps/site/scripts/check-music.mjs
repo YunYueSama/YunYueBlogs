@@ -32,9 +32,11 @@ try {
     // Never log the resolver response, signed media URL or query string.
     const row = { status: response.status(), source: response.headers()['x-music-source'],
       lookup: Math.round(response.request().timing().responseStart) };
-    sources.set(id, row);
     const data = await response.json().catch(() => null);
+    // A cancelled spare lookup can receive headers but never deliver its body.
+    if (!data && response.ok()) return;
     row.quality = data?.quality;
+    if (data?.url || !sources.has(id)) sources.set(id, row);
   });
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   const deck = page.getByRole('region', { name: '播放器' });

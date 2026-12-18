@@ -56,14 +56,23 @@ export function bufferRelay(
       for (let attempt = 0; next + used < end; attempt++) {
         const from = next + used;
         const connection = new AbortController();
+        const opened = performance.now();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const watchdog = () => {
           clearTimeout(timer);
+          if (!attempt && !next && !sent) {
+            // A cold connection can still be delivering its first 64 KiB at
+            // 3 s. Allow 1.2 s from recent progress, with a hard 4.5 s cap.
+            const elapsed = performance.now() - opened;
+            const remaining = Math.min(4500 - elapsed, Math.max(3000 - elapsed, 1200));
+            timer = setTimeout(() => connection.abort(), remaining);
+            return;
+          }
           // 64 KiB is only 1.64 s at 320 kbps. Retrying after a fixed 1.8 s
           // guarantees an underrun if the first packet is the last one received.
           const ahead = bufferedAhead();
           const budget = Math.max(450, Math.min(ahead * 400, (ahead - 2.5) * 1000));
-          const wait = attempt ? 8000 : !next && !sent ? 3000 : Math.min(8000, budget);
+          const wait = attempt ? 8000 : Math.min(8000, budget);
           timer = setTimeout(() => connection.abort(), wait);
         };
         watchdog();
@@ -103,7 +112,7 @@ export function bufferRelay(
               await append(data.subarray(sent, used));
               sent = used;
               watchdog();
-            }
+            } else if (!attempt && !next && !sent) watchdog();
           }
         } catch (error) {
           if (signal.aborted) return;

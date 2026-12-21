@@ -14,8 +14,8 @@ for (const format of ['karaoke', 'missing', 'unavailable'] as const) {
   test(`曲库导入保留真实逐词，缺失或失败时保留逐行歌词：${format}`, async () => {
     const result = await kugouLyrics(song, async options => {
       if (options.url === '/v1/search') return { body: { candidates: [candidate] } };
-      if (format === 'unavailable' && options.params.fmt === 'krc') throw new Error('upstream unavailable');
-      const text = options.params.fmt === 'krc' && format === 'karaoke' ? karaoke : ordinary;
+      if (format === 'unavailable' && options.params?.fmt === 'krc') throw new Error('upstream unavailable');
+      const text = options.params?.fmt === 'krc' && format === 'karaoke' ? karaoke : ordinary;
       return { body: { content: Buffer.from(text).toString('base64'), contenttype: 1 } };
     });
     assert.equal(result?.original, format === 'karaoke' ? karaoke : ordinary);
@@ -57,4 +57,50 @@ test('搜索返回其他演奏者、版本、时长或机器稿时不把它们�
     ? { body: { candidates } }
     : { body: { content: Buffer.from(karaoke).toString('base64'), contenttype: 1 } });
   assert.equal(result, undefined);
+});
+
+// The lyric search for several OSTs returns a different pianist's recording.
+// The album recording still has its own type even when no lyric can be borrowed.
+const ost = { ...song, albumAudioId: '456' };
+const instrumental = { album_audio_id: 456, language: '纯音乐', version: 9 };
+const wrongTrack = { ...candidate, singer: '另一位演奏者', duration: 320317 };
+
+test('无歌词或命中错曲时按专辑录音编号识别纯音乐', async () => {
+  for (const candidates of [[], [wrongTrack]]) {
+    const result = await kugouLyrics(ost, async options => {
+      if (options.url === '/v1/search') return { body: { candidates } };
+      if (options.url !== '/kmr/v2/audio') throw Error('unexpected download');
+      return { body: { status: 1, data: [{ __status: 1, base: instrumental }] } };
+    });
+    assert.deepEqual(result, { original: '[00:00.00]纯音乐', translation: '', romaji: '' });
+  }
+});
+
+test('仅语种写着纯音乐、录音编号不同或缺少类型时不能把缺词认作器乐', async () => {
+  for (const base of [{ ...instrumental, version: 1 }, { ...instrumental, language: '日语' },
+    { ...instrumental, album_audio_id: 457 }, { album_audio_id: 456 }]) {
+    const result = await kugouLyrics(ost, async options => options.url === '/v1/search'
+      ? { body: { candidates: [] } }
+      : { body: { status: 1, data: [{ __status: 1, base }] } });
+    assert.equal(result, undefined);
+  }
+});
+
+test('可用的逐词原文优先于曲库的类型标记', async () => {
+  const result = await kugouLyrics(ost, async options => {
+    if (options.url === '/v1/search') return { body: { candidates: [candidate] } };
+    if (options.url === '/kmr/v2/audio')
+      return { body: { status: 1, data: [{ __status: 1, base: instrumental }] } };
+    return { body: { content: Buffer.from(karaoke).toString('base64'), contenttype: 1 } };
+  });
+  assert.equal(result?.original, karaoke);
+});
+
+test('歌词查询超时后仍可核实器乐，其余录音保留重试状态', async () => {
+  const lookup = (version: number) => kugouLyrics(ost, async options => {
+    if (options.url === '/v1/search') throw Error('timeout');
+    return { body: { status: 1, data: [{ __status: 1, base: { ...instrumental, version } }] } };
+  });
+  assert.equal((await lookup(9))?.original, '[00:00.00]纯音乐');
+  await assert.rejects(lookup(1), /lyrics unavailable/);
 });

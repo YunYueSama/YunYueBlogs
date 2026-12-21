@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { lineAt, parseLyrics, lyricCharacterProgress } from '../src/components/public/lyrics';
+import { isInstrumentalLyrics, lineAt, parseLyrics, lyricCharacterProgress } from '../src/components/public/lyrics';
+
+test('识别 QQ 曲库的完整纯音乐提示，混有正文的歌词仍显示原文', () => {
+  const label = '[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏';
+  assert.equal(isInstrumentalLyrics(parseLyrics(label)), true);
+  assert.equal(isInstrumentalLyrics(parseLyrics(label + '\n[00:08.00]还有人声')), false);
+});
 
 test('酷狗误配的单行宣传语不作为歌词，不影响单行正文或多行歌词', () => {
   const slogan = '[ar:示例]\n[0,3000]<0,1500,0>酷狗音乐 <1500,1500,0>就是歌多';

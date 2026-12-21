@@ -1,7 +1,6 @@
 import { createRequire } from 'node:module';
 import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
-import { parseLyrics } from '@/components/public/lyrics';
 import { librariesFor, libraryNames, type Library } from './libraries';
 import { publicCatalog } from './public-catalog';
 
@@ -131,31 +130,4 @@ export async function searchCatalog(source: CatalogSource, query: string, librar
   }
   const songs = library === 'kg' ? await kugouCatalog(query) : await publicCatalog(library, query);
   return { songs, notice: libraryNames[library] + '曲库' };
-}
-
-export async function catalogLyrics(song: CatalogTrack) {
-  if (song.native) return '';
-  const { createRequest } = requireSdk('kugoumusicapi/util/request.js');
-  const lookup = requireSdk('kugoumusicapi/module/search_lyric.js');
-  const fetchLyric = requireSdk('kugoumusicapi/module/lyric.js');
-  const result = await lookup(
-    { hash: song.id, duration: song.durationMs, album_audio_id: song.albumAudioId },
-    createRequest,
-  );
-  const candidate = result.body?.candidates?.find((row: { duration?: number; singer?: string }) =>
-    row.singer !== '酷狗音乐' && (!row.duration || Math.abs(row.duration - song.durationMs) <= 1500));
-  if (!candidate?.id || !candidate.accesskey) return '';
-  // LRC discards the word timing available in KRC. Keep the provider's true timing;
-  // recordings without a usable karaoke file still get their ordinary synced lyrics.
-  for (const fmt of ['krc', 'lrc']) {
-    const response = await fetchLyric(
-      { id: candidate.id, accesskey: candidate.accesskey, fmt, decode: true },
-      createRequest,
-    ).catch(() => null);
-    const lyric = response?.body?.decodeContent;
-    if (typeof lyric !== 'string' || lyric.length > 140000) continue;
-    const lines = parseLyrics(lyric);
-    if (fmt === 'krc' ? lines.some(line => line.words?.length) : lines.length) return lyric;
-  }
-  return '';
 }

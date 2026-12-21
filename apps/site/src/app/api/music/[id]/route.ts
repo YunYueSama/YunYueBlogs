@@ -62,9 +62,9 @@ function lyricResponse(lyrics: LyricSet) {
   return Response.json(lyrics, {
     headers: {
       'Cache-Control':
-        lyrics.original || lyrics.translation || lyrics.romaji
+        lyrics.original || lyrics.translation
           ? 'public, max-age=60, s-maxage=300'
-          : 'public, max-age=15, s-maxage=30',
+          : 'no-store',
     },
   });
 }
@@ -119,15 +119,34 @@ async function resolveTrack(request: Request, id: string, studio: boolean) {
   const chosen = recording?.provider;
   if (lyricsOnly) {
     if (track.sourcePlatform === 'kugou' && isKugouPlaceholder(lyrics.original)) lyrics.original = '';
+    if (lyrics.original.includes('[language:') && !lyrics.translation) {
+      const { splitKrc } = await import('@/lib/music-sources/kugou-lyrics');
+      const embedded = splitKrc(lyrics.original);
+      return lyricResponse({ ...embedded, romaji: lyrics.romaji || embedded.romaji });
+    }
     if (lyrics.original || lyrics.translation || lyrics.romaji || !track.sourceId) return lyricResponse(lyrics);
     if (recording?.durationMs && (track.sourcePlatform === 'kugou' || recording.native)) {
       const { libraryLyrics, matchedLyrics } = await import('@/lib/music-sources/matched-lyrics');
       const paired = matchedNeteaseId(recording.standard, recording.durationMs);
-      const lookup = paired ? libraryLyrics(paired, recording.durationMs, true) : track.sourcePlatform === 'netease'
-        ? libraryLyrics(track.sourceId, recording.durationMs, false)
-        : matchedLyrics({ ...track, durationMs: recording.durationMs });
       try {
-        return lyricResponse(await lookup ?? lyrics);
+        if (paired || track.sourcePlatform === 'netease') {
+          const native = await libraryLyrics(paired || track.sourceId, recording.durationMs, !!paired);
+          return lyricResponse(native ?? lyrics);
+        }
+        // An import can succeed while its separate lyric request times out.
+        // Retry the exact recording here without changing the editor's fields.
+        let unavailable = false;
+        if (track.sourcePlatform === 'kugou' && !recording.native) {
+          const { kugouLyrics } = await import('@/lib/music-sources/kugou-lyrics');
+          const local = await kugouLyrics({
+            id: track.sourceId, title: track.title, artist: track.artist, durationMs: recording.durationMs,
+            albumAudioId: recording.kugou?.albumAudioId ?? recording.standard?.albumAudioId,
+          }).catch(() => { unavailable = true; });
+          if (local) return lyricResponse(local);
+        }
+        const match = await matchedLyrics({ ...track, durationMs: recording.durationMs });
+        if (!match && unavailable) return message('歌词服务暂时无法连接，请重试。', 503);
+        return lyricResponse(match ?? lyrics);
       } catch {
         return message('歌词服务暂时无法连接，请重试。', 503);
       }

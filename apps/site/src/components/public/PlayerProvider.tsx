@@ -287,9 +287,13 @@ export function PlayerProvider({
           value = (await response.json()) as LyricSet;
         }
         if (!abort.signal.aborted && selected.current === id) {
-          if (lyricCache.current.size >= 8)
-            lyricCache.current.delete(lyricCache.current.keys().next().value!);
-          lyricCache.current.set(id, value);
+          // A provider may have no match on the first lookup. Never pin a
+          // negative result for the lifetime of this player.
+          if (value.original?.trim() || value.translation?.trim()) {
+            if (lyricCache.current.size >= 8)
+              lyricCache.current.delete(lyricCache.current.keys().next().value!);
+            lyricCache.current.set(id, value);
+          }
           setLyrics(value);
           setLyricState('ready');
         }
@@ -599,7 +603,10 @@ export function PlayerProvider({
     prepareTrack,
     seek,
     setLyricsVisible,
-    refreshLyrics: () => refresh((v) => v + 1),
+    refreshLyrics: () => {
+      lyricCache.current.delete(id);
+      refresh((v) => v + 1);
+    },
   };
   return (
     <PlayerContext.Provider value={value}>

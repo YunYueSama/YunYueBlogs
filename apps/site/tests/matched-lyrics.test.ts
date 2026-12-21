@@ -36,3 +36,26 @@ test('跨库歌词需匹配完整曲名、表演者、时长和唯一录音，�
   response = text;
   assert.deepEqual(await matchedLyrics(track,load),{original:text.lrc.lyric,translation:text.tlyric.lyric,romaji:''});
 });
+
+test('跨库器乐须明确标注纯音乐，允许缩写后的空格差异', async () => {
+  const track = {title:'Mr.Lawrence',artist:'小夏',album:'',durationMs:185000};
+  const match = {id:42,name:'Mr. Lawrence',ar:[{name:'小夏'}],dt:185000};
+  const read = (pureMusic: boolean, lyric: string) => matchedLyrics(track, async input =>
+    new URL(String(input)).pathname === '/api/cloudsearch/pc'
+      ? Response.json({result:{songs:[match]}})
+      : Response.json({code:200,pureMusic,lrc:{lyric}}));
+  const label = '[00:01.00]纯音乐，请欣赏';
+  assert.equal(await read(false, label), undefined);
+  assert.equal(await read(true, ''), undefined);
+  assert.equal(await read(true, '[00:00.00]作曲：小夏'), undefined);
+  assert.equal((await read(true, label))?.original, '[00:00.00]纯音乐');
+  assert.equal((await read(true, '[00:00.00]纯音乐，请您欣赏'))?.original, '[00:00.00]纯音乐');
+});
+
+test('跨库逐词时间超出录音时长时仍可使用同首逐行稿', async () => {
+  const track = {title:'晨风',artist:'小夏',album:'',durationMs:100000};
+  const result = await matchedLyrics(track, async input => new URL(String(input)).pathname === '/api/cloudsearch/pc'
+    ? Response.json({result:{songs:[{id:21,name:'晨风',ar:[{name:'小夏'}],dt:100000}]}})
+    : Response.json({code:200,lyricUser:{userid:1},yrc:{lyric:'[190000,1000](0,1000,0)晚风'},lrc:{lyric:'[00:03.00]晨风'}}));
+  assert.equal(result?.original, '[00:03.00]晨风');
+});

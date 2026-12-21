@@ -1,30 +1,60 @@
-import { createRequire } from 'node:module';
-import { test, mock } from 'node:test';
+import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { catalogLyrics, type CatalogTrack } from '../src/lib/music-sources/catalog';
-import { parseLyrics } from '../src/components/public/lyrics';
+import type { CatalogTrack } from '../src/lib/music-sources/catalog';
+import { kugouLyrics, splitKrc } from '../src/lib/music-sources/kugou-lyrics';
+import { alignTranslations, parseLyrics } from '../src/components/public/lyrics';
 
-const requireSdk = createRequire(import.meta.url);
-const request = requireSdk('kugoumusicapi/util/request.js');
 const song: CatalogTrack = { id: 'A'.repeat(32), title: '测试曲目', artist: '测试歌手', album: '', coverUrl: '', durationMs: 120000 };
+const candidate = { id: 'fixture', accesskey: 'fixture', song: song.title, singer: song.artist, duration: song.durationMs };
 const karaoke = '[10000,2400]<0,600,0>星<600,1800,0>河';
 const ordinary = '[00:10.00]星河';
 
 // Parser tests already cover KRC; they missed the catalogue import choosing LRC and losing the timings.
 for (const format of ['karaoke', 'missing', 'unavailable'] as const) {
   test(`曲库导入保留真实逐词，缺失或失败时保留逐行歌词：${format}`, async () => {
-    const stub = mock.method(request, 'createRequest', async (options: { url: string; params: { fmt?: string } }) => {
-      if (options.url === '/v1/search') return { body: { candidates: [{ id: 'fixture', accesskey: 'fixture' }] } };
+    const result = await kugouLyrics(song, async options => {
+      if (options.url === '/v1/search') return { body: { candidates: [candidate] } };
       if (format === 'unavailable' && options.params.fmt === 'krc') throw new Error('upstream unavailable');
       const text = options.params.fmt === 'krc' && format === 'karaoke' ? karaoke : ordinary;
       return { body: { content: Buffer.from(text).toString('base64'), contenttype: 1 } };
     });
-    try {
-      const result = await catalogLyrics(song);
-      assert.equal(result, format === 'karaoke' ? karaoke : ordinary);
-      const [line] = parseLyrics(result);
-      assert.equal(line.text, '星河');
-      assert.deepEqual(line.words?.map(word => [word.time, word.duration]), format === 'karaoke' ? [[10, .6], [10.6, 1.8]] : undefined);
-    } finally { stub.mock.restore(); }
+    assert.equal(result?.original, format === 'karaoke' ? karaoke : ordinary);
+    const [line] = parseLyrics(result.original);
+    assert.equal(line.text, '星河');
+    assert.deepEqual(line.words?.map(word => [word.time, word.duration]), format === 'karaoke' ? [[10, .6], [10.6, 1.8]] : undefined);
   });
 }
+
+const language = (content: unknown) => '[language:' + Buffer.from(JSON.stringify({ content })).toString('base64') + ']';
+
+test('KRC 内嵌译文和音译按原始行号配对，保留空行和偏移量', () => {
+  const tag = language([
+    { type: 1, lyricContent: [['银河'], [''], ['拂晓']] },
+    { type: 0, lyricContent: [[], [], ['chen ', 'guang']] },
+  ]);
+  const result = splitKrc([tag, '[offset:500]', karaoke, '[12000,1000]', '[62125,900]<0,900,0>晨光'].join('\r\n'));
+  const lines = parseLyrics(result.original);
+  assert.ok(!result.original.includes('[language:'));
+  assert.deepEqual(lines.map(l => l.time), [9.5, 61.625]);
+  const translations = alignTranslations(lines, parseLyrics(result.translation));
+  assert.equal(translations.get(lines[0]), '银河');
+  assert.equal(translations.get(lines[1]), '拂晓');
+  assert.deepEqual(parseLyrics(result.romaji), [{ time: 61.625, text: 'chen guang' }]);
+});
+
+test('内嵌数据损坏或行数不符时不猜译文位置，逐词仍可用', () => {
+  for (const tag of ['[language:broken]', language([{ type: 1, lyricContent: [['甲'], ['乙']] }])]) {
+    const result = splitKrc(tag + '\n' + karaoke);
+    assert.equal(result.translation, '');
+    assert.equal(parseLyrics(result.original)[0].words?.length, 2);
+  }
+});
+
+test('搜索返回其他演奏者、版本、时长或机器稿时不把它们当作本站歌词', async () => {
+  const candidates = [{ ...candidate, singer: '无关演奏者' }, { ...candidate, song: '测试曲目 (Live)' },
+    { ...candidate, duration: 320317 }, { ...candidate, product_from: '机器转写' }];
+  const result = await kugouLyrics(song, async options => options.url === '/v1/search'
+    ? { body: { candidates } }
+    : { body: { content: Buffer.from(karaoke).toString('base64'), contenttype: 1 } });
+  assert.equal(result, undefined);
+});

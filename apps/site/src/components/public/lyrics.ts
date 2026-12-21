@@ -223,7 +223,7 @@ export function lineAt(lines: LyricLine[], time: number) {
 }
 
 export function isInstrumentalLyrics(lines: LyricLine[]) {
-  const label = /^纯音乐(?:[，,]\s*请欣赏)?[。！!.]?$/;
+  const label = /^纯音乐(?:[，,]\s*请您?欣赏)?[。！!.]?$/;
   return lines.some(line => label.test(line.text)) && lines.every(line => label.test(line.text) || /^(?:作曲|编曲|制作人|演奏)\s*[:：]/.test(line.text));
 }
 export function clock(seconds: number) {

@@ -4,12 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import {
-  catalogLyrics,
   catalogChannel,
   searchCatalog,
   validCatalogSource,
   type CatalogSource,
 } from '@/lib/music-sources/catalog';
+import { kugouLyrics } from '@/lib/music-sources/kugou-lyrics';
 import { catalogRecording, selectedPlayback } from '@/lib/music-sources/catalog-playback';
 import { PublishedPlaybackError } from '@/components/public/published-netease';
 import { SourceVersionError, type Library } from '@/lib/music-sources/libraries';
@@ -81,8 +81,8 @@ export async function addCatalogTrack(
   if (existing)
     await prisma.track.update({ where: { id: key }, data: { catalogRecording: data.catalogRecording } });
   else {
-    const [lrcText, { _max }] = await Promise.all([
-      catalogLyrics(song).catch(() => ''),
+    const [lyrics, { _max }] = await Promise.all([
+      song.native ? undefined : kugouLyrics(song).catch(() => undefined),
       prisma.track.aggregate({ _max: { order: true } }),
     ]);
     await prisma.track.upsert({
@@ -91,7 +91,9 @@ export async function addCatalogTrack(
       create: {
         id: key,
         ...data,
-        lrcText,
+        lrcText: lyrics?.original ?? '',
+        translationText: lyrics?.translation ?? '',
+        romajiText: lyrics?.romaji ?? '',
         quality: 'high',
         order: Math.min(999999, (_max.order ?? -1) + 1),
       },

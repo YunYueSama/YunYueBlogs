@@ -104,6 +104,31 @@ test('已确认器乐直接返回纯音乐，未知空歌词和加载失败不�
 });
 
 
+// A 200 response with no timed text previously stayed in the player cache.
+// Retrying it must replace the empty result without restarting the audio.
+test('空歌词可以重新获取，恢复后切换歌单和歌词不再重复请求', async ({page}) => {
+  let requests = 0;
+  await page.route('**/api/music/*', route => {
+    if (!new URL(route.request().url()).searchParams.has('part'))
+      return route.fulfill({ json: { url: '/studio-audio/study-1.wav' } });
+    const original = ++requests === 1 ? '' : '[0,2000]<0,600,0>晨<600,800,0>风';
+    return route.fulfill({ json: { original, translation: '', romaji: '' } });
+  });
+  await page.goto('/music');
+  const panel = page.getByRole('region', { name: '同步歌词' });
+  await expect(panel.getByText('暂时没有同步歌词')).toBeVisible();
+  const retry = panel.getByRole('button', { name: '重试' });
+  await expect(retry).toBeVisible({ timeout: 2500 });
+  await retry.click();
+  await expect(panel.locator('[aria-current]')).toContainText('晨风');
+  const player = page.getByRole('region', { name: '播放器' });
+  await player.getByRole('tab', { name: '歌单' }).click();
+  await player.getByRole('tab', { name: '歌词' }).click();
+  await expect(panel.locator('[aria-current]')).toContainText('晨风');
+  expect(requests).toBe(2);
+  expect(await page.locator('audio').evaluate(a => (a as HTMLAudioElement).paused)).toBe(true);
+});
+
 test('逐字和换句读取媒体时钟，不依赖 timeupdate，暂停后停止动画',async({page})=>{
  await page.route('**/api/music/*',route=>route.fulfill({json:new URL(route.request().url()).searchParams.get('part')==='lyrics'
    ?{original:'[0,3000]<0,1500,0>第一<1500,1500,0>句\n[3000,2000]<0,2000,0>第二句\n[00:06.00]第三句'}:{url:'/studio-audio/study-1.wav'}}));

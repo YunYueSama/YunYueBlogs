@@ -96,7 +96,10 @@ export function RadioLyrics({shown=true,appearance='monet'}:{shown?:boolean;appe
     {!!lines.length&&!instrumental&&<span className="shell-sr">{lines.some(line=>line.words?.length)?'逐词同步':'逐行同步'}。方向键或滑动浏览歌词，三秒后自动跟随。</span>}
     {(lyricState==='loading'||preparingMist)&&<div role="status" className="lyric-empty"><Music2 size={28}/><span>{preparingMist?'正在准备笔画…':'正在读取歌词…'}</span></div>}
     {lyricState==='error'&&<div role="status" className="lyric-empty"><Music2 size={28}/><span>歌词暂时无法加载。</span><button type="button" className="radio-text-action" onClick={refreshLyrics}>重试</button></div>}
-    {lyricState==='ready'&&(instrumental||!rows.length)&&<div className="lyric-empty"><Music2 size={28}/><strong>{instrumental?'纯音乐':'暂时没有同步歌词'}</strong></div>}
+    {lyricState==='ready'&&(instrumental||!rows.length)&&<div className="lyric-empty">
+      <Music2 size={28}/><strong>{instrumental?'纯音乐':'暂时没有同步歌词'}</strong>
+      {!instrumental&&<button type="button" className="radio-text-action" onClick={refreshLyrics}>重试</button>}
+    </div>}
     {showScene&&!preparingMist&&<LyricScene rows={rows} active={browsed??active} style={appearance} mistWriter={needsMist?mist?.writer:undefined} moving={phase==='playing'&&motion&&browsed===null} motion={motion} position={time} getPosition={getPlaybackPosition} seek={at=>{follow();seek(at);}}/>}
   </section>;
 }

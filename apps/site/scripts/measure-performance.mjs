@@ -64,7 +64,14 @@ try {
       await page.evaluate(() =>
         Promise.race([document.fonts.ready, new Promise((done) => setTimeout(done, 5000))]),
       );
+      // Theme portraits start at idle after window.load. CDP reports their
+      // transferred bytes only on loadingFinished, which may trail the sample.
+      await page.waitForLoadState('load');
       await page.waitForTimeout(2600);
+      const pending = () => [...requests.values()].filter((r) => !r.complete && !r.failure).length;
+      const pendingAtSample = pending();
+      const deadline = Date.now() + 5000;
+      while (pending() && Date.now() < deadline) await page.waitForTimeout(100);
       const measured = await page.evaluate(() => {
         const first = document.querySelector('.study-lead h3')?.getBoundingClientRect();
         const n = performance.getEntriesByType('navigation')[0];
@@ -88,17 +95,27 @@ try {
       const firstPartyBytes = rows
         .filter((r) => r.origin === endpoint.origin)
         .reduce((sum, r) => sum + r.bytes, 0);
+      // Cloudflare inserts a versioned analytics script on the production domain.
+      // Count its bytes separately and tolerate only one copy of that exact asset.
+      const beacon = endpoint.origin === 'https://yunyuesama.cn' && rows.find((r) =>
+        r.origin === 'https://static.cloudflareinsights.com' && r.kind === 'Script' &&
+        /^\/beacon\.min\.js\/v[0-9a-f]{32,64}$/.test(r.path),
+      );
       const entry = {
         viewport: viewport.width,
         cache,
         ...measured,
         requests: rows.length,
         cached: rows.filter((r) => r.cached).length,
-        pending: rows.filter((r) => !r.complete && !r.failure).length,
+        pendingAtSample,
+        pending: pending(),
         firstPartyKiB: Number((firstPartyBytes / 1024).toFixed(1)),
         thirdPartyKiB: Number(((buckets.external || 0) / 1024).toFixed(1)),
+        cloudflareScriptKiB: beacon ? Number((beacon.bytes / 1024).toFixed(1)) : 0,
         thirdPartyRequests: rows.filter((r) => r.origin !== endpoint.origin).length,
-        unexpectedThirdPartyRequests: rows.filter(r => r.origin !== endpoint.origin && r.origin !== 'https://v1.hitokoto.cn').length,
+        unexpectedThirdPartyRequests: rows.filter(r =>
+          r.origin !== endpoint.origin && r.origin !== 'https://v1.hitokoto.cn' && r !== beacon,
+        ).length,
         failed: rows.filter((r) => r.failure || r.status >= 400).length,
         speculativeOrMedia: unexpected.length,
         bytesByType: buckets,
@@ -127,7 +144,7 @@ for (const sample of summary) {
     sample.unexpectedThirdPartyRequests
   ) {
     console.error(
-      `首页 ${sample.viewport}px ${sample.cache} 超出验收范围（同源 ${limitKiB} KiB，无媒体下载或导航预取；第三方仅允许导航一言）；详见 homepage.json。`,
+      `首页 ${sample.viewport}px ${sample.cache} 超出验收范围（同源 ${limitKiB} KiB，禁止媒体下载和导航预取，第三方只允许导航一言及正式域的单次 Cloudflare 统计脚本）。详见 homepage.json。`,
     );
     process.exitCode = 1;
   }

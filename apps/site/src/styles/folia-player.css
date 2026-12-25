@@ -22,6 +22,15 @@
 .radio-masthead .music-tabs button[aria-selected=true] {
   background: #ffffff20;
 }
+:root[data-opening-playlist] #music-lyrics-tab {
+  background: transparent;
+  color: var(--music-muted);
+}
+:root[data-opening-playlist] #music-playlist-tab {
+  background: #ffffff20;
+  color: var(--music-ink);
+  cursor: progress;
+}
 .radio-masthead > button {
   border-radius: 50%;
   width: 40px;

@@ -1,5 +1,38 @@
 import { expect, test } from './browser';
 
+// The tabs paint before React can handle clicks. Waiting for page load in the
+// normal appearance tests misses a reader tapping the tab on a cold connection.
+test('音乐脚本加载期间选择歌单会保留最后一次选择，不会触发播放', async ({ page }) => {
+  let media = 0;
+  page.on('request', request => { if (request.resourceType() === 'media') media++; });
+  await page.route('**/api/music/*', route => route.fulfill({json:{}}));
+  const player = page.getByRole('region', { name: '播放器' });
+  const list = player.getByRole('tab', { name: '歌单' });
+  const lyrics = player.getByRole('tab', { name: '歌词' });
+  const swap = player.getByRole('button', { name: '切换歌单与歌词' });
+  const scripts = /\/_next\/static\/.*\.js(?:\?|$)/;
+  for (const showList of [true, false]) {
+    let resume!: () => void;
+    const ready = new Promise<void>(done => { resume = done; });
+    await page.route(scripts, async route => { await ready; await route.continue(); });
+    try {
+      await page.goto('/music', { waitUntil: 'commit' });
+      await expect(player.getByRole('button', { name: '播放器准备中' })).toBeDisabled();
+      await list.click();
+      if (!showList) await swap.click();
+    } finally {
+      resume();
+    }
+    await expect(player.getByRole('button', { name: '播放', exact: true })).toBeEnabled();
+    await expect(showList ? list : lyrics).toHaveAttribute('aria-selected', 'true');
+    await expect(player.getByRole('tabpanel', { name: showList ? '歌单' : '歌词' })).toBeVisible();
+    await swap.click();
+    await expect(showList ? lyrics : list).toHaveAttribute('aria-selected', 'true');
+    await page.unroute(scripts);
+  }
+  expect(media).toBe(0);
+});
+
 // Switching settings didn't catch a clipped selected tile on desktop or
 // cropped thumbnail text and unreachable tuning controls on a short phone.
 test('播放设置在常用窗口完整展示九种预览，窄屏可以用方向键切到背景调节', async ({page}) => {

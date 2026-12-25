@@ -59,6 +59,19 @@ const modes = {
   shuffle: { name: '随机播放', icon: Shuffle, next: 'loop' },
 } as const;
 
+// A cold page can paint both tab controls before the application bundle arrives.
+// Record the final view only. Never replay a media action after hydration.
+const rememberEarlyTab = `(() => {
+  const root = document.documentElement;
+  document.currentScript.parentElement.onclick = event => {
+    const tab = event.target.closest('[data-music-tab]')?.dataset.musicTab;
+    if (!tab) return;
+    event.stopPropagation();
+    root.toggleAttribute('data-opening-playlist',
+      tab === 'playlist' || (tab === 'toggle' && !root.hasAttribute('data-opening-playlist')));
+  };
+})();`;
+
 function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -205,7 +218,7 @@ function TrackControls({
               >
                 <mode.icon size={18} />
               </button>
-              <button type="button" aria-label="切换歌单与歌词" onClick={switchTab}>
+              <button type="button" data-music-tab="toggle" aria-label="切换歌单与歌词" onClick={switchTab}>
                 <ListMusic size={21} />
               </button>
             </>
@@ -608,6 +621,11 @@ export function MusicWorkspace() {
     return () => clearTimeout(idleTimer.current);
   }, [fullscreen, phase]);
   useLayoutEffect(() => {
+    if (stage.current) stage.current.onclick = null;
+    if (document.documentElement.hasAttribute('data-opening-playlist')) {
+      delete document.documentElement.dataset.openingPlaylist;
+      setTab('playlist');
+    }
     delete document.documentElement.dataset.mistBoot;
     try {
       const style = localStorage.getItem('yunyue:lyric-style'),
@@ -710,6 +728,7 @@ export function MusicWorkspace() {
         onKeyDown={wake}
         onFocusCapture={wake}
       >
+        <script dangerouslySetInnerHTML={{ __html: rememberEarlyTab }} />
         <MusicBackdrop
           spectrum={tab === 'lyrics' && appearance === 'monet'}
           source={artwork}
@@ -726,6 +745,7 @@ export function MusicWorkspace() {
                 key={key}
                 type="button"
                 id={'music-' + key + '-tab'}
+                data-music-tab={key}
                 role="tab"
                 aria-selected={tab === key}
                 tabIndex={tab === key ? 0 : -1}

@@ -1,4 +1,6 @@
 import { test, expect } from './browser';
+import { PrismaClient } from '@prisma/client';
+import { join } from 'node:path';
 
 const title = '项目实战-智能文档助手';
 const article = '/posts/post_1783409121';
@@ -7,7 +9,7 @@ const views = [
   { width: 390, height: 844 },
 ];
 for (const { width, height } of views) {
-  test(`首页 ${width} 像素能看见同系列标题`, async ({ page }, info) => {
+  test(`首页 ${width} 像素首屏显示推荐标题，只下载适合视口的书房图`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
@@ -17,14 +19,15 @@ for (const { width, height } of views) {
     // Both breakpoints used to request the full landscape original, even for a 390px card.
     const pictures = await page.evaluate(() => performance.getEntriesByType('resource')
       .map(entry => new URL(entry.name).pathname)
-      .filter(name => /^\/images\/(study-(wide|portrait)|home-hero)/.test(name)));
-    expect(pictures).toEqual([width === 390 ? '/images/study-wide.avif' : '/images/study-portrait.avif']);
+      .filter(name => /^\/(manor\/study-|images\/(study-|home-hero))/.test(name)));
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0]).toMatch(width === 390 ? /^\/manor\/study-small-[a-f0-9]{8}\.avif$/ : /^\/manor\/study-[a-f0-9]{8}\.avif$/);
     await expect.poll(() => page.locator('.study-hero img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     const chapters = (await page.locator('.study-chapters a').first().boundingBox())!;
-    expect(chapters.y + chapters.height).toBeLessThan(height);
+    expect(chapters.y + chapters.height).toBeLessThan(height * (width === 390 ? 1.85 : 1));
     await expect(page.locator('.shell-header').getByLabel('一言')).toBeVisible();
     if (width === 390) {
-      expect(hero.height).toBeLessThanOrEqual(215);
+      expect(hero.width / hero.height).toBeCloseTo(4 / 5, 1);
       expect(start!.y).toBeGreaterThan(hero.y + hero.height);
     } else {
       expect(start!.x).toBeGreaterThan(hero.x + hero.width);
@@ -195,4 +198,63 @@ test('公开列表缓存只用于默认视图，查询参数仍会改变结果',
   }
   const essays = await request.get('/journal?type=essay');
   expect(await essays.text()).toMatch(/aria-current="page"[^>]*href="\/journal\?type=essay"|href="\/journal\?type=essay"[^>]*aria-current="page"/);
+});
+
+// The older fixture had no introductory paragraph, repeated H1, or music controls.
+// The active portrait and song must follow a jump without taking over the page.
+test('魔夜阅读保留题记，人物曲与目录同步，随文听原地播放且窄屏工具可达', async ({ page }) => {
+  const db = new PrismaClient({ datasourceUrl: 'file:' + join(process.env.YUNYUE_TEST_INSTALL!, 'test.db').replaceAll('\\', '/') });
+  const slug = 'mo-fa-shi-zhi-ye';
+  const post = await db.post.create({ data: {
+    title: '《魔法使之夜》', slug, published: true, coverImage: '/images/home-hero.webp',
+    content: [
+      '圣诞开场白', '# 《魔法使之夜》', '## 三位主人公', '### 苍崎青子（蒼崎青子）', '*CV：户松遥*',
+      '第一段。'.repeat(100), '### 久远寺有珠（久遠寺有珠）', '*CV：花泽香菜*', '第二段。'.repeat(100),
+      '### 静希草十郎（静希草十郎）', '*CV：小林裕介*', '第三段。'.repeat(60), '## 音乐',
+      '- 《久遠寺有珠》\n- 《Five》\n- 《星が瞬くこんな夜に》', '第四段。'.repeat(280),
+    ].join('\n\n'),
+  } });
+  try {
+    await page.route('**/api/music/*', route => route.fulfill({json:route.request().url().includes('part=') ? {} : {url:'/studio-audio/study-1.wav'}}));
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.goto('/posts/' + slug);
+    await expect(page.getByRole('heading',{level:1})).toHaveCount(1);
+    await expect(page.locator('.reader-prose')).toContainText('圣诞开场白');
+    await expect(page.getByRole('navigation', {name:'文章目录'}).getByText(post.title)).toHaveCount(0);
+    await expect(page.locator('.letter-character')).toHaveCount(3);
+    const alice = page.locator('.letter-character[data-palette=alice]');
+    await alice.evaluate(el => scrollTo({ top: scrollY + el.getBoundingClientRect().top - 160, behavior:'instant' }));
+    await expect(page.locator('.reader-directory [aria-current]')).toHaveText('久远寺有珠');
+    await expect(page.locator('.listen-side')).toContainText('久遠寺有珠');
+    await alice.getByRole('button', {name:'切换到久远寺有珠主题'}).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme','alice');
+    const list = page.getByRole('list',{name:'随文听'});
+    await expect(list.getByRole('button',{name:'播放《星が瞬くこんな夜に》'})).toBeVisible();
+    await expect(list.getByText('《Five》').locator('button')).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme-changing', '');
+    await page.evaluate(()=>document.fonts.ready);
+    await list.evaluate(node=>node.scrollIntoView({behavior:'instant',block:'center'}));
+    await expect(list).toBeInViewport({ratio:1});
+    const before = await page.evaluate(()=>scrollY);
+    await list.getByRole('button',{name:'播放《久遠寺有珠》'}).click();
+    await expect.poll(()=>page.locator('audio').evaluate(el=>(el as HTMLAudioElement).currentTime)).toBeGreaterThan(.05);
+    await expect(page).toHaveURL(/\/posts\/mo-fa-shi-zhi-ye$/);
+    expect(await page.evaluate(()=>scrollY)).toBe(before);
+    await list.getByRole('button',{name:'暂停《久遠寺有珠》'}).click();
+    for (const width of [320,390,768]) {
+      await page.setViewportSize({width,height:844});
+      const tools = page.locator('.reader-tools');
+      await expect(tools).toBeVisible();
+      if (width === 320) {
+        await page.evaluate(() => scrollBy({top:160,behavior:'instant'}));
+        await expect(page.locator('.shell-header')).toHaveClass(/hide-on-read/);
+        await expect.poll(() => page.locator('.reading-progress').evaluate(el=>el.getBoundingClientRect().top)).toBe(0);
+      }
+      expect(await tools.evaluate(el=>el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(alice.getByRole('button', {name:'播放《久遠寺有珠》'})).toBeVisible();
+    }
+  } finally {
+    await db.post.delete({where:{id:post.id}});
+    await db.$disconnect();
+  }
 });

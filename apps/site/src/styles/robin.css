@@ -371,3 +371,41 @@
   .robin-dialog button[aria-pressed=true], .robin-dialog button[data-correct=true] { outline: 1px solid Highlight; outline-offset: -3px; }
   .robin-compose { border: 1px solid CanvasText; }
 }
+
+/* Keep the hit area and drag coordinates stationary. */
+.robin-perch {position:relative;display:block;pointer-events:none;transform-origin:50% 88%;font-style:normal}
+.robin-perch img {max-width:none}
+.robin-perch::after {
+  content:'';position:absolute;top:25%;left:63%;width:8%;height:13%;
+  background:#389ee5;border-bottom:1px solid #182d4b;border-radius:50%;opacity:0;
+}
+.robin-dialog .robin-title::after {content:'✦';color:var(--seal-gold);font-size:12px}
+.robin-dialog .robin-suggestions button {border-color:var(--glass-line);box-shadow:inset 0 1px var(--glass-rim)}
+.robin-dialog .robin-intro h3 {letter-spacing:.04em}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root:not([data-still]) .robin-perch {animation:robin-arrive .72s var(--ease-out)}
+  :root:not([data-still]) .dock-robin[data-activity=reading] .robin-perch {animation:robin-look 18s ease-in-out infinite}
+  :root:not([data-still]) .dock-robin[data-activity=reading] .robin-perch::after {animation:robin-blink 12s linear infinite}
+  :root:not([data-still]) .dock-robin[data-activity=music] .robin-perch {animation:robin-sway 1.55s ease-in-out infinite}
+  :root[data-theme=alice]:not([data-still]) .robin-perch img {animation:robin-greet .85s var(--ease-out)}
+  :root:not([data-still]) .dock-robin:is(:hover,:focus-visible) .robin-perch {animation:robin-greet .64s var(--ease-out)}
+  :root:not([data-still]) .dock-robin[data-activity=sleep]:not(:hover,:focus-visible) .robin-perch,
+  :root[data-light=late]:not([data-still]) .dock-robin:not(:hover,:focus-visible,[data-activity=music]) .robin-perch {
+    animation:robin-doze 5s steps(120) infinite alternate;
+  }
+  :root:not([data-still]) .dock-robin[data-activity=sleep]:not(:hover,:focus-visible) .robin-perch::after,
+  :root[data-light=late]:not([data-still]) .dock-robin:not(:hover,:focus-visible,[data-activity=music]) .robin-perch::after {opacity:1;animation:none}
+  :root:is([data-away],:has(dialog[open])) .dock-robin .robin-perch::after,
+  :root:is([data-away],:has(dialog[open])) .dock-robin :is(.robin-perch,.robin-perch img) {animation-play-state:paused!important}
+}
+@keyframes robin-arrive {
+  0%{opacity:0;transform:translate(9px,-21px) rotate(16deg)}
+  40%{transform:translate(1px,-6px) rotate(-10deg)}
+  60%{opacity:1;transform:translateY(2px) scaleY(.92)}
+  82%{transform:translateY(-2px)}
+}
+@keyframes robin-look {0%,80%,100%{transform:none}84%,89%{transform:rotate(-10deg)}93%{transform:rotate(4deg)}}
+@keyframes robin-blink {0%,84%,86%,100%{opacity:0}84.3%,85.7%{opacity:1}}
+@keyframes robin-sway {0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg) translateY(-2px)}}
+@keyframes robin-greet {35%{transform:translateY(-4px) rotate(-11deg)}70%{transform:rotate(6deg)}}
+@keyframes robin-doze {from{transform:rotate(8deg) scaleY(.95)}to{transform:rotate(12deg) scaleY(.87)}}

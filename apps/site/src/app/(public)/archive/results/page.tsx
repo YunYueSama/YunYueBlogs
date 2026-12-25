@@ -91,7 +91,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   };
   return (
     <div className="content-wrap collection-page">
-      <PageTitle description={total + ' 篇公开文章，按时间与主题翻阅。'}>文章归档</PageTitle>
+      <PageTitle room="library" description={total + ' 篇公开文章，按时间与主题翻阅。'}>文章归档</PageTitle>
       <form className="collection-filters" role="search">
         <label>
           {allowedMonth && <input type="hidden" name="month" value={allowedMonth} />}

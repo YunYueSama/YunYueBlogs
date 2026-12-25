@@ -152,12 +152,12 @@ svg.lucide {
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-theme-changing]::view-transition-group(root) {
-    animation-duration: 240ms;
+    animation-duration: 380ms;
     animation-timing-function: var(--ease-out);
   }
   :root[data-theme-changing]::view-transition-old(root),
   :root[data-theme-changing]::view-transition-new(root) {
-    animation-duration: 240ms;
+    animation-duration: 380ms;
     animation-timing-function: var(--ease-out);
   }
   html {
@@ -201,7 +201,8 @@ svg.lucide {
 }
 
 
-.missing-page {max-width:580px;margin:16vh auto;padding:32px}
+.missing-page {max-width:650px;margin:5vh auto;padding:24px}
+.missing-page img {width:100%;aspect-ratio:1.62;object-fit:cover;border-radius:18px;margin:0 0 24px;box-shadow:var(--glass-shadow)}
 .missing-page small {letter-spacing:.14em;color:var(--accent-ink)}
 .missing-page h1 {font-size:clamp(28px,4vw,42px);margin-block:18px 8px}
 .missing-page p {color:var(--text-secondary);margin-bottom:22px}

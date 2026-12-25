@@ -30,7 +30,7 @@ import {
   List,
   X,
 } from 'lucide-react';
-import { usePlayer } from './PlayerProvider';
+import { usePlaybackTime, usePlayer } from './PlayerProvider';
 import { Cover } from './Player';
 import { PortraitHanger } from './folia/PortraitHanger';
 import { FloatingPlayerControls } from './folia/FloatingPlayerControls';
@@ -75,6 +75,82 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next].focus();
 }
 
+function MusicProgress() {
+  const model = usePlayer();
+  const { track, duration } = model;
+  const time = usePlaybackTime();
+  const [preview, setPreview] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const dragValue = useRef(0);
+  const commit = (value: number) => {
+    model.seek(value);
+    setPreview(null);
+  };
+  const previewPointer = (input: HTMLInputElement, x: number) => {
+    const box = input.getBoundingClientRect();
+    dragValue.current =
+      Math.max(0, Math.min(1, (x - box.left - 5.5) / Math.max(1, box.width - 11))) * duration;
+    setPreview(dragValue.current);
+  };
+  useEffect(() => {
+    dragging.current = false;
+    setPreview(null);
+  }, [track?.id]);
+  const position = preview ?? time;
+  return (
+    <div className="music-progress">
+      <label className="shell-sr" htmlFor="music-page-progress">
+        播放进度
+      </label>
+      <input
+        id="music-page-progress"
+        type="range"
+        min="0"
+        max={duration || 1}
+        step=".1"
+        value={Math.min(position, duration || 0)}
+        disabled={!duration}
+        aria-valuetext={clock(position)}
+        style={{ '--progress': (duration ? (position / duration) * 100 : 0) + '%' } as CSSProperties}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.currentTarget.focus({ preventScroll: true });
+          dragging.current = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          previewPointer(event.currentTarget, event.clientX);
+        }}
+        onPointerMove={(event) => {
+          if (dragging.current) previewPointer(event.currentTarget, event.clientX);
+        }}
+        onChange={(event) => {
+          if (!dragging.current) commit(Number(event.currentTarget.value));
+        }}
+        onPointerUp={() => {
+          if (dragging.current) {
+            dragging.current = false;
+            commit(dragValue.current);
+          }
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+          setPreview(null);
+        }}
+        onBlur={() => {
+          if (dragging.current) {
+            dragging.current = false;
+            commit(dragValue.current);
+          }
+        }}
+      />
+      <div>
+        <span>{clock(position)}</span>
+        <span>{clock(duration || (track?.durationMs || 0) / 1000)}</span>
+      </div>
+    </div>
+  );
+}
+
 function TrackControls({
   artwork,
   switchTab,
@@ -101,7 +177,7 @@ function TrackControls({
   setTuning: (value: BackgroundTuning) => void;
 }) {
   const model = usePlayer();
-  const { track, phase, time, duration } = model;
+  const { track, phase } = model;
   const disabled = !track || phase === 'loading-playlist';
   const mode = modes[model.mode];
   const [settingsTab, setSettingsTab] = useState<'lyrics' | 'background'>('lyrics');
@@ -114,24 +190,6 @@ function TrackControls({
     if (!surface || !artwork || settingsTab !== 'background') return;
     surface.getContext('2d')?.drawImage(artwork, 0, 0, surface.width, surface.height);
   }, [artwork, settingsTab]);
-  const [preview, setPreview] = useState<number | null>(null);
-  const dragging = useRef(false);
-  const dragValue = useRef(0);
-  const commit = (value: number) => {
-    model.seek(value);
-    setPreview(null);
-  };
-  const previewPointer = (input: HTMLInputElement, x: number) => {
-    const box = input.getBoundingClientRect();
-    dragValue.current =
-      Math.max(0, Math.min(1, (x - box.left - 5.5) / Math.max(1, box.width - 11))) * duration;
-    setPreview(dragValue.current);
-  };
-  useEffect(() => {
-    dragging.current = false;
-    setPreview(null);
-  }, [track?.id]);
-  const position = preview ?? time;
   return (
     <>
       <div className="music-controls">
@@ -153,56 +211,7 @@ function TrackControls({
             </>
           }
         >
-          <div className="music-progress">
-            <label className="shell-sr" htmlFor="music-page-progress">
-              播放进度
-            </label>
-            <input
-              id="music-page-progress"
-              type="range"
-              min="0"
-              max={duration || 1}
-              step=".1"
-              value={Math.min(position, duration || 0)}
-              disabled={!duration}
-              aria-valuetext={clock(position)}
-              style={{ '--progress': (duration ? (position / duration) * 100 : 0) + '%' } as CSSProperties}
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                event.preventDefault();
-                event.currentTarget.focus({ preventScroll: true });
-                dragging.current = true;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                previewPointer(event.currentTarget, event.clientX);
-              }}
-              onPointerMove={(event) => {
-                if (dragging.current) previewPointer(event.currentTarget, event.clientX);
-              }}
-              onChange={(event) => {
-                if (!dragging.current) commit(Number(event.currentTarget.value));
-              }}
-              onPointerUp={() => {
-                if (dragging.current) {
-                  dragging.current = false;
-                  commit(dragValue.current);
-                }
-              }}
-              onPointerCancel={() => {
-                dragging.current = false;
-                setPreview(null);
-              }}
-              onBlur={() => {
-                if (dragging.current) {
-                  dragging.current = false;
-                  commit(dragValue.current);
-                }
-              }}
-            />
-            <div>
-              <span>{clock(position)}</span>
-              <span>{clock(duration || (track?.durationMs || 0) / 1000)}</span>
-            </div>
-          </div>
+          <MusicProgress />
         </FloatingPlayerControls>
         <div className="music-secondary-controls">
           <div className="music-volume">
@@ -240,8 +249,8 @@ function TrackControls({
       >
         <header>
           <div>
-            <small>正在聆听</small>
-            <strong>{track?.title || '播放设置'}</strong>
+            <small>{phase === 'playing' ? '正在聆听' : '当前曲目'}{model.bitrate && phase !== 'error' && ' · ' + model.bitrate}</small>
+            <strong title={track?.title}>{track?.title || '播放设置'}</strong>
           </div>
           <button
             type="button"
@@ -266,10 +275,11 @@ function TrackControls({
             刷新音源
           </button>
         </div>
-        <div className="music-settings-tabs" role="tablist" aria-label="播放外观">
+        <div className="music-settings-tabs" role="tablist" aria-label="播放外观" onKeyDown={navigateTabs}>
           <button
             type="button"
             role="tab"
+            tabIndex={settingsTab === 'lyrics' ? 0 : -1}
             aria-selected={settingsTab === 'lyrics'}
             onClick={() => setSettingsTab('lyrics')}
           >
@@ -278,6 +288,7 @@ function TrackControls({
           <button
             type="button"
             role="tab"
+            tabIndex={settingsTab === 'background' ? 0 : -1}
             aria-selected={settingsTab === 'background'}
             onClick={() => setSettingsTab('background')}
           >
@@ -296,9 +307,9 @@ function TrackControls({
                 onClick={() => setAppearance(value)}
               >
                 <span className={'music-style-preview ' + value} aria-hidden="true">
-                  <b>风从书页间</b>
-                  <b>轻轻经过</b>
-                  <b>月色落进此刻</b>
+                  <b>窗外</b>
+                  <b>雪落</b>
+                  <b>无声</b>
                 </span>
                 <span>{label}</span>
               </button>
@@ -333,6 +344,7 @@ function TrackControls({
                 min={10}
                 max={60}
                 value={Math.round(tuning.opacity * 100)}
+                style={{ '--progress': (Math.round(tuning.opacity * 100) - 10) * 2 + '%' } as CSSProperties}
                 onChange={(event) => setTuning({ ...tuning, opacity: Number(event.target.value) / 100 })}
               />
             </label>
@@ -345,6 +357,7 @@ function TrackControls({
                 max={64}
                 step={2}
                 value={tuning.blur}
+                style={{ '--progress': (tuning.blur - 4) / 60 * 100 + '%' } as CSSProperties}
                 onChange={(event) => setTuning({ ...tuning, blur: Number(event.target.value) })}
               />
             </label>
@@ -371,7 +384,7 @@ function TrackControls({
 
 // An audio timeupdate must not rebuild or remeasure every cover in the wall.
 const Playlist = memo(function Playlist(model: Pick<ReturnType<typeof usePlayer>,
-  'order' | 'tracks' | 'track' | 'phase' | 'moveTrack' | 'saveOrder' | 'play' | 'prepareTrack'
+  'order' | 'tracks' | 'track' | 'phase' | 'moveTrack' | 'saveOrder' | 'play' | 'toggle' | 'prepareTrack'
 >) {
   const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<'covers' | 'list'>('covers');
@@ -412,7 +425,7 @@ const Playlist = memo(function Playlist(model: Pick<ReturnType<typeof usePlayer>
         />
       </label>
       <div className="music-library-heading">
-        <span>私人歌单 · {entries.length} 首</span>
+        <span className="manor-playlist"><Disc3 aria-hidden="true" size={16} />私人歌单 · {entries.length} 首</span>
         <div role="group" aria-label="歌单视图">
           <button
             type="button"
@@ -498,7 +511,9 @@ const Playlist = memo(function Playlist(model: Pick<ReturnType<typeof usePlayer>
                     if (target) model.moveTrack(track.id, target.track.id);
                   }}
                   onClick={() => {
-                    if (!sorting) model.play(track.id);
+                    if (sorting) return;
+                    if (current) model.toggle();
+                    else model.play(track.id);
                   }}
                 >
                   <span>{String(index + 1).padStart(2, '0')}</span>
@@ -515,7 +530,9 @@ const Playlist = memo(function Playlist(model: Pick<ReturnType<typeof usePlayer>
                   </span>
                   <span className="music-row-tail">
                     {current ? (
-                      model.phase === 'playing' ? (
+                      model.phase === 'resolving-track' ? (
+                        <LoaderCircle size={16} className="radio-loading-icon" />
+                      ) : model.phase === 'playing' ? (
                         <Pause size={16} />
                       ) : (
                         <Play size={16} />
@@ -538,7 +555,7 @@ const Playlist = memo(function Playlist(model: Pick<ReturnType<typeof usePlayer>
 });
 
 export function MusicWorkspace() {
-  const { track, phase, tracks, order, moveTrack, saveOrder, play, prepareTrack } = usePlayer();
+  const { track, phase, tracks, order, moveTrack, saveOrder, play, toggle, prepareTrack } = usePlayer();
   const [tab, setTab] = useState<'lyrics' | 'playlist'>('lyrics');
   const stage = useRef<HTMLElement>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -771,7 +788,7 @@ export function MusicWorkspace() {
               aria-labelledby="music-playlist-tab"
               hidden={tab !== 'playlist'}
             >
-              <Playlist {...{ track, phase, tracks, order, moveTrack, saveOrder, play, prepareTrack }} />
+              <Playlist {...{ track, phase, tracks, order, moveTrack, saveOrder, play, toggle, prepareTrack }} />
             </div>
           </section>
         </div>

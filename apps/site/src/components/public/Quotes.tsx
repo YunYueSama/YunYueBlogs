@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
-import { useTheme } from './ThemeSwitcher';
+import portraits from '@/lib/generated-theme-portraits.json';
+import { useTheme, type Theme } from './ThemeSwitcher';
 import {
   mahoyoScenes,
   mahoyoQuoteAttribution,
@@ -145,14 +146,35 @@ export function Hitokoto({ fallback = '' }: { fallback?: string }) {
     </aside>
   );
 }
-export function CharacterQuote() {
-  const theme = useTheme();
+function subscribeCalendar(update: () => void) {
+  window.addEventListener('yunyue:calendar', update);
+  return () => window.removeEventListener('yunyue:calendar', update);
+}
+
+const birthdayQuotes = { aoko: 'aoko-witness', alice: 'alice-promise', soujuurou: 'souju-stars' };
+
+export function CharacterQuote({ home = false }: { home?: boolean }) {
+  const pathname = usePathname();
+  return home === (pathname === '/') ? <BookmarkQuote home={home} /> : null;
+}
+
+function BookmarkQuote({ home }: { home: boolean }) {
+  const current = useTheme();
+  const theme = (current || 'aoko') as Theme;
+  const birthday = useSyncExternalStore(
+    subscribeCalendar,
+    () => document.documentElement.dataset.birthday,
+    () => '',
+  );
+  const celebrating = birthday === theme;
   const scene =
     mahoyoScenes.find(
       (s) => s.id === (theme === 'alice' ? 'garden' : theme === 'soujuurou' ? 'mountain' : 'blue'),
     ) || mahoyoScenes[0];
   const [selected, setSelected] = useState<Record<string, string>>({});
-  const quote: MahoyoQuote = scene.quotes.find((q) => q.id === selected[scene.id]) || scene.quotes[0];
+  const key = celebrating ? scene.id + '-birthday' : scene.id;
+  const quoteId = selected[key] || (celebrating && birthdayQuotes[theme]);
+  const quote: MahoyoQuote = scene.quotes.find((q) => q.id === quoteId) || scene.quotes[0];
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem('yunyue:character-quotes:v1') || '{}');
@@ -161,7 +183,7 @@ export function CharacterQuote() {
   }, []);
   function next() {
     const q = pickMahoyoQuote(scene.quotes, quote.id);
-    const value = { ...selected, [scene.id]: q.id };
+    const value = { ...selected, [key]: q.id };
     setSelected(value);
     try {
       sessionStorage.setItem('yunyue:character-quotes:v1', JSON.stringify(value));
@@ -169,19 +191,37 @@ export function CharacterQuote() {
   }
   return (
     <aside className="restored-character-quote" aria-label="魔夜角色语录">
-      <img src={scene.image} width={scene.width} height={scene.height} alt="" loading="lazy" />
+      {home ? (
+        <span
+          className="quote-art"
+          aria-hidden="true"
+          data-character={theme}
+          style={
+            current
+              ? {
+                  backgroundImage:
+                    'var(--portrait-' + theme + ', url("' + portraits[theme].preview + '"))',
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <img src={scene.image} width={scene.width} height={scene.height} alt="" loading="lazy" />
+      )}
       <div>
-        <span className="character-quote-label">魔夜书签 · {scene.name}</span>
+        <span className="character-quote-label">
+          {celebrating ? '生日书签' : '魔夜书签'} · {scene.name}
+        </span>
         <blockquote lang={mahoyoQuoteLanguage(quote)}>{quote.text}</blockquote>
         <a href={quote.source} target="_blank" rel="noreferrer">
           {mahoyoQuoteAttribution(quote)}
           {'kind' in quote ? ' · ' + quote.kind : ' · 原作译文'}
         </a>
+        <button type="button" onClick={next} aria-label="换一句角色语录">
+          <RefreshCw size={15} />
+          换一句
+        </button>
       </div>
-      <button type="button" onClick={next} aria-label="换一句角色语录">
-        <RefreshCw size={15} />
-        换一句
-      </button>
     </aside>
   );
 }

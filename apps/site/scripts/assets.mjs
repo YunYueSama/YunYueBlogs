@@ -10,19 +10,19 @@ export const legacyRoot = resolve(
 
 export async function prepareThemePortraits() {
   const files = {
-    aoko: 'aoko-twilight-832c3b5a.webp',
-    alice: 'alice-window-24d3c35e.webp',
-    soujuurou: 'souju-classmates-official-606ec313.webp',
+    aoko: 'aoko-twilight-278a85f6.avif',
+    alice: 'alice-window-f801c938.avif',
+    soujuurou: 'souju-official-2113d34b.avif',
   };
   const portraits = {};
   for (const [theme, file] of Object.entries(files)) {
     // Keep the full frame so the mobile and desktop crops match during a slow load.
-    const bytes = await sharp(resolve(appRoot, 'public/images/mahoyo', file))
+    const bytes = await sharp(resolve(appRoot, 'public/manor', file))
       .resize({ height: 176 })
       .webp({ quality: 58, effort: 6 })
       .toBuffer();
     portraits[theme] = {
-      src: '/images/mahoyo/' + file,
+      src: '/manor/' + file,
       preview: 'data:image/webp;base64,' + bytes.toString('base64'),
     };
   }
@@ -30,24 +30,9 @@ export async function prepareThemePortraits() {
   await writeFile(resolve(appRoot, 'src/lib/generated-theme-portraits.json'), JSON.stringify(portraits));
 }
 
-async function prepareStudyImages() {
-  // The mobile card is wide; the desktop card crops around object-position: 60% 42%.
-  // Trim only pixels outside the widest desktop card, keeping the same focal point.
-  const images = resolve(appRoot, 'public/images');
-  const hero = sharp(resolve(images, 'home-hero.avif'));
-  const { width, height } = await hero.metadata();
-  const crop = Math.min(width, Math.ceil(height * 1.13));
-  await Promise.all([
-    hero.clone().resize({ width: 880, withoutEnlargement: true }).avif({ quality: 55 })
-      .toFile(resolve(images, 'study-wide.avif')),
-    hero.clone().extract({ left: Math.round((width - crop) * 0.6), top: 0, width: crop, height })
-      .avif({ quality: 58 }).toFile(resolve(images, 'study-portrait.avif')),
-  ]);
-}
-
-// Refresh local previews and responsive images without re-running database setup.
+// Refresh local previews without re-running database setup.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await Promise.all([prepareThemePortraits(), prepareStudyImages()]);
+  await prepareThemePortraits();
 }
 
 export async function prepareAssets() {

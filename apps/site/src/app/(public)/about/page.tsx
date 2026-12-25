@@ -29,7 +29,8 @@ export default async function Page() {
       </div>
     </header>
     <div className="author-letter">
-      <aside><span>关于我</span><p>保持好奇，<br/>保持动手，<br/>也保持自己的节奏。</p></aside>
+      <aside><span>关于我</span>
+        <img className="letter-photo" src="/manor/sunroom-55b24e1c.webp" width={640} height={361} alt="阳光透过洋馆的玻璃窗" loading="lazy" /><p>保持好奇，<br/>保持动手，<br/>也保持自己的节奏。</p></aside>
       <article>{site?.aboutContent && <Markdown source={site.aboutContent}/>}</article>
     </div>
   </div>;

@@ -1,4 +1,18 @@
+import type { Route } from '@playwright/test';
 import { expect, test } from './browser';
+
+// Chrome only exposes the full seekable duration when the server supports ranges.
+function serveAudio(route: Route, bytes: Buffer) {
+  const range = route.request().headers().range || 'bytes=0-';
+  const [first, last] = range.slice(6).split('-');
+  const end = Math.min(Number(last || bytes.length - 1), bytes.length - 1);
+  return route.fulfill({
+    status: 206,
+    headers: { 'content-range': 'bytes ' + first + '-' + end + '/' + bytes.length, 'accept-ranges': 'bytes' },
+    contentType: 'audio/mpeg',
+    body: bytes.subarray(Number(first), end + 1),
+  });
+}
 
 // A completed entry prefetch can fail before the first click. The previous
 // successful prefetch fixtures could not catch a cached 502 masking recovery.
@@ -75,6 +89,170 @@ test('预取没有响应头时点击后及时另取一次，迟到的回复不�
   expect(calls).toBe(2);
 });
 
+// All previous startup stalls had an explicit backup. Without one a CDN
+// connection returning no metadata used to consume the entire 12 s timeout.
+test('无备用直连首包停滞，只刷新同一首一次并在三秒内起播', async ({ page }) => {
+  const pending = Promise.withResolvers<void>();
+  const paths: string[] = [];
+  await page.route('**/api/music/*', route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has('part')) return route.fulfill({json:{}});
+    paths.push(url.pathname);
+    return route.fulfill({json:{url: url.searchParams.has('renewal')
+      ? '/studio-audio/study-1.wav' : '/test-stalled-media.mp3', quality: '320 kbps'}});
+  });
+  await page.route('**/test-stalled-media.mp3', async route => {
+    await pending.promise;
+    await route.abort();
+  });
+  try {
+    await page.goto('/music');
+    const play = page.getByRole('region',{name:'播放器'}).getByRole('button',{name:'播放', exact:true});
+    await play.click();
+    const audio = page.locator('audio');
+    await expect.poll(() => audio.evaluate(node => (node as HTMLAudioElement).currentTime),
+      {timeout:3000, intervals:[80]}).toBeGreaterThan(.1);
+    await expect(audio).toHaveAttribute('src', /study-1.wav/);
+    expect(paths).toHaveLength(2);
+    expect(paths[1]).toBe(paths[0]);
+  } finally { pending.resolve(); }
+});
+
+// A warm, healthy URL missed two user-visible cases: a cached ticket about to
+// expire during startup, and a browser pause not initiated by the on-page button.
+test('预取地址即将过期时刷新一次，系统暂停后可以一次点击续播', async ({ page }) => {
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
+  let lookups = 0;
+  const media: string[] = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'media') media.push(new URL(request.url()).pathname);
+  });
+  await page.route('**/api/music/*', route => {
+    if (new URL(route.request().url()).searchParams.has('part')) return route.fulfill({json:{}});
+    const initial = ++lookups === 1;
+    return route.fulfill({json:{
+      url: initial ? '/studio-audio/study-2.wav' : '/studio-audio/study-1.wav',
+      expiresAt: now + (initial ? 30000 : 60000),
+    }});
+  });
+  await page.goto('/music');
+  const deck = page.getByRole('region', {name:'播放器'});
+  const play = deck.getByRole('button', {name:'播放',exact:true});
+  const audio = page.locator('audio');
+  const current = () => audio.evaluate(node => (node as HTMLAudioElement).currentTime);
+  await expect(play).toBeEnabled();
+  await expect.poll(() => lookups).toBe(1);
+  await page.clock.setFixedTime(now + 28000);
+  await play.click();
+  await expect.poll(current).toBeGreaterThan(.15);
+  expect(media).toEqual(['/studio-audio/study-1.wav']);
+  await audio.evaluate(node => (node as HTMLAudioElement).pause());
+  await expect(play).toBeEnabled();
+  const stopped = await current();
+  await play.click();
+  await expect.poll(current).toBeGreaterThan(stopped + .1);
+  expect(lookups).toBe(2);
+  expect(media).toHaveLength(1);
+});
+
+// The browser can receive a fresh address while the normal key still points
+// at a failed CDN. Returning to the same track must reuse the renewed version.
+test('刷新成功后切走再选回同一首，不重新使用已失效的旧地址', async ({ page }) => {
+  let track = '';
+  await page.route('**/api/music/*', route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has('part')) return route.fulfill({json:{}});
+    track ||= url.pathname;
+    const study = track !== url.pathname ? 3 : url.searchParams.has('renewal') ? 2 : 1;
+    return route.fulfill({json:{url:'/studio-audio/study-' + study + '.wav'}});
+  });
+  await page.goto('/music');
+  const deck = page.getByRole('region', {name:'播放器'});
+  const audio = page.locator('audio');
+  await deck.getByRole('button', {name:'播放', exact:true}).click();
+  await expect(audio).toHaveAttribute('src', /study-1.wav/);
+  await deck.getByRole('button', {name:'播放设置', exact:true}).click();
+  await deck.getByRole('button', {name:'刷新音源'}).click();
+  await expect(audio).toHaveAttribute('src', /study-2.wav/);
+  await page.keyboard.press('Escape');
+  await deck.getByRole('tab', {name:'歌单'}).click();
+  const list = deck.locator('.music-playlist-track');
+  await list.nth(1).click();
+  await expect(audio).toHaveAttribute('src', /study-3.wav/);
+  await list.nth(0).click();
+  await expect(audio).toHaveAttribute('src', /study-2.wav/);
+});
+
+// A second click used to call play() on an already-playing element. It never
+// emits another "playing", so the pause icon was replaced by a permanent spinner.
+test('当前歌曲卡片可暂停和续播，设置展示本次返回的码率，旧结束事件不切歌', async ({ page }) => {
+  let media = 0;
+  page.on('request', r => { if (r.resourceType() === 'media') media++; });
+  await page.route('**/api/music/*', route => route.fulfill({
+    json: route.request().url().includes('part=') ? {} :
+      { url: '/studio-audio/study-1.wav', quality: '192 kbps' },
+  }));
+  await page.goto('/music');
+  const player = page.getByRole('region', { name: '播放器' });
+  await player.getByRole('tab', { name: '歌单' }).click();
+  const card = page.locator('.music-playlist-track[aria-current]').first();
+  const name = await card.getAttribute('title');
+  const audio = page.locator('audio');
+  const paused = () => audio.evaluate(node => (node as HTMLAudioElement).paused);
+  const position = () => audio.evaluate(node => (node as HTMLAudioElement).currentTime);
+  await card.click();
+  await expect.poll(position).toBeGreaterThan(.15);
+  await card.click();
+  await expect.poll(paused, {timeout:1500}).toBe(true);
+  const time = await position();
+  const requests = media;
+  await card.click();
+  await expect.poll(position).toBeGreaterThan(time + .1);
+  expect(media).toBe(requests);
+  await audio.dispatchEvent('ended');
+  await player.getByRole('button', { name: '播放设置', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '播放设置' })).toContainText('192 kbps');
+  await expect(card).toHaveAttribute('title', name!);
+  await expect.poll(position).toBeGreaterThan(time + .2);
+});
+
+// The normal first-click fixtures finish before an eagerly resolved next
+// address goes stale. A longer song should prepare it just before the handoff.
+test('长歌接近尾声才准备下一首，自动连播复用地址且只下载选中曲目', async ({ page }) => {
+  const bytes = Buffer.alloc(960 * 3000);
+  for (let i=0;i<bytes.length;i+=960) bytes.set([255,251,228,0],i);
+  const lookups: string[] = [];
+  const media = new Set<string>();
+  await page.route('**/api/music/*', route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has('part')) return route.fulfill({json:{}});
+    lookups.push(url.pathname);
+    return route.fulfill({json:{url:'/test-clock/'+lookups.length+'.mp3',quality:'320 kbps'}});
+  });
+  await page.route('**/test-clock/*', route => {
+    media.add(route.request().url());
+    return serveAudio(route, bytes);
+  });
+  await page.goto('/music');
+  const deck=page.getByRole('region',{name:'播放器'});
+  await deck.getByRole('button',{name:'播放',exact:true}).click();
+  const audio=page.locator('audio');
+  const position=()=>audio.evaluate(node=>(node as HTMLAudioElement).currentTime);
+  await expect.poll(position).toBeGreaterThan(1.7);
+  expect(lookups).toHaveLength(1);
+  await audio.evaluate(node=>{ (node as HTMLAudioElement).currentTime=65; });
+  await expect.poll(position).toBeGreaterThan(65);
+  await expect.poll(()=>lookups.length).toBe(2);
+  expect(lookups[1]).not.toBe(lookups[0]);
+  expect(media.size).toBe(1);
+  await audio.evaluate(node=>{ (node as HTMLAudioElement).currentTime=71.8; });
+  await expect(audio).toHaveAttribute('src','/test-clock/2.mp3');
+  await expect.poll(position).toBeGreaterThan(.12);
+  expect(lookups).toHaveLength(2);
+  expect(media.size).toBe(2);
+});
+
 // Native WAV fixtures do not exercise MP3 range boundaries, refill or out-of-buffer seeks.
 // 48 kHz MPEG-1 Layer III silence, 320 kbps, 960 bytes and 24 ms per frame.
 test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位', async ({ page }) => {
@@ -90,16 +268,8 @@ test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位',
     } });
   });
   await page.route('**/public/music/stream?*', route => {
-    const range = route.request().headers().range || 'bytes=0-';
-    ranges.push(range);
-    const [first, last] = range.slice(6).split('-');
-    const end = Math.min(Number(last || bytes.length - 1), bytes.length - 1);
-    return route.fulfill({
-      status: 206,
-      headers: { 'content-range': 'bytes ' + first + '-' + end + '/' + bytes.length, 'accept-ranges': 'bytes' },
-      contentType: 'audio/mpeg',
-      body: bytes.subarray(Number(first), end + 1),
-    });
+    ranges.push(route.request().headers().range || 'bytes=0-');
+    return serveAudio(route, bytes);
   });
   await page.goto('/');
   const play = page.locator('.home-radio .radio-play');
@@ -120,7 +290,7 @@ test('首页意图取址、点击后分段起播、暂停和跨缓冲区定位',
   await audio.evaluate(el => { (el as HTMLAudioElement).currentTime = 10; });
   await play.click();
   await expect.poll(progress).toBeGreaterThan(10.1);
-  await expect.poll(() => ranges[1]).toBe('bytes=524288-2097151');
+  await expect.poll(() => ranges[1]).toBe('bytes=524288-1048575');
   await audio.evaluate(el => { (el as HTMLAudioElement).currentTime = 63; });
   await expect.poll(progress).toBeGreaterThan(63.1);
   await expect(audio).toHaveAttribute('src', /^\/public\/music\/stream/);

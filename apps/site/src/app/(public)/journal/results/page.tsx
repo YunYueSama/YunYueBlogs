@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   });
   return (
     <div className="content-wrap collection-page narrow-page">
-      <PageTitle description="长一点是随笔，短一点是值得留住的日常。">生活手记</PageTitle>
+      <PageTitle room="dusk" description="长一点是随笔，短一点是值得留住的日常。">生活手记</PageTitle>
       <nav className="chip-nav" aria-label="手记类型">
         {[
           ['', '全部'],

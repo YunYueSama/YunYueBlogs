@@ -2,15 +2,24 @@ import '@/styles/content.css';
 import Link from '@/components/SiteLink';
 import { ArrowUpRight } from 'lucide-react';
 import { articleUrl, dateText, dateOfPost, type PostCard } from './data';
+const rooms = {
+  library: '/manor/library-a6a22448.webp',
+  dusk: '/manor/dusk-59e862f1.webp',
+  salon: '/manor/salon-cce2ed75.webp',
+};
+
 export function PageTitle({
   children,
   description,
+  room,
 }: {
   children: React.ReactNode;
   description?: string;
+  room?: keyof typeof rooms;
 }) {
   return (
-    <header className="content-heading">
+    <header className="content-heading" data-room={room}>
+      {room && <img src={rooms[room]} alt="" width={640} height={361} loading="lazy" decoding="async" />}
       <h1>{children}</h1>
       {description && <p>{description}</p>}
     </header>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Check, Palette } from 'lucide-react';
+import { Mountain, MoonStar, Orbit, Palette } from 'lucide-react';
 import { Dialog } from './Dialog';
 import portraits from '@/lib/generated-theme-portraits.json';
 
@@ -9,18 +9,21 @@ export const themes = [
   {
     id: 'aoko',
     name: '苍崎青子',
+    icon: Orbit,
     label: '青色回路',
     swatches: ['#F5F8F6', '#183537', '#08767C'],
   },
   {
     id: 'alice',
     name: '久远寺有珠',
+    icon: MoonStar,
     label: '洋馆月色',
     swatches: ['#171522', '#F0EAF5', '#C4ABD9'],
   },
   {
     id: 'soujuurou',
     name: '静希草十郎',
+    icon: Mountain,
     label: '山间来风',
     swatches: ['#F3EEE3', '#3D3B2D', '#5C7350'],
   },
@@ -65,7 +68,10 @@ export function setTheme(theme: Theme) {
   if (!document.startViewTransition || matchMedia('(pointer: coarse), (hover: none)').matches) {
     apply();
     document.querySelector('.shell-brand > span')?.animate?.(
-      [{ opacity: 0.72, transform: 'scale(0.93)' }, { opacity: 1, transform: 'scale(1)' }],
+      [
+        { opacity: 0.72, transform: 'scale(0.93)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
       { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' },
     );
     return;
@@ -116,8 +122,15 @@ function ThemePicture({ id, priority }: { id: Theme; priority: SceneLoad }) {
           src={src}
           hidden={!ready}
           decoding="async"
-          onLoad={event => {
-            void event.currentTarget.decode().then(() => setReady(true), () => setReady(false));
+          onLoad={(event) => {
+            void event.currentTarget.decode().then(
+              () => {
+                setReady(true);
+                // The home bookmark shares this decoded frame and the same bandwidth policy.
+                document.documentElement.style.setProperty('--portrait-' + id, 'url("' + src + '")');
+              },
+              () => setReady(false),
+            );
           }}
         />
       )}
@@ -135,6 +148,21 @@ export function ThemeSwitcher() {
     () => document.documentElement.hasAttribute('data-glass'),
     () => false,
   );
+  const motion = useSyncExternalStore(
+    subscribeTheme,
+    () => !document.documentElement.hasAttribute('data-still'),
+    () => true,
+  );
+  function toggleMotion() {
+    document.documentElement.toggleAttribute('data-still', motion);
+    try {
+      if (motion) localStorage.setItem('yunyue:motion', 'off');
+      else localStorage.removeItem('yunyue:motion');
+    } catch {
+      /* Only this tab can remember the setting. */
+    }
+    window.dispatchEvent(new Event('yunyue:theme'));
+  }
   function toggleGlass() {
     document.documentElement.toggleAttribute('data-glass', !glass);
     try {
@@ -157,7 +185,7 @@ export function ThemeSwitcher() {
         return;
       }
       const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
-      setPriority(current => current ?? (connection?.saveData ? 'preview' : 'low'));
+      setPriority((current) => current ?? (connection?.saveData ? 'preview' : 'low'));
     };
     const schedule = () => {
       cancel?.();
@@ -185,7 +213,10 @@ export function ThemeSwitcher() {
         className="shell-icon"
         onPointerEnter={prepareScenes}
         onFocus={prepareScenes}
-        onClick={() => { prepareScenes(); setOpen(true); }}
+        onClick={() => {
+          prepareScenes();
+          setOpen(true);
+        }}
         aria-label="切换角色主题"
         aria-haspopup="dialog"
       >
@@ -205,22 +236,39 @@ export function ThemeSwitcher() {
               }}
             >
               {priority && <ThemePicture id={t.id} priority={priority} />}
-              <span className="theme-swatches">
-                {t.swatches.map((s) => (
-                  <i key={s} style={{ background: s }} />
-                ))}
-              </span>
-              <span>
+              <span className="theme-name">
+                <span className="theme-emblem">
+                  <t.icon size={24} aria-hidden="true" />
+                </span>
                 <strong>{t.name}</strong>
                 <small>{t.label}</small>
               </span>
-              {theme === t.id && <Check size={17} />}
             </button>
           ))}
         </div>
+        <label className="theme-motion">
+          <span>
+            环境动效<small>窗外飘雪、星光与 Robin 的小动作</small>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="环境动效"
+            checked={motion}
+            onChange={toggleMotion}
+          />
+        </label>
         <label className="theme-glass">
-          <span>玻璃效果<small>系统已减少透明度，可在本站单独开启</small></span>
-          <input type="checkbox" role="switch" aria-label="玻璃效果" checked={glass} onChange={toggleGlass} />
+          <span>
+            玻璃效果<small>系统已减少透明度，可在本站单独开启</small>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="玻璃效果"
+            checked={glass}
+            onChange={toggleGlass}
+          />
         </label>
       </Dialog>
     </>

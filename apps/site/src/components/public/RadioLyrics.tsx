@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Music2 } from 'lucide-react';
-import { usePlayer } from './PlayerProvider';
+import { usePlaybackTime, usePlayer } from './PlayerProvider';
 import { lineAt, parseLyrics, alignTranslations, isInstrumentalLyrics } from './lyrics';
 import { LyricScene } from './LyricScene';
 import { staticMusicMedia, type LyricStyle } from './music-appearance';
@@ -10,10 +10,13 @@ import '../../styles/radio-lyrics.css';
 
 
 export function RadioLyrics({shown=true,appearance='monet'}:{shown?:boolean;appearance?:LyricStyle}) {
-  const {lyrics,time,getPlaybackPosition,phase,duration,lyricState,seek,refreshLyrics,setLyricsVisible}=usePlayer();
+  const {lyrics,clock,getPlaybackPosition,phase,duration,lyricState,seek,refreshLyrics,setLyricsVisible}=usePlayer();
   const root=useRef<HTMLElement>(null);
   const [visible,setVisible]=useState(false),[motion,setMotion]=useState(false),[active,setActive]=useState(-1);
   const [browsed,setBrowsed]=useState<number|null>(null);
+  const moving=phase==='playing'&&motion&&browsed===null;
+  // Moving glyphs read audio.currentTime themselves. A paused seek still needs a paint.
+  const time=usePlaybackTime(shown&&visible&&!moving);
   const browseRef=useRef<number|null>(null), followTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   function follow() { clearTimeout(followTimer.current);browseRef.current=null;setBrowsed(null); }
   const {lines,translations}=useMemo(()=>{
@@ -63,17 +66,21 @@ export function RadioLyrics({shown=true,appearance='monet'}:{shown?:boolean;appe
     return()=>{observer.disconnect();document.removeEventListener('visibilitychange',update);};
   },[]);
   useLayoutEffect(()=>{
+    if (!shown || !visible || !lines.length) return;
     let timer:ReturnType<typeof setTimeout> | undefined,lastActive=-2;
     const sample=()=>{
+      clearTimeout(timer);
       const now=getPlaybackPosition(),next=lineAt(lines,now);
       if(next!==lastActive){lastActive=next;setActive(next);}
-      // Wake at the next syllable's line boundary, but keep sampling for seeks.
-      if(phase==='playing'&&visible&&shown&&lines.length){
-        const untilNext=((lines[next+1]?.time??Infinity)-now)*1000;
-        timer=setTimeout(sample,Math.min(appearance==='still'?100:32,Math.max(4,untilNext)));
-      }
-    };sample();return()=>clearTimeout(timer);
-  },[lines,phase,visible,shown,time,getPlaybackPosition,appearance]);
+      // Native timeupdate and seeks correct this deadline. There is no 32 ms
+      // polling loop during an instrumental introduction or between lines.
+      if(phase==='playing' && lines[next+1])
+        timer=setTimeout(sample,Math.max(8,(lines[next+1].time-now)*1000));
+    };
+    const unsubscribe=clock.subscribe(sample);
+    sample();
+    return()=>{unsubscribe();clearTimeout(timer);};
+  },[lines,phase,visible,shown,clock,getPlaybackPosition]);
   const instrumental=isInstrumentalLyrics(lines);
   const showScene=shown&&visible&&lyricState==='ready'&&!instrumental&&!!rows.length;
   const needsMist=showScene&&appearance==='nebbia'&&motion;
@@ -100,6 +107,6 @@ export function RadioLyrics({shown=true,appearance='monet'}:{shown?:boolean;appe
       <Music2 size={28}/><strong>{instrumental?'纯音乐':'暂时没有同步歌词'}</strong>
       {!instrumental&&<button type="button" className="radio-text-action" onClick={refreshLyrics}>重试</button>}
     </div>}
-    {showScene&&!preparingMist&&<LyricScene rows={rows} active={browsed??active} style={appearance} mistWriter={needsMist?mist?.writer:undefined} moving={phase==='playing'&&motion&&browsed===null} motion={motion} position={time} getPosition={getPlaybackPosition} seek={at=>{follow();seek(at);}}/>}
+    {showScene&&!preparingMist&&<LyricScene rows={rows} active={browsed??active} style={appearance} mistWriter={needsMist?mist?.writer:undefined} moving={moving} motion={motion} position={time} getPosition={getPlaybackPosition} seek={at=>{follow();seek(at);}}/>}
   </section>;
 }

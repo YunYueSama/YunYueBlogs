@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/components/SiteLink';
 import { ArrowUpRight, LoaderCircle, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
-import { usePlayer } from './PlayerProvider';
+import { usePlaybackTime, usePlayer } from './PlayerProvider';
 import { lineAt, parseLyrics } from './lyrics';
 import type { PublicTrack } from './music-types';
 import { coverImage } from './track-art';
@@ -101,15 +101,16 @@ export function PlayToggle({ className = 'radio-play' }: { className?: string })
     </button>
   );
 }
-export function useCurrentLyric() {
-  const { lyrics, time } = usePlayer();
+export function useCurrentLyric(time: number) {
+  const { lyrics } = usePlayer();
   const lines = useMemo(() => parseLyrics(lyrics.original, -(lyrics.offsetMs || 0)), [lyrics]);
   return lines[lineAt(lines, time)]?.text || '';
 }
 
 export function HomeRadio() {
-  const { track, phase, message, time, duration, next, prepareTrack } = usePlayer();
-  const lyric = useCurrentLyric();
+  const { track, phase, message, duration, next, prepareTrack } = usePlayer();
+  const time = usePlaybackTime();
+  const lyric = useCurrentLyric(time);
   return (
     <div
       className="home-radio"
@@ -119,7 +120,9 @@ export function HomeRadio() {
       }}
       onPointerLeave={() => prepareTrack()}
     >
-      <Cover track={track} small />
+      <Link href="/music" className="study-record" aria-label="打开唱片机">
+        <Cover track={track} small />
+      </Link>
       <div className="home-radio-copy">
         <small>云端旋律</small>
         <strong>{track?.title || '歌单待更新'}</strong>

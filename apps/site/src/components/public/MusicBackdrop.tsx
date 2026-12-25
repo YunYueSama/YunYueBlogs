@@ -7,6 +7,34 @@ import { backgroundDefaults, staticMusicMedia, type MusicBackground, type Backgr
 type Scene = MusicBackground | 'nebbia' | 'still';
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+// On machines without WebGPU the veil can cover 57,600 pixels. Tabulate one
+// cycle once per surface, keeping the original grain resolution and frame rate.
+function latentGrain() {
+  const scale = 4096 / (2 * Math.PI);
+  const drift = new Float32Array(4096);
+  const level = new Float32Array(4096);
+  for (let i = 0; i < drift.length; i++) {
+    const wave = Math.sin(i / scale);
+    drift[i] = 2.5 * wave * scale;
+    level[i] = 16 * .14 / Math.max(.14, Math.abs(wave)) - .5;
+  }
+  return (grain: ImageData, time: number) => {
+    const { width, height, data } = grain;
+    for (let y = 0; y < height; y++) {
+      const twist = (1.6 * Math.sin(time * .34 + y * .045) + time * .3) * scale;
+      const phase = (time * .18 - y * .04) * scale;
+      for (let x = 0; x < width; x++) {
+        const shift = drift[Math.round(x * (.023 * scale) + phase) & 4095];
+        const threshold = level[Math.round(x * (.038 * scale) + twist + shift) & 4095];
+        const ink = threshold > bayer[(y & 3) * 4 + (x & 3)] ? 255 : 0;
+        const k = (y * width + x) * 4;
+        data[k] = data[k + 1] = data[k + 2] = ink;
+        data[k + 3] = 255;
+      }
+    }
+  };
+}
+
 // Each track keeps its composition when the panel is resized or revisited.
 function points(seed: string, count: number) {
   let state = 373;
@@ -90,6 +118,7 @@ function Field({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const noise = texture.current?.getContext('2d');
+    const paintGrain = noise && latentGrain();
     const colors = kind === 'latent' ? palette(image) : [];
     const bead = kind === 'nebbia' ? rainBead() : null;
     const dots = points(seed, kind === 'sora' ? 150 : kind === 'common' ? 35 : 175);
@@ -110,21 +139,8 @@ function Field({
           const y = 0.5 + 0.43 * Math.sin(a * 2.1 + 0.4 * Math.cos(time * 0.24 + i));
           ctx.drawImage(disc, (x - 0.66) * w, (y - 0.8) * h, 1.32 * w, 1.6 * h);
         });
-        if (!noise || !grain) return;
-        const { width, height, data } = grain;
-        for (let y = 0; y < height; y++) {
-          const twist = 1.6 * Math.sin(time * 0.34 + y * 0.045);
-          for (let x = 0; x < width; x++) {
-            const wave = Math.sin(
-              x * 0.038 + twist + time * 0.3 + Math.sin(x * 0.023 - y * 0.04 + time * 0.18) * 2.5,
-            );
-            const ink =
-              0.14 / Math.max(0.14, Math.abs(wave)) > (bayer[(y % 4) * 4 + (x % 4)] + 0.5) / 16 ? 255 : 0;
-            const k = (y * width + x) * 4;
-            data[k] = data[k + 1] = data[k + 2] = ink;
-            data[k + 3] = 255;
-          }
-        }
+        if (!noise || !grain || !paintGrain) return;
+        paintGrain(grain, time);
         noise.putImageData(grain, 0, 0);
       } else if (kind === 'nomand') {
         const tile = document.createElement('canvas');

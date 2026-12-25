@@ -4,7 +4,7 @@ import Link from '@/components/SiteLink';
 import { usePathname } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Music2, SkipForward, X } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { usePlayer } from './PlayerProvider';
+import { usePlaybackTime, usePlayer } from './PlayerProvider';
 import { PlayToggle } from './Player';
 import { useFloatingDrag } from './useFloatingDrag';
 import { prepareRobinPortrait, Robin, type RobinTab } from './Robin';
@@ -20,6 +20,10 @@ function subscribeDesktop(update: () => void) {
 }
 const isDesktop = () => matchMedia(desktopQuery).matches;
 const serverDesktop = () => false;
+
+const robinPortrait = <i className="robin-perch" aria-hidden="true">
+  <img src="/images/robin/avatar-43191644.webp" width={48} height={56} alt="" draggable={false} />
+</i>;
 
 export function FloatingDock() {
   const model = usePlayer();
@@ -38,6 +42,28 @@ export function FloatingDock() {
   const pointer = useRef<number | null>(null);
   const titleViewport = useRef<HTMLSpanElement>(null);
   const active = model.phase === 'playing' || model.phase === 'resolving-track';
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    let timer: number;
+    let last = 0;
+    const wake = () => {
+      const now = Date.now();
+      if (now - last < 1000) return;
+      last = now;
+      window.clearTimeout(timer);
+      setResting(false);
+      timer = window.setTimeout(() => setResting(true), 120000);
+    };
+    wake();
+    const events = ['pointerdown', 'keydown', 'scroll', 'focus'];
+    for (const name of events) window.addEventListener(name, wake, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      for (const name of events) window.removeEventListener(name, wake);
+    };
+  }, []);
+  const activity = model.phase === 'playing' ? 'music' : resting ? 'sleep' :
+    path.startsWith('/posts/') || path.startsWith('/chatter/') ? 'reading' : 'awake';
   const [inView, setInView] = useState(path === '/');
   useEffect(() => {
     const radio = document.querySelector('.study-hero .home-radio');
@@ -48,6 +74,7 @@ export function FloatingDock() {
     return () => observer.disconnect();
   }, [path]);
   const hasAudio = !!model.track && path !== '/music' && !(desktop && path === '/' && inView);
+  const time = usePlaybackTime(aside && hasAudio && active && !folded);
   const openRobin = () => {
     setAside(false);
     setTab('chat');
@@ -62,7 +89,7 @@ export function FloatingDock() {
       if (opener) {
         setTab(opener.dataset.robinOpen === 'chat' ? 'chat' : 'quiz');
         prepareRobin(true);
-    showRobin(true);
+        showRobin(true);
       }
     };
     document.addEventListener('click', trigger);
@@ -93,8 +120,8 @@ export function FloatingDock() {
     <>
       <div className="shell-desktop-dock">
         {desktop && model.track && <DesktopRadio hidden={!hasAudio} />}
-        <button ref={robinDesktop} className="dock-robin" type="button" onPointerEnter={prepareRobinPortrait} onFocus={prepareRobinPortrait} onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
-          <img src="/images/robin/avatar-43191644.webp" width={48} height={56} alt=""/><span>Robin</span>
+        <button ref={robinDesktop} className="dock-robin" data-activity={activity} type="button" onPointerEnter={prepareRobinPortrait} onFocus={prepareRobinPortrait} onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
+          {robinPortrait}
         </button>
       </div>
       <div
@@ -146,8 +173,8 @@ export function FloatingDock() {
                 <PlayToggle className="dock-mobile-play" />
               </>
             )}
-            <button className="dock-robin" type="button" onPointerEnter={prepareRobinPortrait} onFocus={prepareRobinPortrait} onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
-              <img src="/images/robin/avatar-43191644.webp" width={40} height={47} alt=""/><span>Robin</span>
+            <button className="dock-robin" data-activity={activity} type="button" onPointerEnter={prepareRobinPortrait} onFocus={prepareRobinPortrait} onClick={openRobin} aria-label="打开罗宾" title="Robin · 点击聊天，拖动移动">
+              {robinPortrait}
             </button>
           </>
         )}
@@ -155,7 +182,7 @@ export function FloatingDock() {
           <div className="dock-mobile-panel">
             <strong>{model.track?.title}</strong>
             <span>
-              {clock(model.time)} / {clock(model.duration)}
+              {clock(time)} / {clock(model.duration)}
             </span>
             <div>
               <Link href="/music">私人电台</Link>

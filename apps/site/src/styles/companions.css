@@ -60,36 +60,51 @@
 .shell-header .restored-hitokoto,.shell-header .restored-hitokoto *,.restored-character-quote,.restored-character-quote * {
   font-family:'YunYue UI','Noto Serif SC','思源宋体',serif;
 }
-.shell-brand > span {border-radius:50% 50% 50% 14%;width:35px;height:35px}
+.shell-brand > span {background:none;color:var(--accent);width:37px;height:37px;padding:0}
+.shell-brand > span svg {width:100%;height:100%}
+.restored-character-quote div > button {display:inline-flex;margin-left:18px;vertical-align:middle}
 .shell-brand > strong {font:700 20px Georgia,serif;letter-spacing:-.02em}
 .shell-header .shell-desktop-nav {gap:0}
 .shell-header .shell-desktop-nav>a {min-height:44px;font-size:clamp(14px,1.06vw,16px)}
 .shell-header .shell-desktop-nav>a[aria-current] {color:var(--accent-ink);font-weight:600}
 .shell-header .shell-header-actions .shell-icon {width:42px;height:44px}
-.shell-header .theme-dialog {width:min(832px,calc(100% - 32px));border-radius:27px;box-shadow:0 26px 76px #111f3438,inset 0 1px var(--glass-rim)}
-.theme-dialog .shell-dialog-inner {padding:26px 32px 34px}
-.theme-dialog .shell-dialog-head {margin-bottom:22px}
-.theme-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.theme-options button {
-  position:relative;display:flex;flex-direction:column;justify-content:end;align-items:start;text-align:left;
-  isolation:isolate;overflow:hidden;border-radius:16px;min-height:clamp(230px,42vh,345px);padding:20px;
-  background:var(--bg-surface);box-shadow:0 5px 16px var(--glass-depth);
+.shell-header .theme-dialog {
+  width:min(914px,calc(100% - 32px));border-radius:26px;max-height:90dvh;
+  box-shadow:0 26px 76px #111f3438,inset 0 1px var(--glass-rim);
 }
-.theme-options button[aria-pressed=true] {outline:2px solid var(--accent);outline-offset:4px}
+.theme-dialog .shell-dialog-inner {padding:28px clamp(28px,3vw,46px) 20px}
+.theme-dialog .shell-dialog-head {margin-bottom:28px;position:relative;justify-content:center}
+.theme-dialog .shell-dialog-head button {position:absolute;right:-16px;top:-8px}
+.theme-dialog .shell-dialog-head h2 {display:flex;align-items:center;gap:16px;letter-spacing:.18em;font-size:22px}
+.theme-dialog h2::before,.theme-dialog h2::after {content:'✦';font-size:15px;color:var(--seal-gold)}
+.theme-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2vw,26px)}
+.theme-options button {
+  position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
+  justify-content:end;align-items:center;min-height:clamp(285px,45vh,406px);padding:22px 14px 31px;
+  background:var(--night-ink);border-radius:200px 200px 22px 22px;text-align:center;
+  box-shadow:0 8px 20px var(--glass-depth),0 0 0 1px var(--glass-line);
+}
+.theme-options button::after {content:'';position:absolute;inset:6px;border:1px solid #fff5d740;border-radius:inherit;pointer-events:none}
+.theme-options button[aria-pressed=true] {
+  outline:1.5px solid var(--seal-gold);outline-offset:4px;
+  box-shadow:0 0 24px color-mix(in srgb,var(--seal-gold) 23%,transparent);
+}
+.theme-options button:focus-visible {outline:3px solid var(--text-primary);outline-offset:5px}
 .theme-options .theme-scene,.theme-options button::before {position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover}
-.theme-options [data-palette=aoko] {--scene-x:58%}
-.theme-options [data-palette=alice] {--scene-x:40%}
-.theme-options [data-palette=soujuurou] {--scene-x:20%}
+.theme-options [data-palette=aoko] {--scene-x:56%;--night-ink:#132346;--gilting:#c8ecff}
+.theme-options [data-palette=alice] {--scene-x:40%;--night-ink:#201e37;--gilting:#fee4bd}
+.theme-options [data-palette=soujuurou] {--scene-x:49%;--night-ink:#1e2e2b;--gilting:#ffecad;background:linear-gradient(155deg,#626662,#e6d6b9 35%,#788178 72%,#1e2e2b)}
 .theme-options .theme-scene[hidden] {display:none}
-.theme-options .theme-scene {object-position:var(--scene-x) var(--scene-y,50%)}
-.theme-options button::before {content:'';z-index:-1;background:linear-gradient(transparent 30%,#0a1726e0)}
-.theme-options button strong {font-size:clamp(18px,2vw,23px);color:white}
-.theme-options button small {color:#f3f5fd;font-size:14px;letter-spacing:.12em}
-.theme-options button>svg {position:absolute;top:14px;left:14px;background:var(--accent);color:var(--on-accent);padding:6px;width:30px;height:30px;border-radius:50%}
-.theme-swatches {display:flex;gap:7px;order:1;margin-top:11px}
-.theme-swatches i {width:16px;height:16px;border:1px solid #fffb;border-radius:50%}
+.theme-options .theme-scene {object-position:var(--scene-x) var(--scene-y,24%)}
+.theme-options [data-palette=soujuurou] .theme-scene {top:9%;height:94%}
+.theme-options button::before {content:'';z-index:-1;background:linear-gradient(transparent 36%,var(--night-ink) 87%)}
+.theme-name {display:grid;justify-items:center;gap:6px}
+.theme-options button strong {font-size:clamp(18px,2vw,22px);color:white;letter-spacing:.08em;font-weight:500}
+.theme-options button small {color:var(--gilting);font-size:14px;letter-spacing:.14em}
+.theme-emblem {display:flex;align-items:center;gap:12px;color:var(--gilting);margin-bottom:6px}
+.theme-emblem::before,.theme-emblem::after {content:'';width:34px;height:1px;background:currentColor;opacity:.56}
 @media(prefers-reduced-motion:no-preference) {
-  .theme-scene {transition:transform .36s var(--ease-out)}
+  .theme-scene {transition:transform .4s var(--ease-out)}
   .theme-options button:hover .theme-scene {transform:scale(1.035)}
 }
 /* Leave the quote at its natural width and share spare room between the links. */
@@ -121,14 +136,20 @@
   .shell-brand>span {width:30px;height:30px;font-size:14px}
   .shell-header .restored-hitokoto {grid-row:2;grid-column:1/-1;gap:4px;font-size:12px}
   .header-quote-copy {gap:6px}
-  .theme-options {grid-template-columns:1fr;gap:12px}
-  .theme-dialog .shell-dialog-inner {padding:15px 18px 22px}
-  .theme-options button {min-height:clamp(104px,18svh,160px);padding:14px 20px}
-  .theme-options button::before {background:linear-gradient(90deg,#0a1726df,transparent 85%)}
-  .theme-options button>svg {left:auto;right:14px}
-  .theme-options {--scene-y:32%}
-  .theme-swatches i {width:12px;height:12px}
-  .theme-swatches {margin-top:6px}
+  .theme-options {grid-template-columns:1fr;gap:16px}
+  .theme-dialog .shell-dialog-inner {padding:20px 20px 12px}
+  .theme-dialog .shell-dialog-head {margin-bottom:20px}
+  .theme-dialog .shell-dialog-head h2 {font-size:19px}
+  .theme-options button {min-height:clamp(100px,17svh,154px);padding:12px 20px;justify-content:center;align-items:start;border-radius:16px}
+  .theme-options button::before {background:linear-gradient(90deg,var(--night-ink) 14%,transparent 78%)}
+  .theme-options .theme-scene {left:20%;width:80%;object-position:48% 19%}
+  .theme-options [data-palette=aoko] .theme-scene,.theme-options [data-palette=alice] .theme-scene {mask-image:linear-gradient(90deg,transparent,black 35%)}
+  .theme-options [data-palette=alice] .theme-scene {left:25%;width:85%;object-position:45% 3%}
+  .theme-options [data-palette=soujuurou] .theme-scene {top:0;left:37%;width:58%;height:100%;object-position:center top}
+  .theme-name {justify-items:start;gap:2px}
+  .theme-emblem {margin:0}
+  .theme-emblem::before {display:none}
+  .theme-emblem svg {width:18px;height:18px}
   .theme-options button small {font-size:12px}
 }
 @media(max-width:359px) {
@@ -136,26 +157,23 @@
   .shell-brand>strong {font-size:15px}
   .shell-header .shell-header-actions .shell-icon {width:36px}
 }
+.theme-dialog label {font-family:'YunYue UI','Noto Serif SC','思源宋体',serif;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;min-height:44px;font-size:15px;cursor:pointer}
+.theme-dialog label small {display:block;color:var(--text-secondary);font-size:12px}
+.theme-dialog label input {appearance:none;flex:none;width:44px;height:26px;padding:3px;border-radius:18px;background:var(--text-secondary);color:var(--bg-base);cursor:pointer}
+.theme-dialog label input::before {content:'';display:block;width:20px;height:20px;border-radius:50%;background:currentColor}
+.theme-dialog label input:checked {color:var(--on-accent);background:var(--accent)}
+.theme-dialog label input:checked::before {transform:translateX(18px)}
+.theme-motion {display:flex}
 .theme-glass {display:none}
-@media (prefers-reduced-transparency: reduce) and (forced-colors: none) {
-  .theme-glass {
-    display:flex;align-items:center;justify-content:space-between;gap:16px;
-    margin-top:20px;min-height:44px;font-size:15px;cursor:pointer;
-  }
-  .theme-glass small {display:block;color:var(--text-secondary);font-size:13px}
-  .theme-glass input {
-    appearance:none;flex:none;width:44px;height:26px;padding:3px;border-radius:18px;
-    background:var(--text-secondary);color:var(--bg-base);cursor:pointer;
-  }
-  .theme-glass input::before {content:'';display:block;width:20px;height:20px;border-radius:50%;background:currentColor}
-  .theme-glass input:checked {color:var(--on-accent);background:var(--accent)}
-  .theme-glass input:checked::before {transform:translateX(18px)}
-  @media (prefers-reduced-motion: no-preference) {
-    .theme-glass input::before {transition:transform 160ms var(--ease-out)}
-  }
+@media(prefers-reduced-motion:no-preference) {
+  .theme-dialog label input::before {transition:transform 160ms var(--ease-out)}
 }
-
-
+@media (prefers-reduced-transparency:reduce) and (forced-colors:none) {
+  .theme-glass {display:flex}
+}
+@media (prefers-reduced-motion:reduce), (forced-colors:active) {
+  .theme-motion {display:none}
+}
 
 .shell-desktop-dock .dock-robin,.shell-mobile-dock[data-active=false] .dock-robin {width:48px;height:48px;border-radius:50%;padding:3px}
 .shell-desktop-dock .dock-robin img,.shell-mobile-dock[data-active=false] .dock-robin img {height:40px}

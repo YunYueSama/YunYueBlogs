@@ -111,9 +111,11 @@ export function ThemeSelect({
   function keyboard(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     const panel = menu.current!;
+    // The next key can arrive before the browser delivers the queued toggle event.
+    const expanded = panel.matches(':popover-open');
     const show = (index: number) => {
       setActive(index);
-      if (!open) {
+      if (!expanded) {
         position();
         panel.showPopover();
       }
@@ -121,14 +123,14 @@ export function ThemeSelect({
     switch (event.key) {
       case 'Enter':
       case ' ':
-        if (open) choose(active);
+        if (expanded) choose(active);
         else show(selected);
         break;
       case 'ArrowDown':
-        show(open ? Math.min(active + 1, options.length - 1) : selected);
+        show(expanded ? Math.min(active + 1, options.length - 1) : selected);
         break;
       case 'ArrowUp':
-        show(open ? Math.max(active - 1, 0) : selected);
+        show(expanded ? Math.max(active - 1, 0) : selected);
         break;
       case 'Home':
         show(0);
@@ -137,10 +139,10 @@ export function ThemeSelect({
         show(options.length - 1);
         break;
       case 'Tab':
-        if (open) choose(active);
+        if (expanded) choose(active);
         return;
       case 'Escape':
-        if (!open) return;
+        if (!expanded) return;
         panel.hidePopover();
         event.stopPropagation();
         break;

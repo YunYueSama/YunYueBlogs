@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useSpring } from 'framer-motion';
-import { Copy, Focus, List, Share2, X } from 'lucide-react';
+import { BookOpenText, Copy, Focus, List, Share2, X } from 'lucide-react';
 import type { Heading } from '@/lib/markdown';
+import { Listen } from './ReadingMusic';
 import { CodeCopy } from './CodeCopy';
 import { BookmarkButton } from './BookmarkButton';
 const pendingViews = new Set<string>();
@@ -55,6 +56,7 @@ export function Reader({
   const [size, setSize] = useState('normal');
   const [message, setMessage] = useState('');
   const [active, setActive] = useState(headings[0]?.id || '');
+  const readout = useRef<HTMLOutputElement>(null);
   const progress = useSpring(0, { stiffness: 230, damping: 34 });
   useEffect(() => {
     if (slug) recordView(slug);
@@ -86,33 +88,56 @@ export function Reader({
       .map((h) => document.getElementById(h.id))
       .filter((node): node is HTMLElement => Boolean(node));
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let positions: { top: number; id: string }[] = [];
+    let last = '';
     const update = () => {
       const body = shell.getBoundingClientRect();
+      // The portrait begins before the heading nested inside it. Use the same
+      // reading line for the directory and the accompanying track, even on jumps.
+      const line = Math.max(window.innerHeight * 0.24, 150) - body.top;
+      const current = positions.findLast((item) => item.top <= line)?.id ?? positions[0]?.id ?? '';
+      if (current !== last) {
+        last = current;
+        setActive(current);
+      }
       const fraction = Math.min(
         1,
         Math.max(0, (90 - body.top) / Math.max(1, body.height - window.innerHeight + 90)),
       );
+      const percent = Math.round(fraction * 100) + '%';
+      if (readout.current && readout.current.value !== percent) readout.current.value = percent;
       if (reduced.matches) progress.jump(fraction);
       else progress.set(fraction);
     };
-    const mark = () => {
-      const current = nodes
-        .filter((n) => n.getBoundingClientRect().top <= window.innerHeight * 0.24)
-        .at(-1);
-      setActive((current || nodes[0])?.id || '');
+    const measure = () => {
+      const start = shell.getBoundingClientRect().top;
+      positions = nodes.map((node) => ({
+        id: node.id,
+        top: (node.closest('.letter-character') || node).getBoundingClientRect().top - start,
+      }));
+      update();
     };
-    const observer = new IntersectionObserver(mark, {
-      rootMargin: '-8% 0px -67% 0px',
-      threshold: [0, 1],
+    const reveal = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        reveal.unobserve(entry.target);
+        if (!reduced.matches && !document.documentElement.hasAttribute('data-still'))
+          entry.target.animate(
+            [
+              { opacity: 0.62, transform: 'translateY(6px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: 420, easing: 'ease-out' },
+          );
+      }
     });
-    nodes.forEach((n) => observer.observe(n));
-    mark();
-    update();
-    const resize = new ResizeObserver(update);
+    for (const node of nodes) if (node.tagName === 'H2') reveal.observe(node);
+    measure();
+    const resize = new ResizeObserver(measure);
     resize.observe(shell);
     window.addEventListener('scroll', update, { passive: true });
     return () => {
-      observer.disconnect();
+      reveal.disconnect();
       resize.disconnect();
       window.removeEventListener('scroll', update);
     };
@@ -138,6 +163,10 @@ export function Reader({
   }
   const sectionDepth = Math.min(...headings.map((heading) => heading.depth));
   const activeIndex = headings.findIndex((heading) => heading.id === active);
+  const portraitTrack =
+    slug === 'mo-fa-shi-zhi-ye' && headings[activeIndex]?.depth === 3
+      ? headings[activeIndex].text.match(/（(.+)）$/u)?.[1]
+      : undefined;
   let parentIndex = activeIndex;
   while (parentIndex > 0 && headings[parentIndex].depth > sectionDepth) parentIndex--;
   const shownHeadings = headings.filter(
@@ -157,7 +186,7 @@ export function Reader({
           aria-current={active === h.id ? 'location' : undefined}
           onClick={() => toc.current?.close()}
         >
-          {h.text}
+          {slug === 'mo-fa-shi-zhi-ye' && h.depth === 3 ? h.text.replace(/（.+）$/u, '') : h.text}
         </a>
       ))}
     </nav>
@@ -176,7 +205,11 @@ export function Reader({
       <aside className="reader-side">
         {!focus && !!headings.length && (
           <section className="reader-directory">
-            <strong>本文目录</strong>
+            <strong>
+              <BookOpenText size={18} />
+              本文目录
+              <output aria-live="off" ref={readout} />
+            </strong>
             {contents(false)}
           </section>
         )}
@@ -219,11 +252,11 @@ export function Reader({
             专注
           </button>
           <BookmarkButton title={title} url={url} notify={setMessage} />
-          <button onClick={copyUrl}>
+          <button onClick={copyUrl} title="复制链接">
             <Copy />
             复制链接
           </button>
-          <button onClick={share}>
+          <button onClick={share} title="分享">
             <Share2 />
             分享
           </button>
@@ -233,6 +266,7 @@ export function Reader({
             {message}
           </p>
         )}
+        {!focus && portraitTrack && <Listen title={portraitTrack} variant="side" />}
         {!focus && (
           <a className="reader-explore" href="/archive">
             返回文章归档 →

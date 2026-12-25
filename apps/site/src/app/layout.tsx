@@ -18,6 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const themeColors: Record<string, string> = { aoko: '#F5F8F6', alice: '#171522', soujuurou: '#F3EEE3' };
 const restoreTheme = `try{
   const s=localStorage, root=document.documentElement;
+  if(s.getItem('yunyue:motion')==='off') root.dataset.still='';
   if(s.getItem('yunyue:glass')==='on') root.dataset.glass='';
   let t=s.getItem('yunyue-theme')||s.getItem('yunyue-character-theme-v1');
   const m={blue:'aoko',garden:'alice',mountain:'soujuurou',souju:'soujuurou'},colors=${JSON.stringify(themeColors)};

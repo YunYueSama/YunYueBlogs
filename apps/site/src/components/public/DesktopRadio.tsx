@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { ArrowUpRight, Disc3, Minimize2, PictureInPicture2, SkipBack, SkipForward } from 'lucide-react';
 import Link from '@/components/SiteLink';
 import { PlayToggle, useCurrentLyric } from './Player';
-import { usePlayer } from './PlayerProvider';
+import { usePlaybackTime, usePlayer } from './PlayerProvider';
 import { useFloatingDrag } from './useFloatingDrag';
 import { coverImage } from './track-art';
 import { clock } from './lyrics';
@@ -15,11 +15,12 @@ type PictureWindow = Window & {
 };
 
 export default function DesktopRadio({ hidden }: { hidden: boolean }) {
-  const { track, next, seek, time, duration, phase } = usePlayer();
-  const lyric = useCurrentLyric();
+  const { track, next, seek, duration, phase } = usePlayer();
   const playerRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [popup, setPopup] = useState<Window | null>(null);
+  const time = usePlaybackTime((expanded && !hidden) || !!popup);
+  const lyric = useCurrentLyric(time);
   const [message, setMessage] = useState('');
   useEffect(() => () => { if (popup && !popup.closed) popup.close(); }, [popup]);
   async function openPictureWindow() {

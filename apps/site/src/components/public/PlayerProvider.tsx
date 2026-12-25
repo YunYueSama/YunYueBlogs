@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { usePathname } from 'next/navigation';
@@ -21,6 +22,28 @@ type PlayMode = 'loop' | 'single' | 'shuffle';
 type Phase = 'loading-playlist' | 'idle' | 'resolving-track' | 'playing' | 'error';
 const queueKey = 'yunyue:music-order:v1';
 const storageKey = 'yunyue:music-state:v2';
+
+// Only progress readouts need timeupdate. Keep the playlist, backdrop, article
+// and open settings out of that render loop, even with several players mounted.
+function playbackClock() {
+  const listeners = new Set<() => void>();
+  let position = 0;
+  return {
+    read: () => position,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    update(seconds: number) {
+      if (seconds === position) return;
+      position = seconds;
+      for (const notify of listeners) notify();
+    },
+  };
+}
+const zero = () => 0;
+const inactive = () => () => {};
+
 type Model = {
   volume: number;
   muted: boolean;
@@ -35,7 +58,8 @@ type Model = {
   track?: PublicTrack;
   phase: Phase;
   message: string;
-  time: number;
+  clock: ReturnType<typeof playbackClock>;
+  bitrate: string;
   getPlaybackPosition: () => number;
   duration: number;
   lyrics: LyricSet;
@@ -57,6 +81,10 @@ export function usePlayer() {
   const context = useContext(PlayerContext);
   if (!context) throw new Error('PlayerProvider is required.');
   return context;
+}
+export function usePlaybackTime(enabled = true) {
+  const { clock } = usePlayer();
+  return useSyncExternalStore(enabled ? clock.subscribe : inactive, enabled ? clock.read : zero, zero);
 }
 export function PlayerProvider({
   children,
@@ -105,7 +133,8 @@ export function PlayerProvider({
   const [id, setId] = useState(selected.current);
   const [phase, setPhase] = useState<Phase>('loading-playlist');
   const [message, setMessage] = useState('');
-  const [time, setTime] = useState(0);
+  const [clock] = useState(playbackClock);
+  const [bitrate, setBitrate] = useState('');
   const [duration, setDuration] = useState(0);
   const [volume, writeVolume] = useState(1);
   const [muted, writeMuted] = useState(false);
@@ -153,7 +182,7 @@ export function PlayerProvider({
         setId(prior.id);
         if (Number.isFinite(saved.currentTime) && saved.currentTime >= 0) {
           resumeAt.current = saved.currentTime;
-          setTime(saved.currentTime);
+          clock.update(saved.currentTime);
         }
       }
       if (typeof saved.volume === 'number' && saved.volume >= 0 && saved.volume <= 1)
@@ -207,7 +236,7 @@ export function PlayerProvider({
       audio.removeEventListener('pause', save);
       audio.removeEventListener('timeupdate',saveProgress);
     };
-  }, [catalog]);
+  }, [catalog, clock]);
 
   useEffect(() => {
     if (!musicPage || wantsPlayback.current || !track?.adjustable || selected.current !== track.id ||
@@ -236,11 +265,18 @@ export function PlayerProvider({
     if (phase !== 'playing' || mode !== 'loop' || tracks.length < 2) return;
     const upcoming = tracks[(index + 1) % tracks.length];
     if (!upcoming.adjustable) return;
-    // Only one successor's address, never its audio bytes. Save-data and hidden
-    // pages are handled by preparePlayback; the active track always takes priority.
-    const timer = setTimeout(() => preparePlayback(addressPath(upcoming.id, defaultQuality)), 1200);
-    return () => clearTimeout(timer);
-  }, [phase, mode, index, tracks, defaultQuality]);
+    // Metadata expires long before an ordinary song ends. Wait for the actual
+    // clock (including seeks) and never fetch the next recording's audio.
+    const audio = audioRef.current!;
+    const prepareNext = () => {
+      if (audio.paused || audio.seeking || audio.currentTime < 1.2 ||
+          !Number.isFinite(audio.duration) || audio.duration - audio.currentTime > 14) return;
+      if (preparePlayback(addressPath(upcoming.id, defaultQuality))) unsubscribe();
+    };
+    const unsubscribe = clock.subscribe(prepareNext);
+    prepareNext();
+    return unsubscribe;
+  }, [phase, mode, index, tracks, defaultQuality, clock]);
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;
     if (phase === 'playing' && track && track.id !== mediaTrackId.current) {
@@ -311,6 +347,7 @@ export function PlayerProvider({
       const audio = audioRef.current;
       const item = tracks.find((t) => t.id === (target || selected.current));
       if (!audio || !item) return;
+      const selectedAt = performance.now();
       clearTimeout(startupTimer.current);
       recoverBackup.current = null;
       heardPlayback.current = false;
@@ -326,7 +363,7 @@ export function PlayerProvider({
         selected.current = item.id;
         setId(item.id);
         resumeAt.current = 0;
-        setTime(0);
+        clock.update(0);
         setDuration(0);
         setLyrics(emptyLyrics);
         setLyricState('loading');
@@ -346,6 +383,7 @@ export function PlayerProvider({
         audio.load();
         setPhase('resolving-track');
         setMessage('');
+        setBitrate('');
         try {
           const api = addressPath(item.id, intended);
           let path = api;
@@ -367,6 +405,9 @@ export function PlayerProvider({
           preparedRefresh.current = null;
           const data = resolved ?? await playbackAddress(path, controller.signal, api);
           if (controller.signal.aborted || !wantsPlayback.current) return;
+          // Show only the resolved rate. The requested preset is not proof of a bitrate.
+          if (typeof data.quality === 'string' && /^(128|192|320) kbps$/.test(data.quality))
+            setBitrate(data.quality);
           sourceRecovery.current = recovery === 'stall' ? null : data.fallback === 'account' || data.fallback === 'kugou'
             ? data.fallback : data.original ? (data.url !== data.original ? 'renew' : 'fallback') : null;
           const url = mediaAddress(data.url, location.origin);
@@ -377,7 +418,7 @@ export function PlayerProvider({
               relay.current?.close();
               relay.current = null;
               // Only reuse this ticket, never resolve a different recording on a seek.
-              if (wantsPlayback.current) void start(item.id, true, undefined, true, { url });
+              if (wantsPlayback.current) void start(item.id, true, undefined, true, { url, quality: data.quality });
               else audio.src = url;
             };
             const close = bufferRelay(audio, url, data.durationMs, resumeNative, (message) => {
@@ -406,6 +447,9 @@ export function PlayerProvider({
       try {
         setPhase('resolving-track');
         const backupProvider = sourceRecovery.current;
+        // Count address resolution in the first-play budget. Give a slow but
+        // healthy direct stream a head start before preparing recovery metadata.
+        const startupDelay = Math.max(650, Math.min(1200, 1850 - (performance.now() - selectedAt)));
         if (backupProvider === 'account' || backupProvider === 'kugou') {
           // Keep buffering the direct source while obtaining backup metadata. A late
           // response must not interrupt playback, a newer selection, or a user pause.
@@ -447,7 +491,7 @@ export function PlayerProvider({
             }
           };
           recoverBackup.current = recover;
-          startupTimer.current = setTimeout(() => recover(false), 1200);
+          startupTimer.current = setTimeout(() => recover(false), startupDelay);
         }
         if (!relay.current) {
           // Native playback (including iOS) can run out of data after 'playing'
@@ -458,6 +502,8 @@ export function PlayerProvider({
           watchNativeBuffer(audio, controller.signal, recovery === 'stall',
             item.adjustable || alternate ? path : undefined,
             (replacement) => {
+              if (!heardPlayback.current && mediaAddress(replacement.url, location.origin) === audio.getAttribute('src'))
+                return;
               resumeAt.current = audio.currentTime;
               void start(item.id, true, 'stall', true, replacement);
             },
@@ -469,6 +515,7 @@ export function PlayerProvider({
               setPhase('error');
               setMessage('音频缓冲超时，请点播放重试或切换歌曲。');
             },
+            !alternate && !force && !resumeAt.current ? startupDelay : undefined,
           );
         }
         await audio.play();
@@ -484,7 +531,7 @@ export function PlayerProvider({
         );
       }
     },
-    [tracks, defaultQuality],
+    [tracks, defaultQuality, clock],
   );
   recoverMedia.current = () => {
     const audio = audioRef.current;
@@ -531,6 +578,12 @@ export function PlayerProvider({
     else hoverTimer.current = setTimeout(prepare, 65);
   }, [tracks, defaultQuality]);
   const prepareCurrent = useCallback(() => prepareTrack(selected.current, true), [prepareTrack]);
+  function play(target?: string) {
+    // An explicit retry after a failed lookup needs one fresh address. Re-entering
+    // the cold-start race here would immediately repeat the same gateway failure.
+    const retry = phase === 'error' && !loaded.current && (!target || target === selected.current);
+    void start(target, retry);
+  }
   function toggle() {
     const audio = audioRef.current;
     if (wantsPlayback.current || (audio && !audio.paused)) {
@@ -541,7 +594,7 @@ export function PlayerProvider({
       setPhase('idle');
       return;
     }
-    void start();
+    play();
   }
   function setVolume(level: number) {
     const audio = audioRef.current;
@@ -573,10 +626,10 @@ export function PlayerProvider({
   function seek(seconds: number) {
     const audio = audioRef.current;
     if (!audio || !Number.isFinite(seconds) || seconds < 0) return;
-    resumeAt.current = seconds;
-    setTime(seconds);
-    if (audio.readyState >= 1 && Number.isFinite(audio.duration))
-      audio.currentTime = Math.min(seconds, audio.duration);
+    const seekable = audio.readyState >= 1 && Number.isFinite(audio.duration);
+    resumeAt.current = seekable ? Math.min(seconds, audio.duration) : seconds;
+    if (seekable) audio.currentTime = resumeAt.current;
+    clock.update(resumeAt.current);
   }
   const value: Model = {
     volume,
@@ -591,12 +644,13 @@ export function PlayerProvider({
     track,
     phase,
     message,
-    time,
+    clock,
+    bitrate,
     getPlaybackPosition,
     duration,
     lyrics,
     lyricState,
-    play: start,
+    play,
     toggle,
     next,
     refreshSource,
@@ -634,10 +688,11 @@ export function PlayerProvider({
         onTimeUpdate={(e) => {
           if (e.currentTarget.readyState > 0) {
             resumeAt.current = e.currentTarget.currentTime;
-            setTime(resumeAt.current);
+            clock.update(resumeAt.current);
           }
         }}
-        onPlaying={() => {
+        onPlaying={(e) => {
+          if (!loaded.current || e.currentTarget.paused) return;
           clearTimeout(startupTimer.current);
           heardPlayback.current = true;
           if (wantsPlayback.current) {
@@ -645,19 +700,26 @@ export function PlayerProvider({
             setMessage('');
           }
         }}
-        onWaiting={() => {
-          if (wantsPlayback.current) setPhase('resolving-track');
+        onWaiting={(e) => {
+          if (wantsPlayback.current && loaded.current && !e.currentTarget.paused && e.currentTarget.readyState < 3)
+            setPhase('resolving-track');
         }}
-        onPause={() => {
-          // A failed range stops the element too. Its queued pause must not hide the retry action.
-          if (!wantsPlayback.current) setPhase(current => current === 'error' ? current : 'idle');
+        onPause={(e) => {
+          // System media controls and audio focus can pause without a button
+          // click. A queued pause on replacement, error or natural end is different.
+          const audio = e.currentTarget;
+          if (wantsPlayback.current && loaded.current && audio.paused && !audio.ended && !audio.error)
+            toggle();
+          else if (!wantsPlayback.current) setPhase(current => current === 'error' ? current : 'idle');
         }}
-        onEnded={() => {
+        onEnded={(e) => {
+          // An end queued before a manual selection must not skip the new song.
+          if (!wantsPlayback.current || !loaded.current || !e.currentTarget.ended) return;
           resumeAt.current = 0;
           next();
         }}
-        onError={() => {
-          if (loaded.current && wantsPlayback.current) {
+        onError={(e) => {
+          if (e.currentTarget.error && loaded.current && wantsPlayback.current) {
             if (recoverMedia.current()) return;
             wantsPlayback.current = false;
             setPhase('error');

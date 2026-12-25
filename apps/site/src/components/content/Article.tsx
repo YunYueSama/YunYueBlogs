@@ -1,7 +1,8 @@
 import { imageProps } from '@/lib/image-variants';
 import Link from '@/components/SiteLink';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
-import { renderMarkdown } from '@/lib/markdown';
+import { prepareMarkdown } from '@/lib/markdown';
+import { MahoyoLetter } from './MahoyoLetter';
 import { Reader } from './Reader';
 import { articleUrl, dateText, usableImage } from './data';
 import 'katex/dist/katex.min.css';
@@ -37,7 +38,8 @@ export async function Article({
   tags = [],
   kind,
 }: ArticleProps) {
-  const { html, headings } = await renderMarkdown(source);
+  const document = await prepareMarkdown(source, title);
+  const mahoyo = slug === 'mo-fa-shi-zhi-ye';
   const header = (
     <header className="article-heading">
       <Link className="content-back" href={kind === 'post' ? '/archive' : '/journal'}>
@@ -61,10 +63,13 @@ export async function Article({
     </header>
   );
   return (
-    <div className={'content-wrap article-page' + (kind === 'post' ? ' legacy-article' : '')}>
+    <div
+      data-mahoyo={mahoyo || undefined}
+      className={'content-wrap article-page' + (kind === 'post' ? ' legacy-article' : '')}
+    >
       {kind !== 'post' && header}
       <Reader
-        headings={headings}
+        headings={document.headings}
         title={title}
         url={url}
         slug={slug}
@@ -77,7 +82,14 @@ export async function Article({
             {...imageProps(cover!, 960, '(max-width:767px) 92vw, 720px')}
           />
         )}
-        <div className="prose reader-prose" dangerouslySetInnerHTML={{ __html: html }} />
+        {mahoyo ? (
+          <MahoyoLetter document={document} />
+        ) : (
+          <div
+            className="prose reader-prose"
+            dangerouslySetInnerHTML={{ __html: document.serialize(document.children) }}
+          />
+        )}
         <nav className="reading-exit" aria-label="继续阅读">
           <Link href={kind === 'post' ? '/archive' : '/journal'}>
             <ChevronLeft size={16} />

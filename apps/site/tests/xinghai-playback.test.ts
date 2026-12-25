@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { mp3Sample } from './mp3-sample';
 import { strict as assert } from 'node:assert';
 import { createXinghaiPlayback } from '../src/components/public/xinghai-playback';
 
@@ -15,7 +16,7 @@ function upstream(rate = 320, size = 6400000, reported = 320) {
     }
     calls.media++;
     assert.equal(new URL(url).protocol, 'https:');
-    const data = new Uint8Array(4096); data.set([255,251,rate === 320 ? 224 : 144,0]);
+    const data = mp3Sample(rate === 320 ? 320 : 128);
     return new Response(data, { status: 206, headers: { 'content-range': `bytes 0-4095/${size}`, 'content-length': '4096' } });
   };
   return { calls, load };

@@ -2,10 +2,9 @@
 // preload=none still requests bytes=0- (the whole song) once play is pressed.
 const firstRange = 512 * 1024;
 const followingRange = 1536 * 1024;
-// The first 512 KiB lasts about 13 s. Leave the first three seconds for short
-// previews, then allow more time for a new connection on subsequent refills.
-const firstRefillSeconds = 10;
-const refillSeconds = 22;
+// At 320 kbps the two small ranges last ~13 s each. A short listen costs
+// at most 1 MiB before ~12 s, with extra headroom once listening continues.
+const previewBytes = 2 * firstRange;
 
 export function bufferRelay(
   audio: HTMLAudioElement,
@@ -45,9 +44,11 @@ export function bufferRelay(
   }
   async function refill() {
     if (!buffer || signal.aborted || pending || audio.paused || (total && next >= total)) return;
-    if (bufferedAhead() > (next <= firstRange ? firstRefillSeconds : refillSeconds)) return;
+    const refillSeconds = next <= firstRange ? 10 : next <= previewBytes ? 14 : 22;
+    if (bufferedAhead() > refillSeconds) return;
     pending = true;
-    let end = next ? Math.min(next + followingRange, total) : firstRange;
+    const boundary = next < firstRange ? firstRange : next < previewBytes ? previewBytes : next + followingRange;
+    let end = total ? Math.min(boundary, total) : boundary;
     const data = new Uint8Array(end - next);
     let used = 0, sent = 0;
     try {

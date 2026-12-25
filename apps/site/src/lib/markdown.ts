@@ -39,8 +39,15 @@ const element = (
 const literal = (value: string) => ({ type: 'text' as const, value });
 
 // The editor serializes these same transforms to HTML. Opaque HTML in Markdown is never executed.
-export function markdownTransforms(headings: Heading[]) {
+export function markdownTransforms(headings: Heading[], title?: string) {
   const decorate: Plugin<[], Root> = () => async (tree) => {
+    // The heading in the article header already owns this title. Keep any other H1.
+    if (title) {
+      const index = tree.children.findIndex(node => node.type === 'element' && /^h[1-6]$/.test(node.tagName));
+      const first = tree.children[index];
+      if (first?.type === 'element' && first.tagName === 'h1' && toText(first).trim() === title.trim())
+        tree.children.splice(index, 1);
+    }
     async function visit(node: RootContent, insideLink = false): Promise<RootContent> {
       if (node.type !== 'element') return node;
       if (node.tagName === 'a' && typeof node.properties.href === 'string')
@@ -108,10 +115,17 @@ export function markdownTransforms(headings: Heading[]) {
   return [rehypeKatex, rehypeSlug, decorate] as const;
 }
 
-export async function renderMarkdown(source: string): Promise<{ html: string; headings: Heading[] }> {
+export async function prepareMarkdown(source: string, title?: string) {
   const headings: Heading[] = [];
   let processor = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkRehype);
-  for (const transform of markdownTransforms(headings)) processor = processor.use(transform);
-  const result = await processor.use(rehypeStringify).process(source);
-  return { html: String(result), headings };
+  for (const transform of markdownTransforms(headings, title)) processor = processor.use(transform);
+  const document = processor.use(rehypeStringify);
+  const tree = await document.run(document.parse(source));
+  const serialize = (children: RootContent[]) => document.stringify({ type: 'root', children });
+  return { headings, children: tree.children, serialize };
+}
+
+export async function renderMarkdown(source: string) {
+  const { headings, children, serialize } = await prepareMarkdown(source);
+  return { headings, html: serialize(children) };
 }

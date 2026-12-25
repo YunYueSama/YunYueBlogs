@@ -111,6 +111,7 @@ export function watchNativeBuffer(
   address: (() => string) | undefined,
   resume: (replacement: Address) => void,
   timeout: () => void,
+  startupDelay?: number,
 ) {
   const stallMs = 1800;
   const limitMs = 12000;
@@ -139,15 +140,16 @@ export function watchNativeBuffer(
       if (!active()) return;
       if (advancing()) watch();
       else timeout();
-    }, limitMs - stallMs);
-    if (!address || recovering || audio.seeking) return;
+    }, limitMs - (started ? stallMs : startupDelay ?? 0));
+    if (!address || recovering || audio.seeking || (!started && audio.readyState > 0)) return;
     const attempt = new AbortController();
     pending = attempt;
     const replacement = await playbackAddress(address(),
       AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]),
     ).catch(() => undefined);
     // Keep the original connection alive until the replacement is usable.
-    if (replacement && !attempt.signal.aborted && active() && !audio.seeking && !advancing())
+    if (replacement && !attempt.signal.aborted && active() && !audio.seeking && !advancing() &&
+        (started || audio.readyState === 0))
       resume(replacement);
   }
   signal.addEventListener('abort', cancel, { once: true });
@@ -165,7 +167,11 @@ export function watchNativeBuffer(
   // without a second waiting event. Bound that entire restart as well.
   audio.addEventListener('play', () => {
     if (started) return;
-    timer = setTimeout(() => { if (active()) timeout(); }, limitMs);
+    // A direct source without an explicit backup can hang before metadata.
+    // Renew just its address once. Keep the current stream alive during lookup.
+    timer = address && startupDelay !== undefined
+      ? setTimeout(check, startupDelay)
+      : setTimeout(() => { if (active()) timeout(); }, limitMs);
   }, { once: true, signal });
   audio.addEventListener('seeking', () => { if (started) watch(); }, { signal });
   for (const name of ['pause', 'ended', 'error'])
@@ -230,8 +236,10 @@ export async function playbackAddress(
         ? playbackAddress(withOriginalRenewal(fallback, path), signal)
         : { url: path, original: path };
     }
-    const usable = (data: Address) =>
-      data.expiresAt === undefined || data.expiresAt > Date.now() + 1000;
+    // A ticket prepared before the click needs room for the CDN handshake and
+    // the first decoded frames. A new lookup already has its own bounded retry.
+    const usable = (data: Address, cached: boolean) =>
+      data.expiresAt === undefined || data.expiresAt > Date.now() + (cached ? 5000 : 1000);
     // Claim an in-flight prefetch. A paused or superseded selection must not
     // leave its cancelled promise attached to the next click on the same song.
     if (fresh) {
@@ -253,7 +261,7 @@ export async function playbackAddress(
           cache: controller === primary ? 'default' : 'no-store', priority: 'high',
         });
         const data = await read(response);
-        if (!usable(data)) throw new PlaybackMessage('播放地址已过期，请重试播放。');
+        if (!usable(data, !!cached)) throw new PlaybackMessage('播放地址已过期，请重试播放。');
         return { data, controller };
       } catch (error) {
         return { error, controller, denied: !!response && response.status >= 400 && response.status < 500 };
@@ -285,8 +293,12 @@ export async function playbackAddress(
       deadline.throwIfAborted();
       if ('error' in result) throw result.error;
       (result.controller === primary ? secondary : primary).abort();
-      if (preparedTracks.size >= 24) preparedTracks.delete(preparedTracks.keys().next().value!);
-      preparedTracks.set(path, { path, started: Date.now(), result: Promise.resolve(Response.json(result.data)) });
+      // Renewals supersede the ordinary cache entry. Explicit account/other
+      // provider lookups must stay separate from the preferred source.
+      const key = path.replace(/&renewal=[^&]*/, '');
+      if (preparedTracks.size >= 24 && !preparedTracks.has(key))
+        preparedTracks.delete(preparedTracks.keys().next().value!);
+      preparedTracks.set(key, { path: key, started: Date.now(), result: Promise.resolve(Response.json(result.data)) });
       return result.data;
     } catch (error) {
       stop();

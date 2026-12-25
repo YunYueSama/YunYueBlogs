@@ -1,3 +1,6 @@
+.manor-playlist {display:inline-flex;align-items:center;gap:8px}
+.manor-playlist svg {color:var(--accent-ink)}
+@media (max-width:480px) {.manor-playlist svg {display:none}}
 .music-library-heading {
   display: flex;
   align-items: center;
@@ -37,18 +40,25 @@
 .music-settings {
   position: fixed;
   inset: auto max(20px, calc((100vw - 1140px) / 2)) 110px auto;
-  width: min(340px, calc(100vw - 32px));
+  width: min(392px, calc(100vw - 32px));
   max-height: calc(100dvh - 140px);
   margin: 0;
-  padding: 20px;
+  padding: 18px;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border: 1px solid var(--glass-line);
   border-radius: 22px;
-  background: var(--glass-dialog);
+  background: linear-gradient(145deg, var(--glass-rim), transparent 42%), var(--glass-dialog);
   color: var(--music-ink);
   box-shadow: var(--glass-shadow);
   backdrop-filter: var(--glass-filter, blur(22px) saturate(1.12));
   font-family: var(--font-music);
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .music-settings {
+    background-color: color-mix(in srgb, var(--glass-dialog) 88%, transparent);
+  }
 }
 .music-settings::backdrop {
   background: transparent;
@@ -64,11 +74,16 @@
 }
 .music-settings header small {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--music-muted);
-  margin-bottom: 5px;
+  margin-bottom: 3px;
 }
 .music-settings header strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 17px;
   font-weight: 500;
 }
@@ -90,7 +105,7 @@
 .music-setting-actions {
   display: flex;
   gap: 8px;
-  margin-top: 22px;
+  margin-top: 15px;
 }
 .music-setting-actions button {
   display: flex;
@@ -100,35 +115,6 @@
   gap: 8px;
   min-height: 46px;
   font-size: 12px;
-}
-.music-settings > p {
-  font-size: 12px;
-  margin: 22px 0 10px;
-  color: var(--music-muted);
-}
-.music-appearance {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.music-appearance button {
-  padding: 8px;
-  font-size: 12px;
-}
-.music-appearance button[aria-pressed='true'] {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-.music-style-preview {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 9px;
-  height: 78px;
-  padding: 14px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--accent) 9%, var(--glass-panel));
-  margin-bottom: 8px;
 }
 .music-settings button:disabled {
   opacity: 0.45;
@@ -425,19 +411,19 @@ html[data-mist-boot] .music-backdrop,
     display: none;
   }
 }
-.music-settings {
-  width: min(392px, calc(100vw - 32px));
-  padding: 18px;
-  bottom: 110px;
-}
+
 .music-settings-tabs {
   display: flex;
-  gap: 6px;
-  margin: 18px 0 12px;
+  gap: 4px;
+  margin: 14px 0 10px;
+  padding: 3px;
+  border-radius: 14px;
+  background: rgb(2 10 23 / .28);
 }
 .music-settings-tabs button {
   flex: 1;
-  min-height: 40px;
+  min-height: 36px;
+  border-color: transparent;
   font-size: 13px;
   background: transparent;
 }
@@ -446,35 +432,43 @@ html[data-mist-boot] .music-backdrop,
   color: var(--accent-ink);
 }
 .music-appearance {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  max-height: 320px;
-  overflow-y: auto;
-  padding: 3px;
-  scrollbar-width: thin;
+  gap: 6px;
 }
 .music-appearance button {
-  padding: 4px 4px 7px;
+  padding: 4px 4px 6px;
+  font-size: 12px;
+  color: var(--music-muted);
   background: transparent;
   border-color: transparent;
 }
 .music-appearance button[aria-pressed='true'] {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  border-color: var(--accent);
   background: var(--glass-control);
+  color: var(--accent-ink);
+}
+@media (hover: hover) {
+  .music-appearance button:not([aria-pressed='true']):hover,
+  .music-settings-tabs button:not([aria-selected='true']):hover {
+    color: var(--music-ink);
+    background: var(--glass-panel);
+  }
 }
 .music-style-preview {
-  height: auto;
+  flex-direction: column;
+  border-radius: 8px;
+  min-height: 48px;
   aspect-ratio: 16/10;
-  padding: 7px;
-  margin-bottom: 6px;
+  padding: 4px;
+  margin-bottom: 5px;
   background: color-mix(in srgb, var(--bg-base) 90%, var(--accent));
   color: var(--music-ink);
   position: relative;
   overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   justify-content: center;
 }
 .music-style-preview b {
@@ -498,10 +492,19 @@ html[data-mist-boot] .music-backdrop,
   transform: rotate(-10deg) skewX(-10deg);
 }
 .music-style-preview.claddagh {
-  transform: none;
+  flex-direction: row;
+  gap: 0;
 }
 .music-style-preview.claddagh b {
-  transform: rotate(-38deg);
+  transform: rotate(-36deg);
+}
+.music-style-preview.claddagh b:first-child {
+  transform: translate(3px, 11px) rotate(-36deg);
+  opacity: .62;
+}
+.music-style-preview.claddagh b:last-child {
+  transform: translate(-3px, -11px) rotate(-36deg);
+  opacity: .62;
 }
 .music-style-preview.cadenza {
   display: grid;
@@ -515,6 +518,7 @@ html[data-mist-boot] .music-backdrop,
 }
 .music-style-preview.monet {
   align-items: flex-start;
+  padding-left: 12%;
   padding-right: 35%;
 }
 .music-style-preview.monet::after {
@@ -565,8 +569,8 @@ html[data-mist-boot] .music-backdrop,
     radial-gradient(ellipse at 22% 38%, var(--accent-soft), transparent 58%),
     linear-gradient(135deg, var(--scene-west), var(--scene-east) 46%, var(--bg-base) 86%);
 }
-.music-background-preview.latent::before {
-  display: none;
+.music-background-preview.latent {
+  background: radial-gradient(ellipse at 30% 65%, #36586c, transparent 63%), linear-gradient(130deg, #0d1d34, #453350);
 }
 .music-background-preview.latent canvas {
   width: 100%;
@@ -606,15 +610,19 @@ html[data-mist-boot] .music-backdrop,
 }
 .music-background-tuning {
   display: grid;
-  gap: 14px;
-  margin-top: 18px;
+  gap: 10px;
+  margin-top: 12px;
   padding: 4px;
 }
 .music-background-tuning label {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 8px;
+  gap: 3px;
   font-size: 13px;
+}
+.music-background-tuning output {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-ink);
 }
 .music-background-tuning input {
   grid-column: 1/-1;
@@ -626,6 +634,18 @@ html[data-mist-boot] .music-backdrop,
   padding: 10px;
   min-height: 44px;
   font-size: 13px;
+}
+
+@media (max-height: 770px), (max-width: 370px) {
+  .music-settings { padding: 13px; }
+  .music-setting-actions { margin-top: 10px; }
+  .music-setting-actions button, .music-background-tuning button { min-height: 40px; }
+  .music-settings-tabs { margin: 10px 0 6px; }
+  .music-appearance { gap: 4px; }
+  .music-appearance button { padding-bottom: 4px; }
+  .music-background-tuning { gap: 6px; margin-top: 6px; }
+  .music-background-tuning label { gap: 0; }
+  .music-background-tuning input { min-height: 24px; }
 }
 
 /* The poster uses the whole stage. Other styles move the sleeve into the title bar. */

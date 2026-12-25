@@ -353,8 +353,10 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, mistWriter
       }
     };
   }, [prepared, cue, style, mistWriter, moving, motion, seekPosition, getPosition, timed]);
+  const glow = timed && (style === 'monet' || style === 'classic' || style === 'partita' || style === 'cadenza');
   const character = (text: string, index: number) => (
-    <span key={index} data-character={index} className="lyric-karaoke-character sung-word" aria-hidden="true">
+    <span key={index} data-character={index} data-glow={style === 'lumiere' && timed ? text : undefined}
+      className="lyric-karaoke-character sung-word" aria-hidden="true">
       {text === ' ' ? '\u00a0' : text}
     </span>
   );
@@ -362,7 +364,7 @@ const SceneWords = memo(function SceneWords({ row, verse, cue, style, mistWriter
     <span
       key={index}
       data-word={index}
-      data-glow={style === 'monet' && timed ? item.text : undefined}
+      data-glow={glow ? item.text : undefined}
       data-hero={index === prepared.hero || undefined}
       className="scene-word"
       style={prepared.placements ? glowStyle(prepared.placements[index]) :

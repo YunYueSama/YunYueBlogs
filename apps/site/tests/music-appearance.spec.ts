@@ -1,5 +1,36 @@
 import { expect, test } from './browser';
 
+// Switching settings didn't catch a clipped selected tile on desktop or
+// cropped thumbnail text and unreachable tuning controls on a short phone.
+test('播放设置在常用窗口完整展示九种预览，窄屏可以用方向键切到背景调节', async ({page}) => {
+  await page.route('**/api/music/*', route => route.fulfill({json:{}}));
+  await page.goto('/music');
+  const player = page.getByRole('region', {name:'播放器'});
+  const settings = page.getByRole('dialog', {name:'播放设置'});
+  for (const [width, height] of [[1440,900], [1024,600], [390,844], [320,660]]) {
+    await page.setViewportSize({width,height});
+    await player.getByRole('button',{name:'播放设置',exact:true}).click();
+    const lyrics = settings.getByRole('tab',{name:'歌词样式'});
+    await lyrics.click();
+    const previews = settings.locator('.music-style-preview');
+    await expect(previews).toHaveCount(9);
+    await expect.poll(() => previews.evaluateAll(tiles => tiles.every(tile => {
+      const box = tile.getBoundingClientRect();
+      return [...tile.children].every(child => {
+        const text = child.getBoundingClientRect();
+        return text.left >= box.left - 1 && text.right <= box.right + 1 &&
+          text.top >= box.top - 1 && text.bottom <= box.bottom + 1;
+      });
+    }))).toBe(true);
+    const options = settings.getByRole('group',{name:'歌词外观'});
+    expect(await options.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await lyrics.press('ArrowRight');
+    await expect(settings.getByRole('tab',{name:'背景类型'})).toBeFocused();
+    await expect(settings.getByRole('button',{name:'恢复此背景默认值'})).toBeInViewport({ratio:1});
+    await page.keyboard.press('Escape');
+  }
+});
+
 // The old two-choice picker did not exercise distinct renderers or cover-wall pointer gestures.
 test('九种歌词与五种背景即时切换并保存，选择样式不会重新取址或下载音频', async ({page}) => {
   let sources=0,media=0;

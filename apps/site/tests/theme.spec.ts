@@ -1,6 +1,7 @@
 import { expect, test } from './browser';
+import sharp from 'sharp';
 
-const scenes = /\/images\/mahoyo\/(aoko-twilight|alice-window|souju-classmates-official)-/;
+const scenes = /\/manor\/(aoko-twilight|alice-window|souju-official)-/;
 
 // Checking idle preload alone missed the three large requests racing the first audio buffer.
 test('首页等待音源时让出带宽，暂停后补齐角色场景', async ({ page }) => {
@@ -42,11 +43,11 @@ test('页面空闲时解码三张角色场景图，首次打开不再请求', as
   const sizes = () => panel.locator('img:not([hidden])').evaluateAll(nodes =>
     nodes.map(node => (node as HTMLImageElement).naturalWidth),
   );
-  await expect.poll(sizes).toEqual([1213, 1084, 1600]);
+  await expect.poll(sizes).toEqual([485, 723, 480]);
   expect(requests).toHaveLength(3);
   await page.getByRole('button', { name: '切换角色主题' }).click();
   await expect(panel).toBeVisible();
-  expect(await sizes()).toEqual([1213, 1084, 1600]);
+  expect(await sizes()).toEqual([485, 723, 480]);
   expect(requests).toHaveLength(3);
 });
 
@@ -55,14 +56,14 @@ test('省流量时按需加载，角色主题窗口复用预览，连续换色�
     Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
   });
   // A decoded but unrelated avatar also passed the old first-frame check. Hold back
-  // the large scenes and verify the original portrait, square and landscape crops.
+  // the large scenes and verify the same portrait framing on every visit.
   let release!: () => void;
   const blocked = new Promise<void>((resolve) => { release = resolve; });
   const requests: string[] = [];
   await page.route(scenes, async route => {
     requests.push(route.request().url());
     await blocked;
-    if (route.request().url().includes('souju-classmates')) await route.abort();
+    if (route.request().url().includes('souju-official')) await route.abort();
     else await route.continue();
   });
   const portraits: string[] = [];
@@ -70,7 +71,7 @@ test('省流量时按需加载，角色主题窗口复用预览，连续换色�
     if (/\/images\/robin\/[^/]+-mini-/.test(request.url())) portraits.push(request.url());
   });
   await page.goto('/');
-  // The restored page quote owns one lazy portrait; the picker uses embedded thumbnails.
+  // Both the bookmark and the picker should reuse the same portrait.
   expect(portraits.every(url => /aoko-mini-/.test(url))).toBe(true);
   await page.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => resolve())));
   expect(requests).toHaveLength(0);
@@ -85,7 +86,7 @@ test('省流量时按需加载，角色主题窗口复用预览，连续换色�
         if (!panel.open) { requestAnimationFrame(frame); return; }
         const images = [...panel.querySelectorAll<HTMLImageElement>('img:not([hidden])')];
         resolve(images.length === 3 && images.every((img,i) => img.naturalWidth > 100 &&
-          Math.abs(img.naturalWidth / img.naturalHeight - [1213/1600,1084/960,1600/900][i]) < 0.01)
+          Math.abs(img.naturalWidth / img.naturalHeight - [1213/1600,1084/960,750/1000][i]) < 0.01)
           && getComputedStyle(panel).opacity === '1');
       };
       requestAnimationFrame(frame);
@@ -96,14 +97,14 @@ test('省流量时按需加载，角色主题窗口复用预览，连续换色�
       await expect.poll(()=>requests.length).toBe(3);
       release();
     }
-    await expect.poll(() => visible.evaluateAll(nodes => nodes.map(node => (node as HTMLImageElement).naturalWidth))).toEqual([1213, 1084, 313]);
+    await expect.poll(() => visible.evaluateAll(nodes => nodes.map(node => (node as HTMLImageElement).naturalWidth))).toEqual([485, 723, 132]);
     await expect(visible.last()).toHaveAttribute('src', /^data:image\/webp/);
     if (!firstImages) firstImages = await visible.elementHandles();
     expect(requests).toHaveLength(3);
     for (const image of firstImages) expect(await image.evaluate((node) => node.isConnected)).toBe(true);
     if (visit < 2) await dialog.getByRole('button', { name: '关闭' }).click();
   }
-  // The restored page quote owns one lazy portrait; the picker uses embedded thumbnails.
+  // Both the bookmark and the picker should reuse the same portrait.
   expect(portraits.every(url => /aoko-mini-/.test(url))).toBe(true);
   await dialog.getByRole('button', { name: /久远寺有珠/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'alice');
@@ -185,4 +186,77 @@ test('降低动态与透明度时使用实底导航和即时换色', async ({ pa
   await dialog.getByRole('button', { name: /久远寺有珠/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'alice');
   expect(await page.locator('html').getAttribute('data-theme-changing')).toBeNull();
+});
+
+// The exterior opacity alone misses a cropped lamp, a misplaced shade or a blanket dimmer.
+test('关灯熄灭书房的台灯，人物转暗但留住雪光，开灯后还原', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date(2026, 11, 24, 23));
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/manor/study-')) requests.push(request.url());
+  });
+  await page.goto('/');
+  const picture = page.locator('.study-hero picture');
+  const lamp = page.getByRole('switch', { name: '洋馆窗灯' });
+  const light = async () => {
+    const pixels = await sharp(await picture.screenshot())
+      .greyscale().resize(100, 100, { fit: 'fill' }).raw().toBuffer();
+    // Average a small patch so one dark hair or a glass edge cannot decide the result.
+    function at(x: number, y: number) {
+      let brightness = 0;
+      for (let row = y - 2; row <= y + 2; row++)
+        for (let col = x - 2; col <= x + 2; col++) brightness += pixels[row * 100 + col];
+      return brightness / 25;
+    }
+    return { shade: at(7, 34), window: at(22, 18), face: at(57, 31) };
+  };
+  for (const [width, height] of [[1500, 1000], [860, 960], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await picture.locator('img').evaluate((image: HTMLImageElement) => image.decode());
+    const on = await light();
+    const count = requests.length;
+    await lamp.click();
+    const off = await light();
+    expect(on.shade).toBeGreaterThan(160);
+    expect(off.shade).toBeLessThan(on.shade * 0.45);
+    expect(off.face).toBeLessThan(on.face * 0.86);
+    expect(off.window).toBeGreaterThan(on.window * 0.54);
+    await lamp.press('Space');
+    expect((await light()).shade).toBeCloseTo(on.shade, -1);
+    expect(requests).toHaveLength(count);
+  }
+});
+
+test('首页只保留雪夜灯光开关，反复切换不重载图片，环境偏好刷新后生效', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 24, 23));
+  const files: string[] = [];
+  page.on('request', request => {
+    if (/\/manor\/(lit|night)-.*\.avif/.test(request.url())) files.push(request.url());
+  });
+  await page.goto('/');
+  const night = page.locator('.snow-night');
+  const lamp = night.getByRole('switch', { name: '洋馆窗灯' });
+  await expect(night.locator('button')).toHaveCount(1);
+  await expect(lamp).toBeChecked();
+  await expect.poll(() => night.locator('img').evaluateAll(nodes =>
+    nodes.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await lamp.click();
+  await expect(night.locator('img').last()).toHaveCSS('opacity','0');
+  await lamp.press('Space');
+  await expect(night.locator('img').last()).toHaveCSS('opacity','1');
+  expect(files).toHaveLength(2);
+  await expect(page.locator('.study-book')).toHaveAttribute('href','/bangumi');
+  await expect(page.locator('.study-frame')).toHaveAttribute('href','/photowall');
+  await expect(page.locator('.study-record')).toHaveAttribute('href','/music');
+  await expect(page.locator('html')).toHaveAttribute('data-christmas', '');
+  await expect(page.locator('html')).toHaveAttribute('data-light', 'late');
+  await page.getByRole('button', { name: '切换角色主题' }).click();
+  await page.getByRole('switch', { name: '环境动效' }).click();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-still', '');
+  expect(await page.locator('.study-window').evaluate(node => getComputedStyle(node,'::before').animationName)).toBe('none');
+  await page.clock.setFixedTime(new Date(2026, 6, 7, 12));
+  await page.reload();
+  await expect(page.getByLabel('魔夜角色语录')).toContainText('生日书签 · 苍崎青子');
 });

@@ -61,6 +61,22 @@
   opacity: var(--word-light, 1);
   transform: translateY(calc((1 - var(--word-enter, 1)) * 0.085em));
 }
+/* A varying text-shadow forces layout on every audio frame in Chromium.
+   Keep the halo fixed on its own glyphs and animate only its opacity. */
+.scene-word[data-glow],
+.lyric-karaoke-character[data-glow] {
+  position: relative;
+}
+.lyric-scene [data-glow]::before {
+  content: attr(data-glow);
+  position: absolute;
+  inset: 0;
+  white-space: pre-wrap;
+  color: transparent;
+  text-shadow: var(--halo);
+  opacity: var(--pulse, 0);
+  pointer-events: none;
+}
 .lyric-karaoke-character {
   display: inline-block;
   /* Keep a single layer of ink at the two endpoints too. Drawing solid text
@@ -118,10 +134,10 @@
 :is([data-style='classic'], [data-style='partita']) .scene-word {
   margin-inline: 0.09em;
   opacity: calc(var(--word-enter, 1) * var(--word-light, 1));
-  transform: translate(calc(var(--offset-x) * var(--pulse, 0)), calc(var(--offset-y) * var(--pulse, 0) + (1 - var(--word-enter, 1)) * .13em))
+  transform: translate(calc(clamp(-.1em, var(--offset-x), .1em) * var(--pulse, 0)), calc(clamp(-.14em, var(--offset-y), .14em) * var(--pulse, 0) + (1 - var(--word-enter, 1)) * .13em))
     rotate(calc(var(--word-angle) * (1 - var(--pulse, 0))))
     scale(calc(0.65 + 0.35 * var(--word-enter, 1) + (var(--growth, 1.21) - 1) * var(--pulse, 0)));
-  text-shadow: 0 0 calc(0.42em * var(--pulse, 0)) rgb(179 255 244 / calc(0.58 * var(--pulse, 0)));
+  --halo: 0 0 .38em rgb(179 255 244 / .58);
 }
 [data-style='classic'][data-moving='true'] .scene-words {
   animation: float-line 6s ease-in-out infinite alternate;
@@ -180,7 +196,7 @@
   transform: translate(calc(var(--offset-x) * var(--pulse, 0)), calc(var(--offset-y) * var(--pulse, 0) + (1 - var(--word-enter, 1)) * 0.14em))
     rotate(calc(var(--word-angle) * var(--pulse, 0)))
     scale(calc(0.94 + 0.06 * var(--word-enter, 1) + clamp(-.06, var(--growth, 1.24) - 1, .27) * var(--pulse, 0)));
-  text-shadow: 0 0 0.24em rgb(243 251 255 / calc(0.38 * var(--pulse, 0)));
+  --halo: 0 0 .24em rgb(243 251 255 / .38);
 }
 [data-style='partita'] .scene-word-row::before,
 [data-style='partita'] .scene-word-row::after {
@@ -371,16 +387,7 @@
   position: relative;
   transform: none;
   opacity: 1;
-}
-[data-style='monet'] .scene-word[data-glow]::before {
-  content: attr(data-glow);
-  position: absolute;
-  inset: 0;
-  white-space: pre-wrap;
-  color: transparent;
-  text-shadow: 0 0 .28em #f4faffdf, 0 0 .65em #f4faffdf;
-  opacity: var(--pulse, 0);
-  pointer-events: none;
+  --halo: 0 0 .28em #f4faffdf, 0 0 .65em #f4faffdf;
 }
 [data-style='monet'] .scene-words:not(.line-timed) .lyric-karaoke-character {
   position: relative;
@@ -451,7 +458,7 @@
   line-height: 1.26;
 }
 [data-style='cadenza'] .scene-word {
-  text-shadow: 0 0 0.34em rgb(183 245 244 / calc(0.7 * var(--pulse, 0)));
+  --halo: 0 0 .34em rgb(183 245 244 / .7);
   z-index: 1;
   position: absolute;
   width: max-content;
@@ -638,9 +645,12 @@
 [data-style='lumiere'] .lyric-karaoke-character {
   text-shadow:
     0 0 0.12em rgb(255 242 215 / 0.55),
-    0 0 0.36em rgb(254 220 170 / 0.58),
-    0 0 0.68em rgb(255 230 190 / var(--lit, 0.28));
+    0 0 0.36em rgb(254 220 170 / 0.58);
+  --halo: 0 0 .68em #ffe6be;
   transform: scale(calc(1 + var(--lit, 0) * 0.083));
+}
+[data-style='lumiere'] .lyric-karaoke-character[data-glow]::before {
+  opacity: var(--lit, .28);
 }
 [data-style='lumiere'] .scene-translation {
   color: #e7dece;

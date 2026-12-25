@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   });
   return (
     <div className="content-wrap collection-page">
-      <PageTitle description="一些值得反复拜访的地方。">友链</PageTitle>
+      <PageTitle room="salon" description="一些值得反复拜访的地方。">友链</PageTitle>
       <form className="collection-filters">
         <label>
           <span>站点名称或介绍</span>

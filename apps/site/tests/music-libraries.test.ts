@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mp3Sample } from './mp3-sample';
 import { runLx } from '../src/lib/music-sources/runtime';
 import { createXinghaiPlayback } from '../src/components/public/xinghai-playback';
 
@@ -23,7 +24,7 @@ test('星海在不同曲库的相同编号分别取址，不会命中另一个�
       assert.equal(u.searchParams.get('quality'),'320k');
       return Response.json({code:200,br:320,url:'https://'+hosts[library]+'/track.mp3'});
     }
-    const bytes=new Uint8Array(4096);bytes.set([255,251,224,0]);
+    const bytes = mp3Sample(320);
     return new Response(bytes,{status:206,headers:{'content-range':'bytes 0-4095/6400000'}});
   });
   for (const platform of ['wy','tx','kw','mg'] as const) {
@@ -38,7 +39,7 @@ test('星海主站断连后只向自带备用站重新申请会话，明确拒�
     const play = createXinghaiPlayback(async (input, options) => {
       const url=new URL(String(input));
       if(url.hostname.endsWith('.music.126.net')){
-        const bytes=new Uint8Array(4096);bytes.set([255,251,224,0]);
+        const bytes = mp3Sample(320);
         return new Response(bytes,{status:206,headers:{'content-range':'bytes 0-4095/6400000'}});
       }
       origins.add(url.hostname);
@@ -81,7 +82,7 @@ test('网易云同一录音的标准版需要曲库明示极高版为空，取�
       assert.equal(url.searchParams.get('quality'),'128k');
       return Response.json({code:200,br:128000,url:'https://m.music.126.net/test.mp3'});
     }
-    const bytes=new Uint8Array(4096);bytes.set([255,251,144,0]);
+    const bytes = mp3Sample(128);
     return new Response(bytes,{status:206,headers:{'content-range':'bytes 0-4095/'+actual,'content-type':'audio/mpeg'}});
   });
   const item={id:'42',title:'示例',artist:'歌手',durationMs:160000,tier};

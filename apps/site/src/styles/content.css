@@ -1460,3 +1460,44 @@ html:has(.toc-sheet[open]) {
   .post-row {padding:16px 0}
   .reading-exit {font-size:14px;gap:16px}
 }
+
+/* The rooms are page-specific stills. No global preload or extra carousel. */
+.collection-page .content-heading[data-room] {
+  display:flex;isolation:isolate;position:relative;flex-direction:column;align-items:flex-start;
+  justify-content:center;min-height:clamp(160px,15vw,202px);overflow:hidden;
+  padding:24px 46% 24px clamp(24px,3vw,44px);
+  border-radius:18px;background:linear-gradient(115deg,var(--glass-control),var(--glass-panel));
+  border:1px solid var(--glass-line);box-shadow:var(--glass-shadow);
+}
+.content-heading[data-room] img {
+  position:absolute;z-index:-1;inset:0 -2.5% 0 auto;width:56%;height:100%;
+  object-fit:cover;mask-image:linear-gradient(90deg,transparent 4%,black 80%);
+}
+.content-heading[data-room]::after {content:'';width:60px;border-top:1px solid var(--seal-gold);margin-top:12px}
+.collection-page .content-heading[data-room=dusk] {border-radius:4px 22px 22px 4px;border-left:4px double var(--glass-line)}
+.journal-entry time {font-family:Georgia,var(--font-main);font-style:italic;color:var(--accent-ink)}
+.journal-entry .journal-paper {padding:0 0 24px}
+.friend-list .friend-avatar {outline:1px solid var(--glass-line);outline-offset:4px}
+.friend-list article {gap:20px}
+.project-catalog .project-lead {
+  background-image:var(--character-mark),linear-gradient(transparent 95%,var(--border-subtle) 96%),
+    linear-gradient(90deg,transparent 95%,var(--border-subtle) 96%);
+  background-position:98% 50%,0 0,0 0;background-size:min(25%,260px) auto,24px 24px,24px 24px;
+  background-repeat:no-repeat,repeat,repeat;
+}
+.shelf-grid .shelf-cover {
+  position:relative;box-shadow:inset 0 -1px var(--glass-rim),0 8px 12px var(--glass-depth),0 5px var(--glass-control),0 6px var(--glass-line);
+}
+.shelf-grid .shelf-cover::after {content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(90deg,#15132028,transparent 4%,#fff3 5%,transparent 7%)}
+.gallery-page .album-section h2 {display:flex;gap:12px;align-items:center}
+.gallery-page .album-section h2::before {content:'';width:15px;height:19px;border:1px solid var(--accent-ink);border-bottom:4px solid var(--accent-ink);transform:rotate(-8deg)}
+.gallery-page .photo-grid button {border:5px solid var(--glass-control);border-bottom-width:13px;box-shadow:0 4px 12px var(--glass-depth);border-radius:5px}
+.author-letter .letter-photo {width:100%;aspect-ratio:1.62;object-fit:cover;border:6px solid var(--glass-control);border-bottom-width:12px;border-radius:4px;box-shadow:var(--glass-shadow);margin:22px 0;transform:rotate(-3deg)}
+@media(max-width:767px){
+  .collection-page .content-heading[data-room] {min-height:148px;padding:18px 36% 18px 16px}
+  .collection-page .content-heading[data-room] h1 {font-size:25px}
+  .collection-page .content-heading[data-room] p {font-size:14px}
+  .content-heading[data-room] img {width:50%;mask-image:linear-gradient(90deg,transparent,black)}
+  .author-letter .letter-photo {transform:none;margin:14px 0 0;max-width:480px}
+  .project-catalog .project-lead {background-image:linear-gradient(transparent 95%,var(--border-subtle) 96%),linear-gradient(90deg,transparent 95%,var(--border-subtle) 96%);background-size:24px 24px}
+}

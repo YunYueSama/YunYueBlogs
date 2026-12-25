@@ -58,6 +58,8 @@ Vercel 部署需设置服务端随机 `CRON_SECRET`，`vercel.json` 安排每日
 
 界面与交互参考 [spring_blogs](https://github.com/RRTiamo/spring_blogs) 和 [QWidgetSekai](https://github.com/Aegisir/QWidgetSekai)。洛雪接口参考 [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop)。[第三方声明](services/password-verifier/THIRD_PARTY_NOTICES.md)
 
+首页冬日书房为生成插画。雪夜亮灯和熄灯、藏书室、斜阳客厅、暖灯客厅、阳光房及冬日后院取自[熱帯整理的久远寺邸场景视频](https://www.bilibili.com/video/BV1zL4y1x7g6/)，用于对应页面的插图。角色主题参考 [2022 年全语音版](https://typemoon.com/products/mahoyo/)与 Steam 版。
+
 仓库自有内容遵循 [CC BY-NC 4.0](LICENSE)。第三方代码、字体、图片和游戏素材各自适用原许可。《魔法使之夜》相关权利属于 TYPE-MOON 及相关权利人。
 
 ## 云月创作间

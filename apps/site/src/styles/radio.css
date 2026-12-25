@@ -100,7 +100,8 @@ body:has(#music-room) {
   min-width: 0;
 }
 .music-progress input,
-.music-volume input {
+.music-volume input,
+.music-background-tuning input {
   display: block;
   width: 100%;
   height: 22px;
@@ -112,7 +113,8 @@ body:has(#music-room) {
   accent-color: var(--accent);
 }
 .music-progress input::-webkit-slider-runnable-track,
-.music-volume input::-webkit-slider-runnable-track {
+.music-volume input::-webkit-slider-runnable-track,
+.music-background-tuning input::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 999px;
   background: linear-gradient(
@@ -122,7 +124,8 @@ body:has(#music-room) {
   );
 }
 .music-progress input::-moz-range-track,
-.music-volume input::-moz-range-track {
+.music-volume input::-moz-range-track,
+.music-background-tuning input::-moz-range-track {
   height: 3px;
   border-radius: 999px;
   background: linear-gradient(
@@ -132,7 +135,8 @@ body:has(#music-room) {
   );
 }
 .music-progress input::-webkit-slider-thumb,
-.music-volume input::-webkit-slider-thumb {
+.music-volume input::-webkit-slider-thumb,
+.music-background-tuning input::-webkit-slider-thumb {
   appearance: none;
   width: 11px;
   height: 11px;
@@ -143,7 +147,8 @@ body:has(#music-room) {
   box-shadow: 0 0 0 1px var(--music-line);
 }
 .music-progress input::-moz-range-thumb,
-.music-volume input::-moz-range-thumb {
+.music-volume input::-moz-range-thumb,
+.music-background-tuning input::-moz-range-thumb {
   width: 9px;
   height: 9px;
   border: 2px solid var(--music-surface);
@@ -151,7 +156,8 @@ body:has(#music-room) {
   background: var(--accent);
 }
 .music-progress input:focus-visible,
-.music-volume input:focus-visible {
+.music-volume input:focus-visible,
+.music-background-tuning input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 6px;
@@ -584,7 +590,7 @@ body:has(#music-room) .shell-header {
   color: var(--accent);
 }
 .music-page-stage .music-settings {
-  inset: calc(var(--header-height) + 68px) var(--inset) auto auto;
+  inset: calc(var(--header-height) + 68px) min(var(--inset), max(16px, calc(100vw - 408px))) auto auto;
   max-height: calc(100dvh - var(--header-height) - 90px);
 }
 .music-page-stage:is(:fullscreen, [data-immersive]) .music-settings {
@@ -878,6 +884,19 @@ body:has(#music-room) .shell-header {
   .music-page-stage .music-settings {
     inset: 8px 16px auto auto;
     max-height: calc(100dvh - 16px);
+  }
+}
+@media (min-height: 641px) and (max-height: 740px) {
+  .music-page-stage .music-settings {
+    top: calc(var(--header-height) + 8px);
+    max-height: calc(100dvh - var(--header-height) - 22px);
+  }
+}
+@media (max-height: 640px) {
+  .music-page-stage .music-settings,
+  .music-page-stage:is(:fullscreen, [data-immersive]) .music-settings {
+    top: 10px;
+    max-height: calc(100dvh - 20px);
   }
 }
 @media (max-height: 540px) and (max-width: 760px) {

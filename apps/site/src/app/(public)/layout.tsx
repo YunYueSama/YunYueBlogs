@@ -10,6 +10,7 @@ import '@/styles/shell.css';
 import '@/styles/companions.css';
 import '@/styles/robin.css';
 import '@/styles/character-light.css';
+import { Atmosphere } from '@/components/public/Atmosphere';
 import { CharacterQuote } from '@/components/public/Quotes';
 
 function dailyQuote(raw: string) {
@@ -31,6 +32,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       tracks={tracks}
       defaultQuality={isQuality(settings?.musicQuality) ? settings.musicQuality : 'high'}
     >
+      <Atmosphere />
       <a className="shell-skip" href="#public-content">
         跳到正文
       </a>

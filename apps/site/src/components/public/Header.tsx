@@ -33,7 +33,14 @@ function current(path: string, href: string) {
 function Brand() {
   return (
     <Link className="shell-brand" href="/" aria-label="YunYueSama 首页">
-      <span>YY</span>
+      <span aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="currentColor">
+          <path d="M23 1A19 19 0 1 0 39 24 17 17 0 1 1 23 1Z" />
+          <path d="M14 33Q18 25 26 16L17 25Q15 14 31 10L28 16 25 18 27 18Q24 25 17 27Z" />
+          <path fill="var(--seal-gold)" d="M32 0Q33 7 39 7Q33 8 32 14Q31 8 25 7Q31 7 32 0Z"/>
+          <circle cx="21" cy="7" r="1"/>
+        </svg>
+      </span>
       <strong>YunYueSama</strong>
     </Link>
   );

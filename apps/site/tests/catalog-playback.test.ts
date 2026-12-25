@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mp3Sample } from './mp3-sample';
 import test from 'node:test';
 import type { CatalogTrack } from '../src/lib/music-sources/catalog';
 
@@ -38,15 +39,14 @@ test('极高版取址超时、曲库信息缺失或录音已改动时，不尝�
 test('酷狗曲库明确无极高版时，试听和歌单只返回经核验的完整 128 kbps 直连', async (t) => {
   const { catalogRecording, selectedPlayback } = await import('../src/lib/music-sources/catalog-playback');
   let changes: Record<string, unknown> = {};
-  let frame = 0x90, size = info.fileSize;
+  let rate: 128 | 320 = 128, size = info.fileSize;
   const ranges: (string | null)[] = [];
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
     const url = new URL(String(input));
     if (url.hostname === 'm.kugou.com' && url.searchParams.get('hash') === song.id)
       return Response.json({ ...info, ...changes });
     ranges.push(new Headers(options?.headers).get('range'));
-    const bytes = new Uint8Array(4096);
-    bytes.set([0xff, 0xfb, frame, 0]);
+    const bytes = mp3Sample(rate);
     return new Response(bytes, { status: 206, headers: {
       'content-type': 'audio/mpeg', 'content-range': 'bytes 0-4095/' + size,
     } });
@@ -64,9 +64,9 @@ test('酷狗曲库明确无极高版时，试听和歌单只返回经核验的�
   ]) await assert.rejects(play(), refused);
   assert.deepEqual(ranges, []);
   changes = {};
-  frame = 0x70;
+  rate = 320;
   await assert.rejects(play(), refused);
-  frame = 0x90;
+  rate = 128;
   size = info.fileSize - 1;
   await assert.rejects(play(), refused);
   size = 480000;
@@ -102,7 +102,7 @@ test('已比对的录音先核验 192 kbps，截短或客户端取址失败才�
     if(url.hostname==='m.kugou.com')return Response.json({...info,hash,album_audio_id:65318104,timeLength:483,fileSize:bytes128,
       extra:{...extra,'128hash':hash,'128filesize':bytes128,'128timelength':483944}});
     const higher=url.hostname==='m.music.126.net';
-    const bytes=new Uint8Array(4096);bytes.set([255,251,higher?176:144,0]);
+    const bytes = mp3Sample(higher ? 192 : 128);
     return new Response(bytes,{status:206,headers:{'content-type':'audio/mpeg','content-range':'bytes 0-4095/'+(higher?(short?720000:bytes192):bytes128)}});
   });
   const result=await selectedPlayback('xinghai',track);

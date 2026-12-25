@@ -8,6 +8,9 @@
 }
 :root[data-theme='aoko']:has(#public-content) {
   --paper: #f5f9fc;
+  --seal-gold:#96642e;
+  --trail: #259cb1;
+  --chapter-glyph: "✧";
   --light-west: #b3e6e2;
   --light-east: #bfdbfb;
   --light-south: #bcdfef;
@@ -46,6 +49,9 @@
 
 :root[data-theme='alice']:has(#public-content) {
   --paper: #191928;
+  --seal-gold:#f1d6ac;
+  --trail:#dbe1ff;
+  --chapter-glyph: "☾";
   --light-west: #333956;
   --light-east: #42375d;
   --light-south: #393859;
@@ -85,6 +91,9 @@
 
 :root[data-theme='soujuurou']:has(#public-content) {
   --paper: #faf6ed;
+  --seal-gold:#89602a;
+  --trail:#c18848;
+  --chapter-glyph: "⌁";
   --light-west: #d2dfc2;
   --light-east: #f4d5b4;
   --light-south: #cbdabc;
@@ -151,60 +160,62 @@ body:has(#public-content):not(:has(#music-room))::after {
   mask-image: radial-gradient(ellipse 65% 70% at 71% 64%, black, transparent 92%);
 }
 
-@media (min-width: 860px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
-  body:has(.study-hero)::after {
-    animation: window-light 30s ease-in-out infinite alternate;
-  }
-  body:has(.study-hero):has(dialog[open])::after {
-    animation-play-state: paused;
-  }
-}
-@keyframes window-light {
-  from { transform: translate(2%, 4%) rotate(-4deg); }
-  to { transform: translate(-3%, -4%) rotate(5deg); }
-}
 
-/* Float in the heading so longer titles wrap clear of the illustration. */
-.study-lead::before,
-.legacy-article .article-heading::before {
-  content: '';
-  float: right;
-  width: min(29%, 206px);
-  aspect-ratio: 5 / 4;
-  margin: -14px -10px 0 4px;
-  background: var(--character-mark) center / contain no-repeat;
-  opacity: .83;
-  pointer-events: none;
+:root[data-theme=alice]:has(#public-content):not(:has(#music-room)) {
+  --accent:#efcf9e;
+  --accent-ink:#efd9bb;
+  --accent-soft:#efd9bb19;
 }
-.legacy-article .article-heading::before {
-  width: min(24%, 158px);
-  margin-top: 0;
-  opacity: .67;
+:root:has(#public-content):not([data-theme=alice],:has(#music-room)) { --accent-ink:color-mix(in srgb,var(--accent) 68%,var(--text-primary)) }
+.legacy-article .article-heading::before,.study-lead::before {
+  content:'';pointer-events:none;background:var(--character-mark) center/contain no-repeat;
+  width:min(24%,158px);aspect-ratio:5/4;float:right;opacity:.68;
 }
-.theme-dialog .shell-dialog-inner {
-  background: var(--character-mark) right 68px top -13px / 122px auto no-repeat;
+.study-lead::before {position:absolute;width:82px;right:-36px;top:3%;opacity:.52}
+.character-air {position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+.character-air::before {
+  content:'';position:absolute;width:116vw;height:114vh;left:-11vw;top:-22vh;
+  border:1px solid var(--border-subtle);border-radius:50%;transform:rotate(-24deg);
 }
-
-@media (max-width: 859px) {
-  body:has(#public-content)::after {
-    opacity: .65;
+body:has(#music-room,.reader-focused) .character-air {display:none}
+@media(min-width:860px) and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root:not([data-still]) .character-air::after {
+    content:'';position:absolute;left:0;top:25%;opacity:0;
+    width:210px;height:1px;background:linear-gradient(90deg,transparent,var(--trail));
+    animation:shooting-star 22s linear infinite;
   }
-  .study-lead::before,
-  .legacy-article .article-heading::before {
-    width: min(23%, 116px);
-    margin: -11px -5px 0 0;
+  :root[data-theme=alice]:not([data-still]) .character-air::after {
+    background:#f8cd79;left:8%;width:2px;height:2px;border-radius:50%;
+    box-shadow:6vw 45vh #fbdba1,15vw -5vh #f1dfb3,82vw 12vh #ffd799,79vw 62vh #ffffce,88vw 26vh #e8c984,47vw 13vh #fff1bc,49vw 52vh #ffd592;
+    animation:gold-dust 16s steps(384) infinite alternate;
   }
-  .theme-dialog .shell-dialog-inner {
-    background-size: 86px auto;
-    background-position: right 60px top 0;
+  :root[data-theme=soujuurou]:not([data-still]) .character-air::after {
+    background:radial-gradient(ellipse,#fffaf0de,transparent 70%);top:63%;width:65vw;height:24vh;
+    animation:mountain-mist 28s steps(672) infinite alternate;
   }
+  :root[data-theme=aoko]:is([data-light=late],[data-light=night]) .character-air::after {animation-duration:16s}
+  :root:is([data-away],:has(dialog[open])) .character-air::after {animation-play-state:paused!important}
 }
-@media (forced-colors: active), print {
-  .study-lead::before,
-  .legacy-article .article-heading::before {
-    content: none;
-  }
-  .theme-dialog .shell-dialog-inner {
-    background: none;
-  }
+@keyframes shooting-star {
+  0%,83% {transform:translate(54vw,-30vh) rotate(-25deg);opacity:0}
+  87% {opacity:.64}
+  95%,100% {transform:translate(-120%,24vh) rotate(-25deg);opacity:0}
+}
+@keyframes gold-dust {from{opacity:.15;transform:translateY(6vh)}to{opacity:.9;transform:translate(26px,-11vh)}}
+@keyframes mountain-mist {from{opacity:.4;transform:translate(-30%,25%)}to{opacity:.89;transform:translate(30%,0)}}
+.save-page {position:relative}
+.bookmark-flight {position:absolute;top:0;left:20%;color:var(--seal-gold);pointer-events:none;opacity:0}
+.bookmark-flight svg {display:none}
+:root[data-theme=aoko] .bookmark-flight svg:first-child,
+:root[data-theme=alice] .bookmark-flight svg:nth-child(2),
+:root[data-theme=soujuurou] .bookmark-flight svg:last-child {display:block}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :root:not([data-still]) .bookmark-flight {animation:bookmark-fall 850ms ease-out}
+  :root[data-theme=aoko]:not([data-still]) .bookmark-flight {animation:bookmark-star .58s var(--ease-out);color:var(--trail)}
+}
+@keyframes bookmark-fall {from{opacity:0;transform:translate(1em,-18px) rotate(15deg)}25%,55%{opacity:1}to{opacity:0;transform:translate(0,20px) rotate(-86deg)}}
+@keyframes bookmark-star {from{opacity:0;transform:translate(20px,-14px) scale(1.3)}35%{opacity:1}to{opacity:0;transform:translate(0,12px) scale(.6)}}
+@media(max-width:859px){.study-lead::before{right:0;top:4px;width:68px}}
+@media(forced-colors:active),print{
+ .character-air, .study-lead::before, .legacy-article .article-heading::before {display:none}
 }

@@ -1,4 +1,5 @@
 'use client';
+import '@/styles/reading-fonts.css';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { compileLyricCharacters, type LyricLine } from './lyrics';
 import { sampleCurve, useLyricMotion } from './lyric-motion';

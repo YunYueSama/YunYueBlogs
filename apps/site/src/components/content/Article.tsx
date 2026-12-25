@@ -6,6 +6,8 @@ import { MahoyoLetter } from './MahoyoLetter';
 import { Reader } from './Reader';
 import { articleUrl, dateText, usableImage } from './data';
 import 'katex/dist/katex.min.css';
+import '@/styles/reading-fonts.css';
+import '@/styles/article-font.css';
 import '@/styles/content.css';
 import '@/styles/legacy-reading.css';
 type ArticleProps = {

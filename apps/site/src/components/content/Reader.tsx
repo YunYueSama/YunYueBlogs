@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { motion, useSpring } from 'framer-motion';
 import { BookOpenText, Copy, Focus, List, Share2, X } from 'lucide-react';
 import type { Heading } from '@/lib/markdown';
+import Link from '@/components/SiteLink';
 import { Listen } from './ReadingMusic';
 import { CodeCopy } from './CodeCopy';
 import { BookmarkButton } from './BookmarkButton';
@@ -57,7 +57,7 @@ export function Reader({
   const [message, setMessage] = useState('');
   const [active, setActive] = useState(headings[0]?.id || '');
   const readout = useRef<HTMLOutputElement>(null);
-  const progress = useSpring(0, { stiffness: 230, damping: 34 });
+  const progress = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (slug) recordView(slug);
     try {
@@ -106,8 +106,7 @@ export function Reader({
       );
       const percent = Math.round(fraction * 100) + '%';
       if (readout.current && readout.current.value !== percent) readout.current.value = percent;
-      if (reduced.matches) progress.jump(fraction);
-      else progress.set(fraction);
+      if (progress.current) progress.current.style.transform = 'scaleX(' + fraction + ')';
     };
     const measure = () => {
       const start = shell.getBoundingClientRect().top;
@@ -141,7 +140,7 @@ export function Reader({
       resize.disconnect();
       window.removeEventListener('scroll', update);
     };
-  }, [headings, progress]);
+  }, [headings]);
   async function copyUrl() {
     try {
       await navigator.clipboard.writeText(location.origin + url);
@@ -197,7 +196,7 @@ export function Reader({
       className={'reader-layout' + (focus ? ' reader-focused' : '')}
       data-reading-size={size}
     >
-      <motion.div className="reading-progress" style={{ scaleX: progress }} aria-hidden="true" />
+      <div ref={progress} className="reading-progress" aria-hidden="true" />
       <article className="reader-column">
         {header}
         <CodeCopy>{children}</CodeCopy>
@@ -268,9 +267,9 @@ export function Reader({
         )}
         {!focus && portraitTrack && <Listen title={portraitTrack} variant="side" />}
         {!focus && (
-          <a className="reader-explore" href="/archive">
+          <Link className="reader-explore" href="/archive">
             返回文章归档 →
-          </a>
+          </Link>
         )}
       </aside>
       <dialog

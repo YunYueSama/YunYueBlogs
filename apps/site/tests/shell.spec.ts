@@ -24,6 +24,55 @@ test('首页首屏与接管后都选中首页，导航原位切换', async ({ pa
   await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', '/archive');
 });
 
+// Checking the selected tab after a click misses both wasted requests on a sweep
+// and the delay of waiting until the click to fetch a recommended article.
+for (const saveData of [false, true]) {
+  const scenario = saveData
+    ? '省流量模式悬停不预取，点击仍可阅读'
+    : '快速划过导航不预取，悬停推荐文章只请求一次并复用';
+  test(scenario, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.clock.install();
+    await page.route('**/api/music/*', route => route.abort('blockedbyclient'));
+    await page.addInitScript(saveData => {
+      Object.defineProperty(navigator, 'connection', { value: { saveData, effectiveType: '4g' } });
+    }, saveData);
+    const routes: string[] = [];
+    page.on('request', request => {
+      if (request.headers().rsc === '1') routes.push(new URL(request.url()).pathname);
+    });
+    await page.goto('/');
+    await expect(page.locator('.home-radio .radio-play')).toBeEnabled();
+    const nav = page.getByRole('navigation', { name: '主导航' });
+    const title = page.locator('.study-lead h3 a');
+    const article = (await title.getAttribute('href'))!;
+    const heading = await title.innerText();
+    const read = page.getByRole('link', { name: '阅读全文', exact: true });
+
+    // Freeze the dwell timer so slower CI machines still exercise a quick sweep.
+    await page.clock.pauseAt(Date.now() + 5000);
+    for (const name of ['文章', '生活', '项目']) {
+      await nav.getByRole('link', { name, exact: true }).hover();
+    }
+    if (saveData) await page.clock.runFor(250);
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(250);
+    expect(routes).toEqual([]);
+
+    await title.hover();
+    await page.clock.runFor(250);
+    if (!saveData) await expect.poll(() => routes).toEqual([article]);
+    await read.hover();
+    await page.clock.runFor(250);
+    await page.clock.resume();
+    expect(routes).toEqual(saveData ? [] : [article]);
+    await read.click();
+    await expect(page).toHaveURL(article);
+    await expect(page.locator('h1')).toHaveText(heading);
+    expect(routes.filter(path => path === article)).toHaveLength(1);
+  });
+}
+
 test('音乐页在脚本就绪前准备当前地址，按下播放才传输音频', async ({ page }) => {
   let releaseScripts!: () => void;
   const scriptsReady = new Promise<void>((resolve) => {

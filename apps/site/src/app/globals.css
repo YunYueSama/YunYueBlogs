@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import '../styles/reading-fonts.css';
+@import '../styles/ui-font.css';
 
 @source not "../../public";
 :root,
@@ -82,7 +82,9 @@
   --glass-depth: rgb(72 66 42 / 9%);
 }
 :root {
-  --font-main: 'YunYue Serif', 'Noto Serif SC', '思源宋体', serif;
+  /* A page of unrelated names should not download the reading font for every rare character. */
+  --font-main: 'YunYue UI', 'Noto Serif SC', '思源宋体', 'Songti SC', 'SimSun', serif;
+  --font-reading: 'YunYue Serif', 'Noto Serif SC', '思源宋体', 'Songti SC', serif;
   --font-serif: var(--font-main);
   --font-sans: var(--font-main);
   --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;

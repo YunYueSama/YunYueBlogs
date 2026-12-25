@@ -28,6 +28,10 @@ try {
     for (const cache of ['cold', 'warm']) {
       const cdp = await context.newCDPSession(page);
       await cdp.send('Network.enable');
+      // A Vercel-only path mismatch can replace the SSR tree while all assets still return 200.
+      const errors = [];
+      const recordError = error => errors.push(error.message.match(/Minified React error #\d+/)?.[0] || error.name);
+      page.on('pageerror', recordError);
       const requests = new Map();
       cdp.on('Network.requestWillBeSent', (e) => {
         const url = new URL(e.request.url);
@@ -59,7 +63,12 @@ try {
         const r = requests.get(e.requestId);
         if (r && !e.canceled) r.failure = e.errorText;
       });
-      await page.goto(endpoint.href, { waitUntil: 'domcontentloaded' });
+      const response = await page.goto(endpoint.href, { waitUntil: 'domcontentloaded' });
+      const initialQuote = await page.evaluate(html => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return !!doc.querySelector('.study-index .restored-character-quote') &&
+          doc.querySelectorAll('.restored-character-quote').length === 1;
+      }, await response.text());
       await page.locator('.study-hero picture > img').waitFor();
       await page.evaluate(() =>
         Promise.race([document.fonts.ready, new Promise((done) => setTimeout(done, 5000))]),
@@ -104,6 +113,8 @@ try {
       const entry = {
         viewport: viewport.width,
         cache,
+        initialQuote,
+        pageErrors: errors.join(', '),
         ...measured,
         requests: rows.length,
         cached: rows.filter((r) => r.cached).length,
@@ -121,6 +132,7 @@ try {
         bytesByType: buckets,
       };
       summary.push(entry);
+      page.off('pageerror', recordError);
       if (cache === 'cold')
         await page.screenshot({ path: resolve(directory, 'home-' + viewport.width + '.png') });
       await cdp.detach();
@@ -138,6 +150,8 @@ for (const sample of summary) {
   const limitKiB = sample.cache === 'warm' ? 32 : sample.viewport < 768 ? 512 : 600;
   if (
     sample.firstPartyKiB > limitKiB ||
+    !sample.initialQuote ||
+    sample.pageErrors ||
     sample.failed ||
     sample.pending ||
     sample.speculativeOrMedia ||

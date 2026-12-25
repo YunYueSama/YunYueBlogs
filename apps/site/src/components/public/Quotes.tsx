@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePublicPath } from './usePublicPath';
 import portraits from '@/lib/generated-theme-portraits.json';
 import { useTheme, type Theme } from './ThemeSwitcher';
 import {
@@ -57,7 +57,7 @@ function loadQuote() {
   return request;
 }
 export function Hitokoto({ fallback = '' }: { fallback?: string }) {
-  const path = usePathname();
+  const path = usePublicPath();
   const [clipped, setClipped] = useState(false);
   const [quote, setQuote] = useState<HitokotoQuote | null>(null);
   const [ready, setReady] = useState(false);
@@ -154,7 +154,7 @@ function subscribeCalendar(update: () => void) {
 const birthdayQuotes = { aoko: 'aoko-witness', alice: 'alice-promise', soujuurou: 'souju-stars' };
 
 export function CharacterQuote({ home = false }: { home?: boolean }) {
-  const pathname = usePathname();
+  const pathname = usePublicPath();
   return home === (pathname === '/') ? <BookmarkQuote home={home} /> : null;
 }
 

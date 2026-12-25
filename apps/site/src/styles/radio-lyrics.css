@@ -21,6 +21,8 @@
   border-radius: 12px;
 }
 .lyric-scene {
+  --font-music: var(--font-reading);
+  font-family: var(--font-music);
   position: relative;
   isolation: isolate;
   flex: 1;

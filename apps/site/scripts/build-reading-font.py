@@ -63,8 +63,9 @@ for index, codes in enumerate(groups):
     if index == 0:
         core = filename
     print(f'{index}: {len(codes)} glyphs, {len(blob)} bytes', flush=True)
-css.append('/* Keep live quotes on the shared core font. A few rare characters can otherwise pull in many CJK subsets. */')
-css.append(f"@font-face{{font-family:'YunYue UI';font-style:normal;font-weight:400;font-display:swap;src:url('/type/{core}') format('woff2');}}")
+ui = '/* Noto Serif SC, SIL OFL 1.1. Shared with the first reading subset. */\n'
+ui += f"@font-face{{font-family:'YunYue UI';font-style:normal;font-weight:400;font-display:swap;src:url('/type/{core}') format('woff2');}}\n"
+(root / 'src/styles/ui-font.css').write_text(ui, encoding='utf-8')
 (root / 'src/styles/reading-fonts.css').write_text('\n'.join(css)+'\n',encoding='utf-8')
 for previous in out.glob('reading-serif-*.woff2'):
     if previous.name not in generated:

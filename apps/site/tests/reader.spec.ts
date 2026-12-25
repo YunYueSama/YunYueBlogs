@@ -111,6 +111,52 @@ test('本地器乐在翻页时继续播放，窄屏共用一个停靠位置', as
     .toBe(true);
 });
 
+// Result text alone also passes after a full document reload, which discards the shared player.
+test('归档搜索、打开文章和侧栏返回都保留原播放器', async ({ page }) => {
+  await page.setViewportSize(views[0]);
+  await page.goto('/archive');
+  await expect(page.locator('html')).toHaveAttribute('data-light', /.+/);
+  const audio = page.locator('audio');
+  await audio.evaluate(el => (el.dataset.continuity = 'archive'));
+  const rows = page.locator('.post-row');
+  const initial = await rows.count();
+  const query = '智能文档助手';
+  await page.getByRole('searchbox').fill(query);
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/archive' && url.searchParams.get('q') === query);
+  await expect.poll(() => rows.count()).toBeLessThan(initial);
+  await expect(audio).toHaveAttribute('data-continuity', 'archive');
+  await rows.getByRole('link', { name: title, exact: true }).click();
+  await expect(page).toHaveURL(article);
+  await page.getByRole('link', { name: '返回文章归档' }).click();
+  await expect(page).toHaveURL('/archive');
+  await expect(rows).toHaveCount(initial);
+  await expect(audio).toHaveAttribute('data-continuity', 'archive');
+});
+
+test('项目和友链筛选保留查询地址、空状态和原播放器', async ({ page }) => {
+  await page.setViewportSize(views[0]);
+  await page.goto('/projects');
+  await expect(page.locator('html')).toHaveAttribute('data-light', /.+/);
+  const audio = page.locator('audio');
+  await audio.evaluate(el => (el.dataset.continuity = 'collections'));
+  const query = 'no-such-title-925713';
+  for (const [path, button, empty] of [
+    ['/projects', '筛选', '没有匹配的项目。'],
+    ['/friends', '查找', '暂时没有匹配的公开友链。'],
+  ]) {
+    if (path === '/friends') {
+      await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '友链' }).click();
+      await expect(page).toHaveURL(path);
+    }
+    await page.getByRole('searchbox').fill(query);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(page).toHaveURL(url => url.pathname === path && url.searchParams.get('q') === query);
+    await expect(page.getByText(empty)).toBeVisible();
+    await expect(audio).toHaveAttribute('data-continuity', 'collections');
+  }
+});
+
 test('读者路由、正文搜索和公开数据保留原有内容', async ({ request }) => {
   for (const url of [
     '/',
@@ -172,7 +218,17 @@ test('书架直连封面失败后恢复首屏和滚动图片，成功的直连�
 
 
 test('书架首页缓存保留搜索和分页入口', async ({ page }) => {
+  // Visible covers can still mask dozens of font downloads triggered by mixed-language titles.
+  const fonts = new Set<string>();
+  page.on('request', request => {
+    if (request.resourceType() === 'font') fonts.add(new URL(request.url()).pathname);
+  });
   await page.goto('/bangumi');
+  await expect(page.locator('html')).toHaveAttribute('data-light', /.+/);
+  await page.evaluate(() => document.fonts.ready);
+  expect(fonts.size).toBe(1);
+  const audio = page.locator('audio');
+  await audio.evaluate(el => (el.dataset.continuity = 'shelf'));
   const cards = page.locator('.shelf-grid article');
   const title = await cards.first().locator('h2').innerText();
   await page.getByRole('link', {name:'下一页'}).click();
@@ -180,7 +236,9 @@ test('书架首页缓存保留搜索和分页入口', async ({ page }) => {
   await expect(cards.first().locator('h2')).not.toHaveText(title);
   await page.getByRole('searchbox').fill(title);
   await page.getByRole('button', {name:'搜索', exact:true}).click();
+  await expect(page).toHaveURL(url => url.pathname === '/bangumi' && url.searchParams.get('q') === title && !url.searchParams.has('page'));
   await expect(cards.first().locator('h2')).toHaveText(title);
+  await expect(audio).toHaveAttribute('data-continuity', 'shelf');
 });
 
 
@@ -220,6 +278,10 @@ test('魔夜阅读保留题记，人物曲与目录同步，随文听原地播�
     await page.goto('/posts/' + slug);
     await expect(page.getByRole('heading',{level:1})).toHaveCount(1);
     await expect(page.locator('.reader-prose')).toContainText('圣诞开场白');
+    // A successful response alone doesn't show whether the browser accepts the compact font.
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => [...document.fonts].some(face =>
+      face.family.includes('YunYue Article') && face.status === 'loaded'))).toBe(true);
     await expect(page.getByRole('navigation', {name:'文章目录'}).getByText(post.title)).toHaveCount(0);
     await expect(page.locator('.letter-character')).toHaveCount(3);
     const alice = page.locator('.letter-character[data-palette=alice]');

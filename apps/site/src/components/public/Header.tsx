@@ -1,7 +1,8 @@
 'use client';
 
 import Link from '@/components/SiteLink';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import { usePublicPath } from './usePublicPath';
 import { Bookmark, Menu } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState, useRef, useTransition } from 'react';
 import { readBookmarks } from '@/components/content/bookmarks';
@@ -24,8 +25,7 @@ const navigation = [
   ['/about', '关于'],
 ] as const;
 function current(path: string, href: string) {
-  // Vercel can render the home page as /index while the browser hydrates /.
-  if (href === '/') return path === '/' || path === '/index';
+  if (href === '/') return path === '/';
   if (href === '/archive' && (path.startsWith('/posts/') || path.startsWith('/tags/'))) return true;
   if (href === '/journal' && (path.startsWith('/chatter') || path.startsWith('/moments'))) return true;
   return path === href || path.startsWith(href + '/');
@@ -47,19 +47,12 @@ function Brand() {
 }
 
 export function Header({ quote }: { quote: string }) {
-  const path = usePathname();
+  const path = usePublicPath();
   const header = useRef<HTMLElement>(null);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [destination, setDestination] = useState(path);
-  const prefetched = useRef(new Map<string, number>());
   const prepareMusic = useMusicIntent();
-  const intent = (href: string) => {
-    if (href === path || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    if ((prefetched.current.get(href) || 0) > Date.now()) return;
-    prefetched.current.set(href, Date.now() + 30000);
-    router.prefetch(href);
-  };
   const navigate = (event: { preventDefault(): void }, href: string) => {
     event.preventDefault();
     if (href === '/music' && path !== href) prepareMusic();
@@ -119,7 +112,7 @@ export function Header({ quote }: { quote: string }) {
         <Hitokoto fallback={quote}/>
         <nav className="shell-desktop-nav" aria-label="主导航" aria-busy={pending}>
           {navigation.map(([href, title]) => (
-            <Link key={href} href={href} onMouseEnter={() => intent(href)} onFocus={() => intent(href)} onTouchStart={() => intent(href)} onNavigate={event => navigate(event, href)} aria-current={current(path, href) ? 'page' : undefined}>
+            <Link key={href} href={href} onNavigate={event => navigate(event, href)} aria-current={current(path, href) ? 'page' : undefined}>
               {current(indicated, href) && <span aria-hidden="true" className="shell-nav-pill" />}
               {title}
             </Link>
@@ -154,8 +147,6 @@ export function Header({ quote }: { quote: string }) {
               key={href}
               href={href}
               aria-current={current(path, href) ? 'page' : undefined}
-              onFocus={() => intent(href)}
-              onTouchStart={() => intent(href)}
               onNavigate={event => navigate(event, href)}
             >
               {title}

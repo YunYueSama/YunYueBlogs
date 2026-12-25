@@ -1,7 +1,7 @@
 'use client';
 
 import Link from '@/components/SiteLink';
-import { usePathname } from 'next/navigation';
+import { usePublicPath } from './usePublicPath';
 import { ChevronLeft, ChevronRight, Music2, SkipForward, X } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePlaybackTime, usePlayer } from './PlayerProvider';
@@ -29,7 +29,7 @@ export function FloatingDock() {
   const model = usePlayer();
   const robinDesktop=useRef<HTMLButtonElement>(null);
   const robinMobile=useRef<HTMLDivElement>(null);
-  const path = usePathname();
+  const path = usePublicPath();
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, serverDesktop);
   useFloatingDrag(robinDesktop, 'robin-launcher-position-v1', '.dock-robin', desktop);
   useFloatingDrag(robinMobile, 'robin-mobile-position-v1', '.dock-robin', !desktop);

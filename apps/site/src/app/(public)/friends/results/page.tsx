@@ -1,3 +1,4 @@
+import Form from 'next/form';
 import { FriendAvatar } from '@/components/content/FriendAvatar';
 import { ArrowUpRight } from 'lucide-react';
 import Link from '@/components/SiteLink';
@@ -20,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   return (
     <div className="content-wrap collection-page">
       <PageTitle room="salon" description="一些值得反复拜访的地方。">友链</PageTitle>
-      <form className="collection-filters">
+      <Form action="/friends" prefetch={false} className="collection-filters">
         <label>
           <span>站点名称或介绍</span>
           <input type="search" name="q" defaultValue={q} maxLength={120} />
@@ -31,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
             重置
           </Link>
         )}
-      </form>
+      </Form>
       <div className="friend-list">
         {friends.map((row) => (
           <article key={row.id}>

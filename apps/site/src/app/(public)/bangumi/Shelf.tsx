@@ -1,3 +1,4 @@
+import Form from 'next/form';
 import Link from '@/components/SiteLink';
 import { imageVariant } from '@/lib/image-variants';
 import { prisma } from '@/lib/prisma';
@@ -96,7 +97,7 @@ export async function Shelf({ filters }: { filters: Query }) {
           </Link>
         ))}
       </nav>
-      <form className="collection-filters">
+      <Form action="/bangumi" prefetch={false} className="collection-filters">
         <label>
           <span>作品名称</span>
           <input type="search" name="q" defaultValue={q} placeholder="搜索中文名或原名" maxLength={120} />
@@ -108,7 +109,7 @@ export async function Shelf({ filters }: { filters: Query }) {
             重置
           </Link>
         )}
-      </form>
+      </Form>
       <p className="results-count">{count} 部作品</p>
       {items.length ? (
         <div className="shelf-grid">

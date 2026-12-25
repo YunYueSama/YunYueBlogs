@@ -24,6 +24,23 @@
   box-shadow: inset 0 1px 0 var(--glass-rim);
   transition: transform 0.18s ease;
 }
+/* Warm navigations complete before the highlight appears. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-still]) .shell-header:has(.shell-desktop-nav[aria-busy="true"])::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 10%, var(--accent), transparent 90%);
+    pointer-events: none;
+    animation: route-light 1.4s ease-in-out 180ms infinite both;
+  }
+  @keyframes route-light {
+    from { opacity: 0; transform: translateX(-32%) scaleX(.3); }
+    35%, 65% { opacity: .75; }
+    to { opacity: 0; transform: translateX(32%) scaleX(.3); }
+  }
+}
 .shell-header-inner {
   max-width: 1248px;
   margin-inline: auto;

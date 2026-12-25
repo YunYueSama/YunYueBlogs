@@ -681,6 +681,7 @@
   top: 0;
   left: 0;
   right: 0;
+  transform: scaleX(0);
   transform-origin: left center;
   pointer-events: none;
 }
@@ -805,6 +806,10 @@
   object-fit: contain;
   border-radius: 12px;
   margin-bottom: 18px;
+}
+.article-page .reader-prose,
+.studio-preview .reader-prose {
+  --font-main: 'YunYue Article', var(--font-reading);
 }
 .reader-prose {
   --reader-font-size: 16.5px;

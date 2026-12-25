@@ -1,4 +1,6 @@
 'use client';
+import '@/styles/reading-fonts.css';
+import '@/styles/article-font.css';
 import { useUnsavedNavigation } from './useUnsavedNavigation';
 import { StudioBar } from './AdminShell';
 import {

@@ -1,3 +1,4 @@
+import Form from 'next/form';
 import { ArrowUpRight, ExternalLink, FolderGit2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { Empty, PageTitle } from '@/components/content/Common';
@@ -22,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   return (
     <div className="content-wrap collection-page">
       <PageTitle description="从一行代码开始，把好奇心做成可以使用的东西。">项目</PageTitle>
-      <form className="collection-filters">
+      <Form action="/projects" prefetch={false} className="collection-filters">
         <label>
           <span>查找项目</span>
           <input type="search" name="q" defaultValue={q} placeholder="项目或技术栈" />
@@ -36,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
         <Link className="quiet-button" href="/projects">
           重置
         </Link>
-      </form>
+      </Form>
       <div className="project-catalog">
         {filtered.map((p, index) => (
           <article key={p.id} className={p.featured && index === 0 ? 'project-lead' : undefined}>

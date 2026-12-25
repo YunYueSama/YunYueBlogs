@@ -1,3 +1,4 @@
+import Form from 'next/form';
 import Link from '@/components/SiteLink';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import type { Prisma } from '@prisma/client';
@@ -92,7 +93,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   return (
     <div className="content-wrap collection-page">
       <PageTitle room="library" description={total + ' 篇公开文章，按时间与主题翻阅。'}>文章归档</PageTitle>
-      <form className="collection-filters" role="search">
+      <Form action="/archive" prefetch={false} className="collection-filters" role="search">
         <label>
           {allowedMonth && <input type="hidden" name="month" value={allowedMonth} />}
           <span>关键词</span>
@@ -121,7 +122,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
         <Link className="quiet-button" href="/archive">
           重置
         </Link>
-      </form>
+      </Form>
       <div className="archive-layout">
         <nav className="month-rail" aria-label="按年月筛选">
           <Link href={url()} aria-current={!month ? 'page' : undefined}>
